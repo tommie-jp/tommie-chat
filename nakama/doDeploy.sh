@@ -420,9 +420,19 @@ MINIO_PASS="${MINIO_ROOT_PASSWORD}"
 echo ""
 echo "  server_key:       $SERVER_KEY"
 echo "  console.username: ${NAKAMA_CONSOLE_USER:-admin}"
-echo "  console.password: $CONSOLE_PASS"
+# パスワードは標準出力に出さない（デプロイログや端末履歴に残るため）。
+# 値は VPS 上の nakama/.env で確認する: grep NAKAMA_CONSOLE_PASS .env
+if [ -n "$CONSOLE_PASS" ]; then
+    echo "  console.password: (設定済み。.env の NAKAMA_CONSOLE_PASS を参照)"
+else
+    warn "console.password が未設定です（.env の NAKAMA_CONSOLE_PASS）"
+fi
 echo "  minio.user:       $MINIO_USER"
-echo "  minio.password:   $MINIO_PASS"
+if [ -n "$MINIO_PASS" ]; then
+    echo "  minio.password:   (設定済み。.env の MINIO_ROOT_PASSWORD を参照)"
+else
+    warn "minio.password が未設定です（.env の MINIO_ROOT_PASSWORD）"
+fi
 
 # ── 6. 本番用 nginx.conf 生成 ──
 step "6. 本番用 nginx.conf 生成"
@@ -630,9 +640,9 @@ echo "${GREEN}  デプロイ完了${RESET}"
 echo "${GREEN}=========================================${RESET}"
 echo ""
 echo "  Web:       http://$(hostname -I | awk '{print $1}')"
-echo "  Console:   http://127.0.0.1:7351 (admin / $CONSOLE_PASS)"
+echo "  Console:   http://127.0.0.1:${NAKAMA_CONSOLE_PORT:-7351} (ユーザー: ${NAKAMA_CONSOLE_USER:-admin} / パスワードは .env の NAKAMA_CONSOLE_PASS)"
 if docker compose -f docker-compose.yml -f docker-compose.prod.yml ps --services --filter "status=running" 2>/dev/null | grep -qx minio; then
-    echo "  MinIO:     http://127.0.0.1:9001 ($MINIO_USER / $MINIO_PASS)"
+    echo "  MinIO:     http://127.0.0.1:9001 (ユーザー: $MINIO_USER / パスワードは .env の MINIO_ROOT_PASSWORD)"
 else
     echo "  MinIO:     停止中 (profiles=with-minio で起動可)"
 fi
