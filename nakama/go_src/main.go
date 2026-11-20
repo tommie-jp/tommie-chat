@@ -3475,14 +3475,16 @@ func rpcLinkGoogleByCode(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	}
 
 	// ─── 2. nk.LinkGoogle で現在のユーザーにリンク ───
-	// aud 検証は BeforeLinkGoogle フックで行うので、ここでは直接呼び出す。
-	if err := nk.LinkGoogle(ctx, uid, tok.IDToken); err != nil {
+	// nk.LinkGoogle をランタイムから呼ぶと BeforeLinkGoogle フックは走らない。
+	// ここの ID token は自サーバの client_id/secret で code 交換して得たものなので、aud は自クライアントに限られる。
+	// 第4引数 importEmail=true: Nakama 3.42 で追加。3.41 以前と同じくメールアドレスを取り込む。
+	if err := nk.LinkGoogle(ctx, uid, tok.IDToken, true); err != nil {
 		logger.Warn("rpcLinkGoogleByCode: LinkGoogle uid=%s: %v", uid, err)
 		// 重複リンク（別ユーザーが既に同じ Google アカウントをリンク済み）の場合、
 		// サーバ側で既存アカウントのセッショントークンを発行し、
 		// クライアントがそのアカウントに切り替えられるようにする。
 		if strings.Contains(err.Error(), "already") {
-			existingUID, existingUsername, _, authErr := nk.AuthenticateGoogle(ctx, tok.IDToken, "", false)
+			existingUID, existingUsername, _, authErr := nk.AuthenticateGoogle(ctx, tok.IDToken, "", false, true)
 			if authErr != nil {
 				logger.Warn("rpcLinkGoogleByCode: AuthenticateGoogle for switch failed: %v", authErr)
 				return "", runtime.NewError("account switch failed", 13)
@@ -5280,15 +5282,17 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	// Nakama 本体は aud を検証しないため、別の OAuth クライアント向けに
 	// 発行されたトークンでリンクされる攻撃を防ぐための防御層。
 	// GOOGLE_CLIENT_ID 未設定時は素通り（dev 用）。
-	if err := initializer.RegisterBeforeLinkGoogle(func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AccountGoogle) (*api.AccountGoogle, error) {
+	if err := initializer.RegisterBeforeLinkGoogle(func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.LinkGoogleRequest) (*api.LinkGoogleRequest, error) {
+		// Nakama 3.42 / nakama-common v1.49 で引数が AccountGoogle → LinkGoogleRequest に変更された。
 		expectedAud := os.Getenv("GOOGLE_CLIENT_ID")
 		if expectedAud == "" {
 			return in, nil
 		}
-		if in == nil || in.Token == "" {
+		token := in.GetAccount().GetToken()
+		if token == "" {
 			return nil, runtime.NewError("google token required", 3)
 		}
-		aud, err := parseGoogleIDTokenAud(in.Token)
+		aud, err := parseGoogleIDTokenAud(token)
 		if err != nil {
 			logger.Warn("BeforeLinkGoogle: parse aud failed: %v", err)
 			return nil, runtime.NewError("invalid google id token", 3)
