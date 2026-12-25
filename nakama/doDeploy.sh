@@ -325,6 +325,13 @@ ensure_env NAKAMA_CONSOLE_USER  "admin"
 ensure_env NAKAMA_CONSOLE_PASS  "$(openssl rand -hex 12)"
 ensure_env MINIO_ROOT_USER      "minio-$(openssl rand -hex 4)"
 ensure_env MINIO_ROOT_PASSWORD  "$(openssl rand -hex 16)"
+# Nakama の既定値は公開情報なので、鍵は必ず乱数にする（docker-compose.prod.yml は未設定だと起動しない）。
+# 既定値のままだとセッショントークンの偽造や、認証なしの RPC 呼び出しができてしまう。
+# 既に .env にある値は上書きしない。鍵を作り直すと発行済みのセッションは全て無効になる。
+ensure_env NAKAMA_SESSION_ENCRYPTION_KEY         "$(openssl rand -hex 32)"
+ensure_env NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY "$(openssl rand -hex 32)"
+ensure_env NAKAMA_RUNTIME_HTTP_KEY               "$(openssl rand -hex 32)"
+ensure_env NAKAMA_CONSOLE_SIGNING_KEY            "$(openssl rand -hex 32)"
 
 # ── PORT_OFFSET 決定とポート番号の補完 ──
 # 同一 VPS 上で複数環境（prod + test 等）を動かす際のポート衝突を防ぐ。

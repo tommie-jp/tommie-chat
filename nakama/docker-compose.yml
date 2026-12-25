@@ -45,6 +45,8 @@ services:
       - .env # secrets (POSTGRES_PASSWORD / GOOGLE_* / MINIO_* / ADMIN_*) をコンテナ env として注入
     # 秘密情報は argv に露出させないため entrypoint で一時 YAML に書き出し --config で渡す。
     # $$ はホスト側 compose 変数展開を抑止し、コンテナ内シェルで env から展開させるためのエスケープ。
+    # 鍵 4 種 (session / runtime.http_key / console.signing_key) は .env にあればそれを使う。
+    # 無い場合の値は Nakama の既定値で、ローカル開発専用（本番は prod.yml で必須にしている）。
     entrypoint:
       - "/bin/sh"
       - "-ecx"
@@ -54,6 +56,13 @@ services:
           database:
             address:
               - "nakama:$${POSTGRES_PASSWORD:-localdev}@postgres:5432/nakama"
+          console:
+            signing_key: "$${NAKAMA_CONSOLE_SIGNING_KEY:-defaultsigningkey}"
+          session:
+            encryption_key: "$${NAKAMA_SESSION_ENCRYPTION_KEY:-defaultencryptionkey}"
+            refresh_encryption_key: "$${NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY:-defaultrefreshencryptionkey}"
+          runtime:
+            http_key: "$${NAKAMA_RUNTIME_HTTP_KEY:-defaulthttpkey}"
           EOF
           /nakama/nakama migrate up --config /tmp/nakama-secrets.yml \
           && exec /nakama/nakama --config /tmp/nakama-secrets.yml \

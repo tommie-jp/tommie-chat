@@ -52,6 +52,9 @@ services:
     # 秘密情報は argv に露出させないため entrypoint で一時 YAML に書き出し --config で渡す。
     # $$ はホスト側 compose 変数展開を抑止し、コンテナ内シェルで env から展開させるためのエスケープ。
     # env_file は base (docker-compose.yml) 側で設定済み。
+    # セッション署名鍵・http_key・コンソール署名鍵は Nakama の既定値が公開情報のため、
+    # 既定値のままだとセッショントークンの偽造や認証なしの RPC 呼び出しができてしまう。
+    # 本番では未設定なら起動を失敗させる（doDeploy.sh が .env に乱数を生成する）。
     entrypoint:
       - "/bin/sh"
       - "-ecx"
@@ -66,6 +69,12 @@ services:
           console:
             username: "$${NAKAMA_CONSOLE_USER:-admin}"
             password: "$${NAKAMA_CONSOLE_PASS:-password}"
+            signing_key: "$${NAKAMA_CONSOLE_SIGNING_KEY:?NAKAMA_CONSOLE_SIGNING_KEY is not set in .env}"
+          session:
+            encryption_key: "$${NAKAMA_SESSION_ENCRYPTION_KEY:?NAKAMA_SESSION_ENCRYPTION_KEY is not set in .env}"
+            refresh_encryption_key: "$${NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY:?NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY is not set in .env}"
+          runtime:
+            http_key: "$${NAKAMA_RUNTIME_HTTP_KEY:?NAKAMA_RUNTIME_HTTP_KEY is not set in .env}"
           EOF
           /nakama/nakama migrate up --config /tmp/nakama-secrets.yml \
           && exec /nakama/nakama --config /tmp/nakama-secrets.yml \
