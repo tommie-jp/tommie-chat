@@ -75,7 +75,7 @@ if [ -f nakama/go_src/main.go ]; then
         -v "$(pwd)/nakama/go_src":/go_src \
         -v nakama-go-cache:/go/pkg/mod \
         -w /go_src \
-        "registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:3.42.0" \
+        "registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:3.43.1" \
         -c "go vet ./..."
 fi
 

@@ -23,21 +23,21 @@
     "test:e2e:trace": "npx playwright test --trace on"
   },
   "dependencies": {
-    "@babylonjs/core": "^9.37.1",
-    "@babylonjs/gui": "^9.37.1",
-    "@babylonjs/loaders": "^9.37.1",
-    "@babylonjs/materials": "^9.37.1",
+    "@babylonjs/core": "^9.40.0",
+    "@babylonjs/gui": "^9.40.0",
+    "@babylonjs/loaders": "^9.40.0",
+    "@babylonjs/materials": "^9.40.0",
     "@heroiclabs/nakama-js": "^2.8.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
-    "@babylonjs/inspector": "^9.37.1",
-    "@playwright/test": "^1.65.1",
+    "@babylonjs/inspector": "^9.40.0",
+    "@playwright/test": "^1.66.1",
     "@types/qrcode": "^1.5.6",
     "@types/ws": "^8.18.2",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1",
-    "ws": "^8.23.0"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
   }
 }
