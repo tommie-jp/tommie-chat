@@ -288,7 +288,11 @@ if [ -f "$ENV_FILE" ]; then
 else
     echo ".env が存在しません — 初回生成します"
     : > "$ENV_FILE"
-    chmod 600 "$ENV_FILE"
+fi
+chmod 600 "$ENV_FILE"
+# 末尾に改行がないと、後続の追記が最終行に連結して両方の値が壊れるため補う
+if [ -s "$ENV_FILE" ] && [ -n "$(tail -c 1 "$ENV_FILE")" ]; then
+    echo "" >> "$ENV_FILE"
 fi
 
 # 必須フィールドを 1 項目ずつチェック。未設定・空文字なら生成して .env に追記する。
@@ -302,7 +306,8 @@ ensure_env() {
     fi
     if grep -q "^${key}=" "$ENV_FILE" 2>/dev/null; then
         # .env には書かれているが空文字 → 警告のみ、上書きはしない
-        warn "${key} が .env に存在しますが空です（そのまま使用）"
+        # （パスワードと鍵は、空のままだと docker-compose.prod.yml の Nakama が起動しない）
+        warn "${key} が .env に存在しますが空です（値を設定するか、行を消して再実行してください）"
         eval "export ${key}=\"\$value\""
         return 0
     fi

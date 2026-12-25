@@ -5221,7 +5221,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	}); err != nil {
 		return err
 	}
-	// RPC レート制限（ユーザーごと、全RPCに適用）
+	// RPC レート制限（ユーザーごと）とログイン必須の検査を全 RPC に適用する
 	rl := initRpcRateLimiter()
 
 	rpcs := []struct {
@@ -5235,9 +5235,9 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getGroundChunk", rpcGetGroundChunk},
 		{"syncChunks", rpcSyncChunks},
 		{"getPlayerCount", rpcGetPlayerCount},
-		{"profileStart", rpcProfileStart},
-		{"profileStop", rpcProfileStop},
-		{"profileDump", rpcProfileDump},
+		{"profileStart", requireAdminOrDev(rpcProfileStart)},
+		{"profileStop", requireAdminOrDev(rpcProfileStop)},
+		{"profileDump", requireAdminOrDev(rpcProfileDump)},
 		{"updateDisplayName", rpcUpdateDisplayName},
 		{"getDisplayNames", rpcGetDisplayNames},
 		{"getBookmarks", rpcGetBookmarks},
@@ -5264,7 +5264,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"othelloInviteReject", rpcOthelloInviteReject},
 	}
 	for _, r := range rpcs {
-		if err := initializer.RegisterRpc(r.name, withRateLimit(rl, r.fn)); err != nil {
+		if err := initializer.RegisterRpc(r.name, requireUser(withRateLimit(rl, r.fn))); err != nil {
 			return err
 		}
 	}
@@ -5273,7 +5273,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	env, _ := ctx.Value(runtime.RUNTIME_CTX_ENV).(map[string]string)
 	if env["ENABLE_TEST_RPC"] == "true" {
 		logger.Info("Test RPCs enabled (ENABLE_TEST_RPC=true)")
-		if err := initializer.RegisterRpc("deleteUsers", withRateLimit(rl, rpcDeleteUsers)); err != nil {
+		if err := initializer.RegisterRpc("deleteUsers", requireUser(withRateLimit(rl, rpcDeleteUsers))); err != nil {
 			return err
 		}
 	}
