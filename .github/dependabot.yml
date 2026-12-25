@@ -5,8 +5,30 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # Babylon.js の各パッケージは同じ版で揃える必要があるため 1 つの PR にまとめる
+      babylonjs:
+        patterns: ["@babylonjs/*"]
+      # 残りのマイナー・パッチ更新もまとめ、PR が上限を埋めて止まるのを防ぐ
+      npm-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["@babylonjs/*"]
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  # nakama-common と Nakama 本体は対応する版の組が決まっている。
+  # PR は更新の通知として使い、build.sh の NAKAMA_VERSION と world.so の再ビルドを
+  # 合わせて行うこと（PR を単独でマージしない）。
+  - package-ecosystem: gomod
+    directory: /nakama/go_src
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker-compose
+    directory: /nakama
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
