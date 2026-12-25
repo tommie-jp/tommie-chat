@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: nakama/go_src/go.mod
           cache-dependency-path: nakama/go_src/go.sum
