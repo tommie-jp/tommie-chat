@@ -1,7 +1,7 @@
 // アプリバージョン・更新日の定数（ここだけ変更する）
-var APP_VERSION = "0.1.80";
-var APP_COMMIT_COUNTER = "1196";
-var APP_DATE    = "2026/12/25";
+var APP_VERSION = "0.1.81";
+var APP_COMMIT_COUNTER = "1197";
+var APP_DATE    = "2026/12/31";
 
 document.title = "tommieChat " + APP_VERSION + "#" + APP_COMMIT_COUNTER;
 
