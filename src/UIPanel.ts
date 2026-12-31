@@ -6866,7 +6866,9 @@ export function setupHtmlUI(game: GameScene): void {
                 "#avatar-panel, #user-list-panel, #debug-overlay, #chat-history-panel, " +
                 "#server-settings-panel, #server-log-panel, #ping-panel, #bookmark-panel, " +
                 "#room-list-panel, #serial-test-panel, #ccu-panel, #chat-settings-panel, " +
-                "#othello-panel, #othello-play-panel";
+                "#othello-panel, #othello-play-panel, " +
+                // 漏れると、ほかのパネルの下に隠れたまま ✕ も押せなくなる
+                "#settings-panel, #about-panel, #displayname-panel, #logout-panel";
             let topPanelZ = 1000;
             const bringPanelToFront = (panel: HTMLElement) => {
                 topPanelZ++;
@@ -6890,7 +6892,7 @@ export function setupHtmlUI(game: GameScene): void {
             }
             // (2) display:none → 可視化を MutationObserver で検知して手前化
             document.querySelectorAll<HTMLElement>(PANEL_SELECTOR).forEach((panel) => {
-                let wasHidden = panel.style.display === "none";
+                let wasHidden = getComputedStyle(panel).display === "none"; // CSS だけで隠しているパネルもある
                 const obs = new MutationObserver(() => {
                     const isHiddenNow = panel.style.display === "none";
                     if (wasHidden && !isHiddenNow) bringPanelToFront(panel);
