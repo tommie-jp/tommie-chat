@@ -28,6 +28,7 @@ import { NPCSystem } from "./NPCSystem";
 import { AiNpcSystem } from "./AiNpcSystem";
 import { TreasureSystem } from "./TreasureSystem";
 import { TreasureBox } from "./TreasureBox";
+import { besideChest, tapMissPx } from "./TreasureTap";
 import { playTreasureSound } from "./TreasureSound";
 import { showGold } from "./GoldDisplay";
 import { showToast } from "./Toast";
@@ -950,20 +951,18 @@ export class GameScene {
                 if (this.buildMode) return; // ビルドモードはネイティブ click で処理
                 // 右クリックはパン操作なので移動しない
                 if (pointerInfo.event && (pointerInfo.event as PointerEvent).button === 2) return;
+                // 指では箱に載せられないので、タップで名前を出し、箱の隣まで歩く
+                const isFinger = (pointerInfo.event as PointerEvent).pointerType !== "mouse";
+                const chest = isFinger ? this.treasureSystem.tap((x, z) => tapMissPx(this.scene, x, z)) : null;
+                if (chest) {
+                    const beside = besideChest(chest, this.playerBox.position);
+                    this.walkTo(beside.x, beside.z);
+                    return;
+                }
                 const pick = pointerInfo.pickInfo;
                 if (pick && pick.hit && pick.pickedMesh && pick.pickedMesh.name === "ground" && pick.pickedPoint) {
                     // 通常クリック → 移動
-                    const hw = this.currentWorldSize / 2;
-                    const snappedX = Math.max(-hw + 0.5, Math.min(hw - 0.5, Math.floor(pick.pickedPoint.x) + 0.5));
-                    const snappedZ = Math.max(-hw + 0.5, Math.min(hw - 0.5, Math.floor(pick.pickedPoint.z) + 0.5));
-                    this.targetPosition = new Vector3(snappedX, 0, snappedZ);
-                    this.clickMarker.position.x = snappedX;
-                    this.clickMarker.position.z = snappedZ;
-                    this.clickMarker.isVisible = true;
-                    // 現在位置を送信
-                    const cp = this.playerBox.position;
-                    this.nakama.sendMoveTarget(cp.x, cp.z, this.camTurn).catch((e) => console.warn("GameScene:", e));
-                    this.aoiManager.updateAOI();
+                    this.walkTo(pick.pickedPoint.x, pick.pickedPoint.z);
                 }
             }
         });
@@ -1286,6 +1285,21 @@ export class GameScene {
                 this.camera.target.z = p.z + this.panOffset.z;
             });
         }
+    }
+
+    /** (x, z) のマスの中央へ歩き始める */
+    private walkTo(x: number, z: number): void {
+        const hw = this.currentWorldSize / 2;
+        const snappedX = Math.max(-hw + 0.5, Math.min(hw - 0.5, Math.floor(x) + 0.5));
+        const snappedZ = Math.max(-hw + 0.5, Math.min(hw - 0.5, Math.floor(z) + 0.5));
+        this.targetPosition = new Vector3(snappedX, 0, snappedZ);
+        this.clickMarker.position.x = snappedX;
+        this.clickMarker.position.z = snappedZ;
+        this.clickMarker.isVisible = true;
+        // 現在位置を送信
+        const cp = this.playerBox.position;
+        this.nakama.sendMoveTarget(cp.x, cp.z, this.camTurn).catch((e) => console.warn("GameScene:", e));
+        this.aoiManager.updateAOI();
     }
 
     setMSAA(samples: number): void {

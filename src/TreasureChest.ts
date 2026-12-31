@@ -41,6 +41,8 @@ export interface TreasureBoxView {
     showRest(restMs: number): void;
     /** プレイヤーが名前の読める距離に入った、または出た */
     setNear(isNear: boolean): void;
+    /** 名前をしばらく出す */
+    showName(): void;
 }
 
 /** この距離 (マス) まで近づいたら取る */
@@ -84,6 +86,15 @@ export class TreasureChest {
 
     get id(): string {
         return this.treasure.id;
+    }
+
+    get position(): { x: number; z: number } {
+        return { x: this.treasure.x, z: this.treasure.z };
+    }
+
+    /** 箱がタップされた */
+    onTap(): void {
+        this.box.showName();
     }
 
     /** 箱を画面から消す。この後は使わない */

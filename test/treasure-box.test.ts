@@ -51,7 +51,7 @@ describe("TreasureBox", () => {
         await loaded();
         vi.useFakeTimers();
         box.open({ amount: 70, isMine: true });
-        expect(mocks.label.show).toHaveBeenLastCalledWith("70 見つけた", "blue");
+        expect(mocks.label.show).toHaveBeenLastCalledWith("70 見つけた", "blue", false);
         mocks.label.hide.mockClear();
         vi.advanceTimersByTime(2999);
         expect(mocks.label.hide).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ describe("TreasureBox", () => {
         await loaded();
         vi.useFakeTimers();
         box.open({ amount: 30, isMine: false });
-        expect(mocks.label.show).toHaveBeenLastCalledWith("30 取られた", "green");
+        expect(mocks.label.show).toHaveBeenLastCalledWith("30 取られた", "green", false);
         vi.advanceTimersByTime(3000);
         expect(coins()!.isEnabled()).toBe(false);
         box.refill();
@@ -88,7 +88,7 @@ describe("TreasureBox", () => {
         await loaded();
         vi.useFakeTimers();
         box.showRest(44001);
-        expect(mocks.label.show).toHaveBeenLastCalledWith("あと 45 秒", "blue");
+        expect(mocks.label.show).toHaveBeenLastCalledWith("あと 45 秒", "blue", false);
         expect(lid()!.rotation.x).toBe(0);
         mocks.label.hide.mockClear();
         vi.advanceTimersByTime(3000);
@@ -137,7 +137,7 @@ describe("TreasureBox", () => {
         mocks.label.show.mockClear();
         movePointer(true);
         movePointer(true);
-        expect(mocks.label.show.mock.calls).toEqual([["chest001", "blue"]]);
+        expect(mocks.label.show.mock.calls).toEqual([["chest001", "blue", false]]);
         mocks.label.hide.mockClear();
         movePointer(false);
         expect(mocks.label.hide).toHaveBeenCalledTimes(1);
@@ -150,9 +150,9 @@ describe("TreasureBox", () => {
         vi.useFakeTimers();
         movePointer(true);
         box.open({ amount: 70, isMine: true });
-        expect(mocks.label.show).toHaveBeenLastCalledWith("70 見つけた", "blue");
+        expect(mocks.label.show).toHaveBeenLastCalledWith("70 見つけた", "blue", false);
         vi.advanceTimersByTime(3000);
-        expect(mocks.label.show).toHaveBeenLastCalledWith("chest001", "blue");
+        expect(mocks.label.show).toHaveBeenLastCalledWith("chest001", "blue", false);
     });
 
     test("近づいて名前を出すのは、マウスのない端末だけ", () => {
@@ -164,10 +164,25 @@ describe("TreasureBox", () => {
         const phone = new TreasureBox(scene, texts, true);
         phone.show("chest002", 0, 0, false);
         phone.setNear(true);
-        expect(mocks.label.show.mock.calls).toEqual([["chest002", "blue"]]);
+        expect(mocks.label.show.mock.calls).toEqual([["chest002", "blue", false]]);
         mocks.label.hide.mockClear();
         phone.setNear(false);
         expect(mocks.label.hide).toHaveBeenCalled();
+    });
+
+    test("タップすると名前を 3 秒だけ出す。続けてタップすると延びる", () => {
+        const box = new TreasureBox(scene, texts, true);
+        box.show("chest001", 0, 0, false);
+        vi.useFakeTimers();
+        mocks.label.hide.mockClear();
+        box.showName();
+        expect(mocks.label.show).toHaveBeenLastCalledWith("chest001", "blue", true);
+        vi.advanceTimersByTime(2000);
+        box.showName();
+        vi.advanceTimersByTime(2999);
+        expect(mocks.label.hide).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(mocks.label.hide).toHaveBeenCalledTimes(1);
     });
 
     test("モデルを読み込めなければ、警告を出して黄色い立方体で代える", async () => {

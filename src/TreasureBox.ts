@@ -50,6 +50,8 @@ export class TreasureBox {
     private name = "";
     private isHovered = false;
     private isNear = false;
+    private isTapped = false;
+    private tapTimer: ReturnType<typeof setTimeout> | undefined;
     /** 名前より優先して出す知らせ */
     private message: Message | null = null;
     private labelTimer: ReturnType<typeof setTimeout> | undefined;
@@ -119,6 +121,17 @@ export class TreasureBox {
         this.refreshLabel();
     }
 
+    /** タップされたので、名前をしばらく出す */
+    showName(): void {
+        clearTimeout(this.tapTimer);
+        this.isTapped = true;
+        this.refreshLabel();
+        this.tapTimer = setTimeout(() => {
+            this.isTapped = false;
+            this.refreshLabel();
+        }, LABEL_VISIBLE_MS);
+    }
+
     private onPointerMove(info: PointerInfo): void {
         if (!this.root.isEnabled() || (info.event as PointerEvent).pointerType !== "mouse") return;
         // 箱は isPickable を切ってあるので (下の地面へ歩けるように)、自分で選んで調べる
@@ -140,19 +153,21 @@ export class TreasureBox {
     }
 
     private refreshLabel(): void {
-        const isNameVisible = this.isHovered || (this.showsNameWhenNear && this.isNear);
+        const isNameVisible = this.isHovered || this.isTapped || (this.showsNameWhenNear && this.isNear);
         const shown: Message | null = this.message ?? (isNameVisible ? { text: this.name, color: "blue" } : null);
         if (!shown) {
             this.label?.hide();
             return;
         }
         this.label ??= new TreasureLabel(this.scene, this.root);
-        this.label.show(shown.text, shown.color);
+        this.label.show(shown.text, shown.color, !this.message && this.isTapped);
     }
 
     private resetLabel(): void {
         this.isHovered = false;
         this.isNear = false;
+        clearTimeout(this.tapTimer);
+        this.isTapped = false;
         this.setMessage(null);
     }
 

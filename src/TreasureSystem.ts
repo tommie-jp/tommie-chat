@@ -64,6 +64,23 @@ export class TreasureSystem {
         this.chests.find((chest) => chest.id === id)?.onTaken(waitMs, gain);
     }
 
+    /**
+     * 画面がタップされたときに呼ぶ。箱に当たっていれば名前を出し、箱の位置を返す。
+     * missOf は、(x, z) の箱の中心からタップがどれだけずれたか。外れていれば null
+     */
+    tap(missOf: (x: number, z: number) => number | null): { x: number; z: number } | null {
+        let hit: TreasureChest | null = null;
+        let least = Infinity;
+        for (const chest of this.chests) {
+            const miss = missOf(chest.position.x, chest.position.z);
+            if (miss === null || miss >= least) continue;
+            hit = chest;
+            least = miss;
+        }
+        hit?.onTap();
+        return hit?.position ?? null;
+    }
+
     /** 毎フレーム呼ぶ。宝に近づいたら取る */
     update(playerX: number, playerZ: number): void {
         for (const chest of this.chests) chest.update(playerX, playerZ);

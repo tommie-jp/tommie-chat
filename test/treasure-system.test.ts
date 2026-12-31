@@ -8,7 +8,7 @@ const taken: TreasureClaim = { claimed: true, waitMs: 30000, restMs: 0, amount: 
 const mine = { amount: 70, isMine: true };
 const others = { amount: 30, isMine: false };
 
-const makeBox = () => ({ show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn(), showRest: vi.fn(), setNear: vi.fn() });
+const makeBox = () => ({ show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn(), showRest: vi.fn(), setNear: vi.fn(), showName: vi.fn() });
 
 function setup(fetched: Treasure | null | (() => Promise<Treasure[]>), result: TreasureClaim | null = taken) {
     const box = makeBox();
@@ -32,6 +32,15 @@ describe("TreasureSystem", () => {
         const { sys, box } = setup(first);
         await sys.load(0);
         expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, false);
+    });
+
+    test("タップに当たった箱のうち、いちばん近い箱だけ名前を出し、位置を返す", async () => {
+        const { sys, boxes } = setup(async () => [first, { ...first, id: "chest003", x: 27.5 }, { ...first, id: "chest001", x: 7.5 }]);
+        await sys.load(0);
+        const misses: Record<number, number | null> = { 17.5: 20, 27.5: 5, 7.5: null };
+        expect(sys.tap((x) => misses[x])).toEqual({ x: 27.5, z: -22.5 });
+        expect(boxes.map((b) => b.showName.mock.calls.length)).toEqual([0, 1, 0]);
+        expect(sys.tap(() => null)).toBeNull();
     });
 
     test("離れていれば取らない", async () => {

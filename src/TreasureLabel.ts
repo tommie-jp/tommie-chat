@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from "@babylonjs/core";
+import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
 
 const TEX_WIDTH = 480;
 const TEX_HEIGHT = 72;
@@ -22,6 +22,8 @@ export type LabelColor = keyof typeof BODY_COLORS;
 const TEXT_SHADOW_PX = 2;
 /** 地面からの高さ。開いたふたの上 */
 const LABEL_Y = 1.35;
+/** 遠くでも読ませる札は、カメラからこの距離 (マス) を超えたら、画面上の大きさを保つように広げる */
+const READABLE_DISTANCE = 12;
 /** アバターや名札の後ろに隠れないよう、ほかの物 (0) より後に描く */
 const RENDERING_GROUP = 1;
 
@@ -47,6 +49,7 @@ function fillRoundedRect(ctx: CanvasRenderingContext2D, width: number, inset: nu
 export class TreasureLabel {
     private readonly plane: Mesh;
     private readonly texture: DynamicTexture;
+    private isReadableFar = false;
 
     constructor(scene: Scene, parent: TransformNode) {
         this.texture = new DynamicTexture("treasureLabelTex", { width: TEX_WIDTH, height: TEX_HEIGHT }, scene, true);
@@ -68,15 +71,29 @@ export class TreasureLabel {
         this.plane.parent = parent;
         this.plane.position.y = LABEL_Y;
         this.plane.setEnabled(false);
+        scene.onBeforeRenderObservable.add(() => { if (this.plane.isEnabled()) this.fitScale(scene); });
     }
 
-    show(text: string, color: LabelColor): void {
+    /** isReadableFar なら、遠くからでも読める大きさで出す */
+    show(text: string, color: LabelColor, isReadableFar: boolean): void {
+        this.isReadableFar = isReadableFar;
         this.draw(text, color);
         this.plane.setEnabled(true);
     }
 
     hide(): void {
         this.plane.setEnabled(false);
+    }
+
+    private fitScale(scene: Scene): void {
+        const camera = scene.activeCamera;
+        const distance = this.isReadableFar && camera
+            ? Vector3.Distance(camera.globalPosition, this.plane.getAbsolutePosition())
+            : 0;
+        const scale = Math.max(1, distance / READABLE_DISTANCE);
+        this.plane.scaling.setAll(scale);
+        // 下の端の高さを保ち、箱に重ならないようにする
+        this.plane.position.y = LABEL_Y + (scale - 1) * TEX_HEIGHT * PX_TO_WORLD / 2;
     }
 
     private draw(text: string, color: LabelColor): void {
