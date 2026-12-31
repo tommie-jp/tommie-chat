@@ -4,7 +4,7 @@ import { TreasureSystem, parseTreasure, type Treasure } from "../src/TreasureSys
 const first: Treasure = { id: "first", x: 17.5, z: -22.5 };
 
 function setup(fetched: Treasure | null | (() => Promise<Treasure | null>), claimed: boolean | null = true) {
-    const box = { show: vi.fn(), hide: vi.fn() };
+    const box = { show: vi.fn(), hide: vi.fn(), open: vi.fn() };
     const fetchTreasure = typeof fetched === "function" ? fetched : async () => fetched;
     const claim = vi.fn(async (_id: string): Promise<boolean | null> => claimed);
     const onFound = vi.fn();
@@ -31,7 +31,7 @@ describe("TreasureSystem", () => {
         expect(claim).not.toHaveBeenCalled();
     });
 
-    test("1.5 マス以内に来たら 1 度だけ取り、箱を消して知らせる", async () => {
+    test("1.5 マス以内に来たら 1 度だけ取り、箱を消さずにふたを開けて知らせる", async () => {
         const { sys, box, claim, onFound } = setup(first);
         await sys.load(0);
         box.hide.mockClear();
@@ -41,18 +41,44 @@ describe("TreasureSystem", () => {
         await flush();
         expect(claim).toHaveBeenCalledTimes(1);
         expect(claim).toHaveBeenCalledWith("first");
-        expect(box.hide).toHaveBeenCalledTimes(1);
+        expect(box.open).toHaveBeenCalledTimes(1);
+        expect(box.hide).not.toHaveBeenCalled();
         expect(onFound).toHaveBeenCalledTimes(1);
     });
 
-    test("別のタブで取得済みなら、箱を消すだけで知らせない", async () => {
+    test("別のタブで取得済みなら、ふたを開けずに箱を消し、知らせない", async () => {
         const { sys, box, onFound } = setup(first, false);
         await sys.load(0);
         box.hide.mockClear();
         sys.update(17.5, -22.5);
         await flush();
         expect(box.hide).toHaveBeenCalledTimes(1);
+        expect(box.open).not.toHaveBeenCalled();
         expect(onFound).not.toHaveBeenCalled();
+    });
+
+    test("ふたが開いている間に部屋を移ったら、箱をすぐ消す", async () => {
+        const { sys, box } = setup(first);
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        await flush();
+        expect(box.open).toHaveBeenCalledTimes(1);
+        box.hide.mockClear();
+        void sys.load(1);
+        expect(box.hide).toHaveBeenCalledTimes(1);
+    });
+
+    test("返事を待つ間に部屋を移ったら、移った先ではふたを開けず、取れたことだけ知らせる", async () => {
+        let reply: (v: boolean) => void = () => {};
+        const { sys, box, claim, onFound } = setup(first);
+        claim.mockImplementation(() => new Promise(r => { reply = r; }));
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        sys.clear();
+        reply(true);
+        await flush();
+        expect(box.open).not.toHaveBeenCalled();
+        expect(onFound).toHaveBeenCalledTimes(1);
     });
 
     test("取得に失敗したら箱を残し、少し待ってからやり直す", async () => {

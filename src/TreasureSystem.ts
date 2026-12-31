@@ -9,6 +9,8 @@ export interface Treasure {
 interface TreasureBox {
     show(x: number, z: number): void;
     hide(): void;
+    /** ふたを開け、しばらくしてから自分で消える */
+    open(): void;
 }
 
 /** この距離 (マス) まで近づいたら取る */
@@ -73,7 +75,11 @@ export class TreasureSystem {
             setTimeout(() => { if (seq === this.loadSeq) this.claiming = false; }, CLAIM_RETRY_MS);
             return;
         }
-        if (seq === this.loadSeq) this.clear();
+        if (seq === this.loadSeq) {
+            this.treasure = null;
+            if (claimed) this.box.open();
+            else this.box.hide();
+        }
         if (claimed) this.onFound(); // 返事を待つ間に部屋を移っていても、取れたことは知らせる
     }
 }

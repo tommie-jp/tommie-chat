@@ -1,0 +1,13 @@
+素材名     : chest_gold.glb (KayKit : Dungeon Remastered 1.0)
+作者       : Kay Lousberg (https://www.kaylousberg.com)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kaylousberg.itch.io/kaykit-dungeon-remastered
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+ファイル   : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/addons/kaykit_dungeon_remastered/Assets/gltf/chest_gold.glb
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/blob/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/LICENSE.txt
+入手日     : 2026-12-31
+元の SHA-256 : 04708d5f88ed59d361c8a6cec1efe8b7028dbc641dfae0a1467f272e14a94b6e
+
+変更点     : 埋め込みテクスチャを 1024x1024 から 256x256 に縮小
