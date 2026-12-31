@@ -1470,6 +1470,10 @@
             cursor: pointer;
             white-space: nowrap;
         }
+        /* スマホでは重ねずに行の中へ置く。重ねるとタブ欄の ✕ と、右の「シリアルCPUで参加」が押しにくい */
+        @media (pointer: coarse) and (min-resolution: 2dppx) {
+            #serial-test-new-game { position: static; }
+        }
         #serial-test-new-game:hover { background: #4a7fb5; }
         #serial-test-new-game:disabled { opacity: 0.5; cursor: default; }
         body.theme-dark #serial-test-new-game {
