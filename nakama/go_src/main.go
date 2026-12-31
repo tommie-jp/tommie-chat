@@ -258,15 +258,6 @@ func playerInfo(uid string) (displayName, username string, hasGoogle, isAdmin bo
 	return
 }
 
-// logf は時刻プレフィックス付き（JST）でログを出力する
-var jst = time.FixedZone("JST", 9*60*60)
-
-func logf(format string, a ...interface{}) {
-	now := time.Now().In(jst)
-	ts := now.Format("15:04:05") + fmt.Sprintf(".%d", now.Nanosecond()/100_000_000)
-	fmt.Printf(ts+" "+format, a...)
-}
-
 // ─── サーバサイド プロファイラ ───
 
 type funcProfile struct {
@@ -1268,7 +1259,7 @@ type playerPos struct {
 	CharCol     int     // スプライトシート キャラ列
 	CharRow     int     // スプライトシート キャラ行
 	DisplayName string  // 表示名
-	LoginTime   string  // ログイン時刻(ISO8601)
+	LoginTime   string  // ログイン時刻（サーバーの時計、UTC の ISO8601）
 	NameColor   string  // 名前色（#RRGGBB）
 	HasGoogle   bool    // Google 認証済み
 	IsAdmin     bool    // 管理者（ADMIN_UIDS || ADMIN_EMAILS）
@@ -1528,7 +1519,6 @@ func (m *worldMatch) MatchJoinAttempt(ctx context.Context, logger runtime.Logger
 			X: x, Z: z, RY: ry,
 			TextureUrl:  sanitizeTextureUrl(metadata["tx"]),
 			DisplayName: sanitizeText(truncateRunes(metadata["dn"], maxDisplayNameLen)),
-			LoginTime:   metadata["lt"],
 			CharCol:     cc,
 			CharRow:     cr,
 			NameColor:   sanitizeColor(metadata["nc"]),
@@ -1630,6 +1620,8 @@ func (m *worldMatch) MatchJoin(ctx context.Context, logger runtime.Logger, db *s
 		// 認証フラグを算出（クライアントへアイコン表示するため）
 		af := computeAuthFlags(ctx, nk, uid)
 
+		loginTime := sessionLoginTime(sid, time.Now())
+
 		// PendingInit があれば初期位置を即座に登録（joinMatch 1回で完結）
 		if init, ok := ms.PendingInit[sid]; ok {
 			cx := int((init.X + half) / chunkSize)
@@ -1640,6 +1632,7 @@ func (m *worldMatch) MatchJoin(ctx context.Context, logger runtime.Logger, db *s
 			if cz >= w.ChunkCountZ { cz = w.ChunkCountZ - 1 }
 			init.CX = cx
 			init.CZ = cz
+			init.LoginTime = loginTime
 			init.HasGoogle = af.HasGoogle
 			init.IsAdmin = af.IsAdmin
 			ms.Positions[sid] = init
@@ -1667,18 +1660,18 @@ func (m *worldMatch) MatchJoin(ctx context.Context, logger runtime.Logger, db *s
 			worldMatchMu.Unlock()
 			gplAdd(sid, &globalPlayerEntry{
 				SessionID: sid, UserID: uid, Username: p.GetUsername(),
-				DisplayName: init.DisplayName, LoginTime: init.LoginTime,
+				DisplayName: init.DisplayName, LoginTime: loginTime,
 				NameColor: init.NameColor, WorldID: ms.WorldID, MatchID: mid,
 			})
 		} else {
-			ms.Positions[sid] = &playerPos{CX: -1, CZ: -1, X: 0, Z: 0, RY: 0, TextureUrl: "", HasGoogle: af.HasGoogle, IsAdmin: af.IsAdmin}
+			ms.Positions[sid] = &playerPos{CX: -1, CZ: -1, X: 0, Z: 0, RY: 0, TextureUrl: "", LoginTime: loginTime, HasGoogle: af.HasGoogle, IsAdmin: af.IsAdmin}
 			// グローバルプレイヤーリスト登録（initPos 未受信なので最小限）
 			worldMatchMu.Lock()
 			mid := worldMatchIDs[ms.WorldID]
 			worldMatchMu.Unlock()
 			gplAdd(sid, &globalPlayerEntry{
 				SessionID: sid, UserID: uid, Username: p.GetUsername(),
-				WorldID: ms.WorldID, MatchID: mid,
+				LoginTime: loginTime, WorldID: ms.WorldID, MatchID: mid,
 			})
 		}
 
@@ -2064,7 +2057,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				RY          float64 `json:"ry"`
 				TextureUrl  string  `json:"tx"`
 				DisplayName string  `json:"dn"`
-				LoginTime   string  `json:"lt"`
+				LoginTime   string  `json:"lt"` // 申告は使わず、下でサーバーの値に置き換える
 				CharCol     int     `json:"cc"`
 				CharRow     int     `json:"cr"`
 				NameColor   string  `json:"nc"`
@@ -2074,7 +2067,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			if err := json.Unmarshal(msg.GetData(), &pos); err == nil {
 				pos.DisplayName = sanitizeText(truncateRunes(pos.DisplayName, maxDisplayNameLen))
 				pos.TextureUrl = sanitizeTextureUrl(pos.TextureUrl[:min(len(pos.TextureUrl), maxTextureUrlLen)])
-				pos.LoginTime = truncateRunes(pos.LoginTime, 30)
+				pos.LoginTime = sessionLoginTime(sid, time.Now())
 				pos.NameColor = sanitizeColor(pos.NameColor)
 				initUID := ""
 				if p, ok := ms.Presences[sid]; ok { initUID = p.GetUserId() }
@@ -2102,7 +2095,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 					if pos.TextureUrl != "" { p.TextureUrl = pos.TextureUrl }
 					p.CharCol = pos.CharCol; p.CharRow = pos.CharRow
 					if pos.DisplayName != "" { p.DisplayName = pos.DisplayName }
-					if pos.LoginTime != "" { p.LoginTime = pos.LoginTime }
+					p.LoginTime = pos.LoginTime
 					if pos.NameColor != "" { p.NameColor = pos.NameColor }
 				} else {
 					var af2 authFlags
@@ -5401,6 +5394,9 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 		displayName := dn(uid)
 		displayNameCache.Delete(uid)
+		if sid, ok := ctx.Value(runtime.RUNTIME_CTX_SESSION_ID).(string); ok {
+			forgetSessionLoginTime(sid)
+		}
 		logf("rcv logout uid=%s%s\n", shortSID(uid), displayName)
 	}); err != nil {
 		return err

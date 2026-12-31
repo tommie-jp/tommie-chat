@@ -101,6 +101,7 @@ Single Go file (~3000 lines) containing:
 
 - **応答は日本語** — Claudeの応答・説明・コミットメッセージは日本語で書く
 - **自動コミットしない** — コミットはユーザーが明示的に指示した場合のみ
+- **時刻** — サーバーは UTC で管理し、クライアントが現地時間に直して表示する。時刻はサーバーが決め、クライアントの申告は使わない。「1 日」の区切りなどの例外は `docs/13-時刻の扱い.md`
 - **日本語UI** — ツールチップ、エラーメッセージ、パネルは日本語
 - **エラーハンドリング** — `catch` ブロックや `.catch()` でエラーを握りつぶさない。必ず `console.warn` 等でエラーメッセージを出力する
 - **テスト** — `npm run test` は常にパスする状態を維持する
@@ -126,6 +127,7 @@ Single Go file (~3000 lines) containing:
 - `/docs/04-DB-スキーマ.md` — PostgreSQL `storage` テーブル全レコード形式
 - `/docs/06-nakama-チューニング.md` — Performance tuning
 - `/docs/12-クライアント永続化設計.md` — IndexedDB / Cookie / localStorage の使い分け
+- `/docs/13-時刻の扱い.md` — 時刻の方針（サーバーは UTC、表示は現地時間）
 - `/docs/30-テストスクリプト一覧.md` — Test scripts
 - `/docs/40-デプロイ手順.md` — 本番デプロイ手順
 - `/docs/50-設計-部屋システム.md` — 部屋（マルチワールド）設計

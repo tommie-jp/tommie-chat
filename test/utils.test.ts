@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { escapeHtml, unescapeHtml, unescapeNames } from "../src/utils";
+import { escapeHtml, formatLoginTime, unescapeHtml, unescapeNames } from "../src/utils";
 
 describe("unescapeHtml", () => {
     test("サーバー (Go の html.EscapeString) の変換を戻す", () => {
@@ -25,5 +25,27 @@ describe("unescapeNames", () => {
 
     test("名前がなくても落ちず、項目を増やさない", () => {
         expect(unescapeNames({ displayName: undefined, matchId: "m" })).toEqual({ displayName: undefined, matchId: "m" });
+    });
+});
+
+describe("formatLoginTime", () => {
+    // 現地時間で組み立てた時刻を UTC の文字列にして渡す。どのタイムゾーンの機械でも、元の現地時間に戻るはず
+    const login = new Date(2027, 0, 1, 8, 23, 29);
+
+    test("UTC の文字列を、今日なら現地時間の時刻で表示する", () => {
+        const text = formatLoginTime(login.toISOString(), new Date(2027, 0, 1, 20, 0, 0));
+        expect(text).toMatch(/^今日 .*8:23:29/);
+        expect(text).not.toContain("Z");
+    });
+
+    test("今日でなければ、現地時間の日付も付ける", () => {
+        const text = formatLoginTime(login.toISOString(), new Date(2027, 0, 2, 0, 0, 1));
+        expect(text).toContain("2027");
+        expect(text).toMatch(/8:23:29/);
+        expect(text).not.toContain("今日");
+    });
+
+    test.each(["", undefined, "x"])("時刻でない値 (%s) は - にする", (value) => {
+        expect(formatLoginTime(value)).toBe("-");
     });
 });

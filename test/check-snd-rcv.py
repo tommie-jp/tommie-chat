@@ -93,8 +93,9 @@ Event = Tuple[float, str]  # (utc_sec, message)
 _CLIENT_RE = re.compile(
     r'\[.+?\] (\d{2}):(\d{2}):(\d{2})(?:\.(\d))? (.+)'
 )
+# サーバのログは UTC（nakama/go_src/server_time.go の logf）。例: 2026-12-31T23:23:28.945Z rcv ...
 _SERVER_RE = re.compile(
-    r'^(\d{2}):(\d{2}):(\d{2})(?:\.(\d))? (.+)'
+    r'^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2}):(\d{2}\.\d{3})Z (.+)'
 )
 
 def parse_client_log(path: str) -> List[Event]:
@@ -116,9 +117,8 @@ def parse_server_log(path: str) -> List[Event]:
             line = raw.strip()
             m = _SERVER_RE.match(line)
             if m:
-                sec = hms_to_sec(int(m.group(1)), int(m.group(2)), int(m.group(3)),
-                                 int(m.group(4)) if m.group(4) else 0)
-                events.append((sec, m.group(5)))  # server は UTC のまま
+                sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+                events.append((sec, m.group(4)))
     return events
 
 def sec_to_hms(sec: float) -> str:

@@ -217,7 +217,6 @@ export class NakamaService {
 
     private reconnecting = false;
     private loginName: string | null = null;
-    private loginTimeISO: string = "";
     selfDisplayName: string = "";
     selfNameColor: string = "";
     selfHasGoogle: boolean = false;
@@ -436,7 +435,6 @@ export class NakamaService {
         this.setupSocketHandlers();
 
         this.selfSessionId = this.session.user_id ? (this.session as unknown as { session_id?: string }).session_id ?? "" : "";
-        this.loginTimeISO = new Date().toISOString();
 
         // デバイスのプラットフォーム情報をサーバに送信（非同期・失敗しても続行）
         this.socket.rpc("registerDeviceInfo", JSON.stringify({
@@ -621,7 +619,7 @@ export class NakamaService {
         console.log(`snd initPos x=${(+x).toFixed(1)} z=${(+z).toFixed(1)} ry=${(+ry).toFixed(1)} tx=${textureUrl} cc=${charCol} cr=${charRow}`);
         if (!this.socket || !this.matchId) return;
         try {
-            await this.socket.sendMatchState(this.matchId, OP_INIT_POS, this._encoder.encode(JSON.stringify({ x, z, ry, lt: this.loginTimeISO, dn: this.selfDisplayName, tx: textureUrl, cc: charCol, cr: charRow, nc: this.selfNameColor })));
+            await this.socket.sendMatchState(this.matchId, OP_INIT_POS, this._encoder.encode(JSON.stringify({ x, z, ry, dn: this.selfDisplayName, tx: textureUrl, cc: charCol, cr: charRow, nc: this.selfNameColor })));
         } catch (e) { console.warn("NakamaService:", e); }
         } finally { _end(); }
     }

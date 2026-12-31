@@ -5,7 +5,7 @@ import { prof } from "./Profiler";
 import { t, getLang, setLang, applyI18n } from "./i18n";
 import type { Lang } from "./i18n";
 import { AI_NPC_SUFFIX } from "./AiNpcSystem";
-import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList } from "./utils";
+import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime } from "./utils";
 import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
@@ -1935,18 +1935,6 @@ export function setupHtmlUI(game: GameScene): void {
     const loginStatus = document.getElementById("loginStatus") as HTMLSpanElement;
     const userListBody = document.getElementById("user-list-body") as HTMLTableSectionElement;
 
-    const formatTimestamp = (date: Date): string => {
-        const now = new Date();
-        const isToday = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
-        if (isToday) {
-            return "今日 " + date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-        }
-        return date.toLocaleString(undefined, {
-            year: "numeric", month: "2-digit", day: "2-digit",
-            hour: "2-digit", minute: "2-digit", second: "2-digit",
-        });
-    };
-
     const userMap = new Map<string, { username: string; displayName: string; uuid: string; sessionId: string; loginTimestamp: number; loginTime: string; channel: "chat" | "match" | "chat+match"; nameColor?: string; hasGoogle?: boolean; isAdmin?: boolean }>();
     type UlSortKey = "username" | "displayName" | "uuid" | "sessionId" | "loginTime" | "loginTimestamp" | "channel";
     let ulSortKey: UlSortKey = "username";
@@ -2024,7 +2012,7 @@ export function setupHtmlUI(game: GameScene): void {
             const fullName = lbl.suffix ? lbl.text + lbl.suffix : lbl.text;
             const eu = escapeHtml(p.username), ef = escapeHtml(fullName);
             const eUuid = escapeHtml(p.userId), eSid = escapeHtml(p.sessionId.slice(0, 8));
-            const elt = escapeHtml(p.loginTime || "-");
+            const elt = escapeHtml(formatLoginTime(p.loginTime));
             if (ulFilterMode === "room") {
                 const matchShort = myMatchId ? myMatchId.slice(0, 8) : "-";
                 const eMs = escapeHtml(matchShort), eMid = escapeHtml(myMatchId);
@@ -2401,9 +2389,8 @@ export function setupHtmlUI(game: GameScene): void {
         if (existing) {
             const updates: Partial<typeof existing> = {};
             if (loginTimeISO) {
-                const loginDate = new Date(loginTimeISO);
-                updates.loginTime = formatTimestamp(loginDate);
-                updates.loginTimestamp = loginDate.getTime();
+                updates.loginTime = formatLoginTime(loginTimeISO);
+                updates.loginTimestamp = Date.parse(loginTimeISO);
             }
             updates.displayName = displayName;
             if (nameColor) updates.nameColor = nameColor;
@@ -2506,9 +2493,8 @@ export function setupHtmlUI(game: GameScene): void {
                 updates.displayName = prof.displayName ?? "";
                 if (prof.nameColor) updates.nameColor = prof.nameColor;
                 if (prof.loginTime) {
-                    const d = new Date(prof.loginTime);
-                    updates.loginTime = formatTimestamp(d);
-                    updates.loginTimestamp = d.getTime();
+                    updates.loginTime = formatLoginTime(prof.loginTime);
+                    updates.loginTimestamp = Date.parse(prof.loginTime);
                 }
                 updates.hasGoogle = prof.hasGoogle ?? false;
                 updates.isAdmin = prof.isAdmin ?? false;
@@ -2952,7 +2938,6 @@ export function setupHtmlUI(game: GameScene): void {
               await game.nakama.joinWorldMatch({
                 x: String(p.position.x), z: String(p.position.z), ry: String(p.rotation.y),
                 tx: game.playerTextureUrl, dn: game.nakama.selfDisplayName ?? "",
-                lt: new Date().toISOString(),
                 cc: String(game.playerCharCol), cr: String(game.playerCharRow),
                 nc: game.nakama.selfNameColor,
                 prevSid,
@@ -3114,7 +3099,6 @@ export function setupHtmlUI(game: GameScene): void {
                 return {
                     x: String(p.position.x), z: String(p.position.z), ry: String(p.rotation.y),
                     tx: game.playerTextureUrl, dn: game.nakama.selfDisplayName ?? "",
-                    lt: new Date().toISOString(),
                     cc: String(game.playerCharCol), cr: String(game.playerCharRow),
                     nc: game.nakama.selfNameColor,
                     prevSid: tid ? (localStorage.getItem(`prevSessionId_${tid}`) ?? "") : "",

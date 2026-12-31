@@ -217,6 +217,7 @@ Detailed documentation is available in the `docs/` directory.
 | [07-MinIO-asset-storage](docs/07-MinIO-アセットストレージ.md) | MinIO asset storage |
 | [10-frontend-file-structure](docs/10-ブラウザ側ファイル構成.md) | Frontend file structure |
 | [11-RPC-function-list](docs/11-RPC関数一覧.md) | Server RPC function list |
+| [13-time-handling](docs/13-時刻の扱い.md) | Time policy (UTC on the server, local time in the UI) |
 | [20-browser-profiling](docs/20-ブラウザプロファイル.md) | Browser-side performance profiling |
 | [21-nakama-server-profiling](docs/21-nakamaサーバプロファイル.md) | Server-side profiling |
 | [30-test-script-list](docs/30-テストスクリプト一覧.md) | Test scripts and options |

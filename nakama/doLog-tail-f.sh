@@ -15,7 +15,7 @@ Options:
   (なし)     docker compose logs をそのまま表示（JSON 全量）
   --short    RPC / WebSocket のみ簡素表示
 
---short 出力形式:
+--short 出力形式 (HH:MM:SS は、UTC のログを日本時間に直したもの):
   HH:MM:SS rcv <表示名> <devId8> RPC:<名前> <payload≤120字>
   HH:MM:SS snd <表示名> <devId8> RPC:<名前> <payload≤120字>
   HH:MM:SS rcv <表示名> <devId8> WS:<opcode名> <payload≤120字>
@@ -72,7 +72,8 @@ if [[ "$1" == "--short" ]]; then
       if startswith("{") then . else
         # DBG 行は除外、snd/rcv/othello 行はそのまま通す
         if test(" DBG ") then empty
-        elif test("^\\s*[0-9]{2}:[0-9]{2}:[0-9]{2}") then "__LOG__" + .
+        elif test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]+[.][0-9]+Z ") then
+          "__LOG__" + (.[0:24] | ts_hms) + .[24:]
         else empty end
       end
       |

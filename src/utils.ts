@@ -36,6 +36,20 @@ export function unescapeNames<T extends object>(data: T): T {
     return { ...data, ...Object.fromEntries(names.map(k => [k, unescapeHtml(src[k] as string)])) };
 }
 
+/**
+ * サーバーから届いたログイン時刻 (UTC の ISO 8601) を、見る人の現地時間で表示する文字列にする。
+ * サーバーは UTC、表示は現地時間という決まりは docs/13-時刻の扱い.md を参照。
+ */
+export function formatLoginTime(iso: string | undefined, now: Date = new Date()): string {
+    const date = new Date(iso ?? "");
+    if (Number.isNaN(date.getTime())) return "-";
+    const time = { hour: "2-digit", minute: "2-digit", second: "2-digit" } as const;
+    if (date.toDateString() === now.toDateString()) {
+        return "今日 " + date.toLocaleTimeString(undefined, time);
+    }
+    return date.toLocaleString(undefined, { year: "numeric", month: "2-digit", day: "2-digit", ...time });
+}
+
 /** CSS色コードとして安全か検証する（不正な値は空文字を返す） */
 export function sanitizeColor(c: string): string {
     return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "";
