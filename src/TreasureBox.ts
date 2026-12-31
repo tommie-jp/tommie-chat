@@ -1,6 +1,7 @@
 import {
     AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode,
 } from "@babylonjs/core";
+import { TreasureLabel } from "./TreasureLabel";
 
 /** 素材の入手元とライセンスは public/models/treasure/treasure_chest.LICENSE.txt */
 const MODEL_URL = "/models/treasure/treasure_chest.glb";
@@ -15,8 +16,8 @@ const FALLBACK_SIZE = 0.8;
 const LID_OPEN_ANGLE = -1.8;
 const FPS = 60;
 const LID_FRAMES = 36; // 0.6 秒
-/** ふたを開けてから金貨を消すまでの時間 (ms)。「見つけた」の表示時間と同じ */
-const COINS_VISIBLE_MS = 3000;
+/** ふたを開けてから、金貨と札を消すまでの時間 (ms) */
+const FOUND_VISIBLE_MS = 3000;
 
 /** 宝箱。モデルは初めて表示するときに読み込み、読めなければ黄色い立方体で代える */
 export class TreasureBox {
@@ -27,16 +28,21 @@ export class TreasureBox {
     private isLidOpen = false;
     private hasCoins = true;
     private isLoadStarted = false;
-    private coinsTimer: ReturnType<typeof setTimeout> | undefined;
+    private foundTimer: ReturnType<typeof setTimeout> | undefined;
+    private label: TreasureLabel | null = null;
 
-    constructor(private readonly scene: Scene) {
+    constructor(
+        private readonly scene: Scene,
+        /** 取ったときに箱の上へ出す文。言語の切り替えに合わせるため、出すたびに呼ぶ */
+        private readonly foundText: () => string,
+    ) {
         this.root = new TransformNode("treasureBox", scene);
         this.root.setEnabled(false);
     }
 
     /** isEmpty なら、ふたが開いた空の箱を出す */
     show(x: number, z: number, isEmpty: boolean): void {
-        clearTimeout(this.coinsTimer);
+        this.endFound();
         this.isLidOpen = isEmpty;
         this.hasCoins = !isEmpty;
         this.applyState();
@@ -53,22 +59,32 @@ export class TreasureBox {
     }
 
     hide(): void {
-        clearTimeout(this.coinsTimer);
+        this.endFound();
         this.root.setEnabled(false);
     }
 
-    /** ふたを開けて金貨を見せ、しばらくしてから金貨だけを消す */
+    /** ふたを開けて金貨と札を見せ、しばらくしてから箱だけを残す */
     open(): void {
+        this.endFound();
         this.moveLid(true);
-        clearTimeout(this.coinsTimer);
-        this.coinsTimer = setTimeout(() => this.setCoins(false), COINS_VISIBLE_MS);
+        this.label ??= new TreasureLabel(this.scene, this.root);
+        this.label.show(this.foundText());
+        this.foundTimer = setTimeout(() => {
+            this.endFound();
+            this.setCoins(false);
+        }, FOUND_VISIBLE_MS);
     }
 
     /** 金貨を戻して、ふたを閉める */
     refill(): void {
-        clearTimeout(this.coinsTimer);
+        this.endFound();
         this.setCoins(true);
         this.moveLid(false);
+    }
+
+    private endFound(): void {
+        clearTimeout(this.foundTimer);
+        this.label?.hide();
     }
 
     private setCoins(hasCoins: boolean): void {

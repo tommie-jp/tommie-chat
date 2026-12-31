@@ -4,7 +4,9 @@ import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TreasureBox } from "../src/TreasureBox";
 
-const mocks = vi.hoisted(() => ({ importMesh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ importMesh: vi.fn(), label: { show: vi.fn(), hide: vi.fn() } }));
+// 文字を描く canvas が Node にないため、札は呼び出しだけを確かめる
+vi.mock("../src/TreasureLabel", () => ({ TreasureLabel: class { show = mocks.label.show; hide = mocks.label.hide; } }));
 vi.mock("@babylonjs/core", async (load) => {
     const actual = await load<typeof import("@babylonjs/core")>();
     mocks.importMesh.mockImplementation(actual.ImportMeshAsync);
@@ -29,7 +31,7 @@ describe("TreasureBox", () => {
 
     test("表示するまで読み込まず、2 回表示しても読み込みは 1 回だけ", async () => {
         mocks.importMesh.mockClear();
-        const box = new TreasureBox(scene);
+        const box = new TreasureBox(scene, () => "見つけた");
         expect(mocks.importMesh).not.toHaveBeenCalled();
         box.show(17.5, -22.5, false);
         box.show(1, 2, false);
@@ -41,15 +43,19 @@ describe("TreasureBox", () => {
         expect(scene.meshes.some((m) => m.isPickable)).toBe(false);
     });
 
-    test("開けて 3 秒後に金貨だけが消え、箱は残る。戻すと金貨が見える", async () => {
-        const box = new TreasureBox(scene);
+    test("開けると札が出る。3 秒後に札と金貨が消え、箱は残る。戻すと金貨が見える", async () => {
+        const box = new TreasureBox(scene, () => "見つけた");
         box.show(0, 0, false);
         await loaded();
         vi.useFakeTimers();
         box.open();
+        expect(mocks.label.show).toHaveBeenCalledWith("見つけた");
+        mocks.label.hide.mockClear();
         vi.advanceTimersByTime(2999);
+        expect(mocks.label.hide).not.toHaveBeenCalled();
         expect(coins()!.isEnabled()).toBe(true);
         vi.advanceTimersByTime(1);
+        expect(mocks.label.hide).toHaveBeenCalledTimes(1);
         expect(coins()!.isEnabled()).toBe(false);
         expect(lid()!.isEnabled()).toBe(true);
         expect(scene.getMeshByName("chest_body")!.isEnabled()).toBe(true);
@@ -58,7 +64,7 @@ describe("TreasureBox", () => {
     });
 
     test("空で表示すると、ふたが開いて金貨がない。読み込みが後から終わっても同じ", async () => {
-        const box = new TreasureBox(scene);
+        const box = new TreasureBox(scene, () => "見つけた");
         box.show(0, 0, true);
         await loaded();
         await vi.waitFor(() => expect(coins()!.isEnabled()).toBe(false));
@@ -69,7 +75,7 @@ describe("TreasureBox", () => {
     });
 
     test("開けた直後に別の部屋の宝を表示したら、前の金貨を消すタイマーは働かない", async () => {
-        const box = new TreasureBox(scene);
+        const box = new TreasureBox(scene, () => "見つけた");
         box.show(0, 0, false);
         await loaded();
         vi.useFakeTimers();
@@ -82,7 +88,7 @@ describe("TreasureBox", () => {
     test("モデルを読み込めなければ、警告を出して黄色い立方体で代える", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         mocks.importMesh.mockRejectedValueOnce(new Error("404"));
-        const box = new TreasureBox(scene);
+        const box = new TreasureBox(scene, () => "見つけた");
         box.show(0, 0, false);
         await vi.waitFor(() => expect(scene.getMeshByName("treasureBoxFallback")?.parent).toBe(root()));
         expect(warn).toHaveBeenCalledTimes(1);

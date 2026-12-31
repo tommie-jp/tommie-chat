@@ -20,7 +20,7 @@ interface TreasureBox {
     /** isEmpty なら、ふたが開いた空の箱を出す */
     show(x: number, z: number, isEmpty: boolean): void;
     hide(): void;
-    /** ふたを開けて金貨を見せ、しばらくしてから金貨だけを消す */
+    /** ふたを開けて金貨と「見つけた」の札を見せ、しばらくしてから箱だけを残す */
     open(): void;
     /** 金貨を戻して、ふたを閉める */
     refill(): void;
