@@ -51,13 +51,36 @@ if [ "$FORCE" -eq 0 ] && [ -f "$TARGET" ]; then
     fi
 fi
 
-# prod override があればそちらを使う
-COMPOSE="docker compose"
-if [ -f "$SCRIPT_DIR/docker-compose.prod.yml" ]; then
+# 本番か開発かで compose の構成を選ぶ (判定は doRestart.sh と同じ)。
+# プロジェクト名が違うので、取り違えると動いているコンテナが再起動されない。
+if [ "${TOMMIE_PROD:-}" = "1" ] || [ -f /etc/tommie-chat-prod ]; then
+    ENV_LABEL="本番"
     COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+else
+    ENV_LABEL="開発"
+    COMPOSE="docker compose -f docker-compose.yml -f docker-compose.dev.yml"
 fi
-cd "$GO_SRC" && bash build.sh && cd "$SCRIPT_DIR" && $COMPOSE restart nakama
+
+if ! (cd "$GO_SRC" && bash build.sh); then
+    echo "❌ ビルドに失敗しました" >&2
+    exit 1
+fi
 echo "world.so updated — $(date -r "$TARGET" '+%Y/%m/%d %H:%M:%S')"
+
+cd "$SCRIPT_DIR" || exit 1
+if ! NAKAMA_CONTAINER=$($COMPOSE ps -aq nakama); then
+    echo "❌ ${ENV_LABEL}環境の nakama コンテナを調べられません。新しい world.so は反映されていません" >&2
+    exit 1
+fi
+if [ -z "$NAKAMA_CONTAINER" ]; then
+    # 初回のビルドなど。コンテナがないと restart は何もせずに成功するため、ここで知らせる
+    echo "⚠️  ${ENV_LABEL}環境の nakama コンテナがないため、再起動しませんでした。doRestart.sh で起動してください"
+elif $COMPOSE restart nakama; then
+    echo "${ENV_LABEL}環境の nakama を再起動しました"
+else
+    echo "❌ ${ENV_LABEL}環境の nakama を再起動できません。新しい world.so は反映されていません" >&2
+    exit 1
+fi
 
 # --test 指定時のみ統合テスト (test/doAll.sh) を実行する。
 # doAll.sh の中でリバーシ単体 (reversi/doTest-all.sh = Python replay + Vitest + Go 単体) も走る。
