@@ -1,7 +1,7 @@
 import { Client, Session, Socket, MatchData, MatchPresenceEvent, Notification } from "@heroiclabs/nakama-js";
 import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
-import { unescapeHtml } from "./utils";
+import { unescapeHtml, unescapeNames } from "./utils";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
 // MatchLoop のメッセージキューで処理。同一接続内で送信順が保証される。
@@ -119,6 +119,15 @@ export interface OthelloHistoryRecord {
 /** OP_OTHELLO_UPDATE で受信するメッセージの共用型 */
 export type OthelloMessage = OthelloUpdatePayload | OthelloListPayload;
 
+function unescapeOthello(msg: OthelloMessage): OthelloMessage {
+    if (msg.type !== "list") return unescapeNames(msg);
+    return { ...msg, games: (msg.games ?? []).map(unescapeNames), ...(msg.history && { history: msg.history.map(unescapeNames) }) };
+}
+
+function unescapeNotification(n: Notification): Notification {
+    return n.content ? { ...n, content: unescapeNames(n.content) } : n;
+}
+
 export class NakamaService {
     private client: Client;
     private session: Session | null = null;
@@ -206,7 +215,7 @@ export class NakamaService {
         }},
         [OP_PROFILE_RESPONSE]: { name: "PROFILE_RESP", silent: true, fn: (p) => {
             const resp = p as { profiles: { sessionId: string; displayName: string; textureUrl: string; charCol: number; charRow: number; loginTime: string; nameColor?: string; hg?: boolean; ad?: boolean }[] };
-            const mapped = (resp.profiles ?? []).map(pr => ({ ...pr, hasGoogle: pr.hg ?? false, isAdmin: pr.ad ?? false }));
+            const mapped = (resp.profiles ?? []).map(pr => ({ ...unescapeNames(pr), hasGoogle: pr.hg ?? false, isAdmin: pr.ad ?? false }));
             this.onProfileResponse?.(mapped);
         }},
         [OP_PLAYERS_AOI_RESP]: { name: "AOI_RESP", fn: (p) => {
@@ -217,29 +226,29 @@ export class NakamaService {
         }},
         [OP_CHAT]: { name: "CHAT", fn: (p) => {
             const chat = p as { text: string; username: string; userId: string; sessionId: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string; ai?: boolean };
-            this.onChatMessage?.(chat.username ?? "", unescapeHtml(chat.text ?? ""), chat.userId ?? "", chat.sessionId ?? "", chat.ts ?? 0, chat.hg, chat.ad, chat.dn, chat.nc, chat.ai);
+            this.onChatMessage?.(chat.username ?? "", unescapeHtml(chat.text ?? ""), chat.userId ?? "", chat.sessionId ?? "", chat.ts ?? 0, chat.hg, chat.ad, unescapeHtml(chat.dn ?? ""), chat.nc, chat.ai);
         }},
         [OP_SYSTEM_MSG]: { name: "SYS_MSG", fn: (p) => {
             const sys = p as { type: string; username: string; userId: string; sessionId?: string; uidCount?: number; nameColor?: string; ts?: number; displayName?: string; hg?: boolean; ad?: boolean };
-            this.onSystemMessage?.(sys.type, sys.username, sys.userId, sys.sessionId ?? "", sys.uidCount ?? 1, sys.nameColor ?? "", sys.ts ?? 0, sys.displayName, sys.hg, sys.ad);
+            this.onSystemMessage?.(sys.type, sys.username, sys.userId, sys.sessionId ?? "", sys.uidCount ?? 1, sys.nameColor ?? "", sys.ts ?? 0, unescapeHtml(sys.displayName ?? ""), sys.hg, sys.ad);
         }},
         [OP_PLAYER_LIST_DATA]: { name: "PL_DATA", fn: (p) => {
             const resp = p as { players?: { sessionId: string; userId: string; username: string; displayName: string; loginTime: string; nameColor?: string; worldId: number; matchId: string }[]; count?: number };
-            if (resp.players) this.onPlayerListData?.(resp.players);
+            if (resp.players) this.onPlayerListData?.(resp.players.map(unescapeNames));
             else if (resp.count !== undefined) this.onPlayerListCount?.(resp.count);
         }},
         [OP_OTHELLO_UPDATE]: { name: "OTHELLO", fn: (p) => {
-            this.onOthelloUpdate?.(p as OthelloMessage);
+            this.onOthelloUpdate?.(unescapeOthello(p as OthelloMessage));
         }},
         [OP_DISPLAY_NAME]: { name: "DISPLAY_NAME", silent: true, fn: (p, sid) => {
             if (!sid) return;
             const dn = p as { displayName: string; nc?: string };
-            this.onDisplayName?.(sid, dn.displayName, dn.nc);
+            this.onDisplayName?.(sid, unescapeHtml(dn.displayName ?? ""), dn.nc);
         }},
         [OP_INIT_POS]: { name: "INIT_POS", silent: true, fn: (p, sid) => {
             if (!sid) return;
             const pos = p as { x: number; z: number; ry?: number; lt?: string; dn?: string; tx?: string; cc?: number; cr?: number; nc?: string };
-            this.onAvatarInitPos?.(sid, pos.x, pos.z, pos.ry ?? 0, pos.lt ?? "", pos.dn ?? "", pos.tx ?? "", pos.cc ?? 0, pos.cr ?? 0, pos.nc);
+            this.onAvatarInitPos?.(sid, pos.x, pos.z, pos.ry ?? 0, pos.lt ?? "", unescapeHtml(pos.dn ?? ""), pos.tx ?? "", pos.cc ?? 0, pos.cr ?? 0, pos.nc);
         }},
         [OP_MOVE_TARGET]: { name: "MOVE_TARGET", fn: (p, sid) => {
             if (!sid) return;
@@ -401,7 +410,7 @@ export class NakamaService {
         };
         this.socket.onnotification = (n: Notification) => {
             console.log(`rcv notification code=${n.code ?? "?"} id=${n.id ?? "?"}`);
-            this.onNotification?.(n);
+            this.onNotification?.(unescapeNotification(n));
         };
         _end();
     }
@@ -411,7 +420,7 @@ export class NakamaService {
         if (!this.session) return [];
         try {
             const list = await this.client.listNotifications(this.session, limit);
-            return list.notifications ?? [];
+            return (list.notifications ?? []).map(unescapeNotification);
         } catch (e) {
             console.warn("listNotifications failed:", e);
             return [];
@@ -466,7 +475,7 @@ export class NakamaService {
         if (!this.session || !this.socket) throw new Error("no session/socket");
         const result = await this.socket.rpc("getWorldMatch", JSON.stringify({ worldId }));
         if (!result?.payload) throw new Error("getWorldMatch: no payload");
-        const data = JSON.parse(result.payload) as { matchId?: string; worldId?: number; chunkCountX?: number; chunkCountZ?: number; displayName?: string };
+        const data = unescapeNames(JSON.parse(result.payload) as { matchId?: string; worldId?: number; chunkCountX?: number; chunkCountZ?: number; displayName?: string });
         if (!data.matchId) throw new Error("getWorldMatch: no matchId");
         this.matchId = data.matchId;
         // サーバ DB の display_name を優先採用（別デバイスでも同じ Google UID なら引き継がれる）
@@ -694,7 +703,7 @@ export class NakamaService {
             if (r?.payload) {
                 const data = JSON.parse(r.payload) as { linked?: boolean; alreadyLinked?: boolean; token?: string; displayName?: string };
                 if (data.alreadyLinked && data.token) {
-                    return { linked: false, alreadyLinked: true, token: data.token, displayName: data.displayName };
+                    return { linked: false, alreadyLinked: true, token: data.token, displayName: unescapeHtml(data.displayName ?? "") };
                 }
                 if (!data.linked) throw new Error("link failed");
             }
@@ -840,7 +849,7 @@ export class NakamaService {
         if (rpcResult?.payload) {
             const data = JSON.parse(rpcResult.payload) as { users?: { id: string; displayName: string; hg?: boolean; ad?: boolean }[] };
             for (const u of data.users ?? []) {
-                result.set(u.id, { displayName: u.displayName, hasGoogle: u.hg ?? false, isAdmin: u.ad ?? false });
+                result.set(u.id, { displayName: unescapeHtml(u.displayName ?? ""), hasGoogle: u.hg ?? false, isAdmin: u.ad ?? false });
             }
         }
         return result;
@@ -853,7 +862,7 @@ export class NakamaService {
         const r = await this.socket.rpc("getWorldList");
         if (r?.payload) {
             const data = JSON.parse(r.payload) as { worlds?: { id: number; name: string; chunkCountX: number; chunkCountZ: number; ownerUid: string; ownerName: string; playerCount: number }[]; isAdmin?: boolean };
-            return { worlds: data.worlds ?? [], isAdmin: data.isAdmin ?? false };
+            return { worlds: (data.worlds ?? []).map(unescapeNames), isAdmin: data.isAdmin ?? false };
         }
         return { worlds: [], isAdmin: false };
     }
@@ -886,7 +895,7 @@ export class NakamaService {
         const rpcResult = await this.socket.rpc("getBookmarks");
         if (rpcResult?.payload) {
             const data = JSON.parse(rpcResult.payload) as { items?: { name: string; x: number; z: number; ry: number; worldId: number }[] };
-            return data.items ?? [];
+            return (data.items ?? []).map(unescapeNames);
         }
         return [];
     }
@@ -1049,7 +1058,7 @@ export class NakamaService {
                     ts: m.ts ?? 0,
                     hasGoogle: m.hg,
                     isAdmin: m.ad,
-                    displayName: m.dn,
+                    displayName: unescapeHtml(m.dn ?? ""),
                     nameColor: m.nc,
                     isAi: m.ai,
                 }));
@@ -1103,7 +1112,7 @@ export class NakamaService {
         const cpuLog = isCpu ? ` isCpu cpuColor=${cpuColor}${cpuName ? ` cpuName="${cpuName}"` : ""}` : "";
         console.log(`snd othelloCreate worldId=${worldId}${cpuLog}`);
         const r = await this.socket.rpc("othelloCreate", JSON.stringify({ worldId, isCpu, cpuColor, cpuName }));
-        return r?.payload ? JSON.parse(r.payload) as OthelloUpdatePayload : null;
+        return r?.payload ? unescapeNames(JSON.parse(r.payload) as OthelloUpdatePayload) : null;
     }
 
     /** オセロゲームに参加
@@ -1115,7 +1124,7 @@ export class NakamaService {
         const flags = `${watch ? " watch" : ""}${withCpu ? " withCpu" : ""}${withCpu && cpuName ? ` cpuName="${cpuName}"` : ""}`;
         console.log(`snd othelloJoin gameId=${gameId}${flags}`);
         const r = await this.socket.rpc("othelloJoin", JSON.stringify({ gameId, watch, withCpu, cpuName }));
-        return r?.payload ? JSON.parse(r.payload) as OthelloUpdatePayload : null;
+        return r?.payload ? unescapeNames(JSON.parse(r.payload) as OthelloUpdatePayload) : null;
     }
 
     /** オセロで石を置く */
@@ -1123,7 +1132,7 @@ export class NakamaService {
         if (!this.socket) return null;
         console.log(`snd othelloMove gameId=${gameId} row=${row} col=${col}`);
         const r = await this.socket.rpc("othelloMove", JSON.stringify({ gameId, row, col }));
-        return r?.payload ? JSON.parse(r.payload) as OthelloUpdatePayload : null;
+        return r?.payload ? unescapeNames(JSON.parse(r.payload) as OthelloUpdatePayload) : null;
     }
 
     /** オセロで投了 */
@@ -1131,7 +1140,7 @@ export class NakamaService {
         if (!this.socket) return null;
         console.log(`snd othelloResign gameId=${gameId}`);
         const r = await this.socket.rpc("othelloResign", JSON.stringify({ gameId }));
-        return r?.payload ? JSON.parse(r.payload) as OthelloUpdatePayload : null;
+        return r?.payload ? unescapeNames(JSON.parse(r.payload) as OthelloUpdatePayload) : null;
     }
 
     /** 待機中のオセロゲームをキャンセルする（作成者のみ） */
@@ -1176,8 +1185,8 @@ export class NakamaService {
         console.log("snd othelloHistory");
         const r = await this.socket.rpc("othelloHistory", "");
         try {
-            return JSON.parse(r.payload ?? "[]") as OthelloHistoryRecord[];
-        } catch { return []; }
+            return ((JSON.parse(r.payload || "[]") ?? []) as OthelloHistoryRecord[]).map(unescapeNames);
+        } catch (e) { console.warn("NakamaService.othelloHistory:", e); return []; }
     }
 
     /** オセロ更新通知の購読/解除。送信できた場合 true を返す */

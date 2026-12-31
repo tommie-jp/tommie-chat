@@ -20,6 +20,22 @@ export function unescapeHtml(s: string): string {
     return s.replace(/&(?:amp|lt|gt|quot|#34|#39);/g, m => HTML_ENTITIES[m]);
 }
 
+/** サーバーがエスケープして送る、利用者が付けた名前の項目 */
+const NAME_FIELDS = [
+    "name", "displayName", "dn", "blackName", "whiteName", "ownerName", "comment",
+    "inviterName", "opponentName", "rejecterName",
+];
+
+/**
+ * 受信したデータの名前を元の文字に戻した写しを返す (中の配列やオブジェクトはたどらない)。
+ * 画面では必ず元の文字で持つ。エスケープ済みのまま送り返すと、サーバーでもう一度エスケープされて増えていく。
+ */
+export function unescapeNames<T extends object>(data: T): T {
+    const src = data as Record<string, unknown>;
+    const names = NAME_FIELDS.filter(k => typeof src[k] === "string");
+    return { ...data, ...Object.fromEntries(names.map(k => [k, unescapeHtml(src[k] as string)])) };
+}
+
 /** CSS色コードとして安全か検証する（不正な値は空文字を返す） */
 export function sanitizeColor(c: string): string {
     return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "";

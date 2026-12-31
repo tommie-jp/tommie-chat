@@ -2679,17 +2679,17 @@ export function setupHtmlUI(game: GameScene): void {
         const colorStyle = color ? ` style="color:${color}"` : "";
         const nameHtml = `<span class="chat-ol-name"${colorStyle}>${escapeHtml(nameText)}${escapeHtml(hashSuffix)}${escapeHtml(icon)}</span>`;
         if (type === "join") {
-            addSystemHistory(t("system.user_joined").replace("{username}", nameHtml), userId, ts);
+            addSystemHistory(t("system.user_joined").replace("{username}", () => nameHtml), userId, ts);
         } else if (type === "world_enter") {
             // ワールド切替中の自分自身の enter は抑制
             if (game.nakama.changingWorld) return;
-            addSystemHistory(t("system.user_world_enter").replace("{username}", nameHtml), userId, ts);
+            addSystemHistory(t("system.user_world_enter").replace("{username}", () => nameHtml), userId, ts);
         } else if (type === "leave") {
             // ワールド切替中の自分自身の leave は抑制
             if (game.nakama.changingWorld) return;
-            addSystemHistory(t("system.user_left").replace("{username}", nameHtml), userId, ts);
+            addSystemHistory(t("system.user_left").replace("{username}", () => nameHtml), userId, ts);
         } else if (type === "world_move") {
-            addSystemHistory(t("system.user_world_move").replace("{username}", nameHtml), userId, ts);
+            addSystemHistory(t("system.user_world_move").replace("{username}", () => nameHtml), userId, ts);
         }
     };
 
@@ -3209,7 +3209,7 @@ export function setupHtmlUI(game: GameScene): void {
                 confirmedDisplayName = name;
                 if (displayNameBtn) { displayNameBtn.disabled = true; displayNameBtn.style.background = ""; }
                 showDnStatus(t("displayname.success"), "#00dd55");
-                addServerLog(t("log.displayname_change"), t("log.displayname_set").replace("{name}", name));
+                addServerLog(t("log.displayname_change"), t("log.displayname_set").replace("{name}", () => name));
             } catch (err) {
                 const msg = err instanceof Error ? err.message : (typeof err === "object" && err !== null && "message" in err) ? String((err as any).message) : String(err);
                 if (displayNameStatus) { displayNameStatus.style.color = "#ff4444"; displayNameStatus.textContent = "✗ " + msg; }

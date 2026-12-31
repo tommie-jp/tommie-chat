@@ -204,6 +204,12 @@ describe('オセロ WebSocket 通知テスト', { timeout: 30_000 }, () => {
         expect(listB, 'playerB にゲーム一覧が配信される').toBeTruthy();
     });
 
+    it('othelloComment → 記号はエスケープして配信される', async () => {
+        await playerA.socket.rpc('othelloComment', JSON.stringify({ gameId, text: `だれでも <b>&` }));
+        const update = await waitForOthelloUpdate(playerB, u => u.gameId === gameId && !!(u as { comment?: string }).comment);
+        expect((update as { comment?: string }).comment).toBe('だれでも &lt;b&gt;&amp;');
+    });
+
     it('othelloJoin → 両者に OP_OTHELLO_UPDATE が配信される', async () => {
         // playerB がゲームに参加
         const result = await playerB.socket.rpc('othelloJoin', JSON.stringify({ gameId }));

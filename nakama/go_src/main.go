@@ -2049,6 +2049,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				CharRow     int     `json:"cr"`
 				NameColor   string  `json:"nc"`
 			}
+			var initData []byte // 他プレイヤーへ送る内容。受け取ったままではなく、値を整えたもの
 			if err := json.Unmarshal(msg.GetData(), &pos); err == nil {
 				pos.DisplayName = sanitizeText(truncateRunes(pos.DisplayName, maxDisplayNameLen))
 				pos.TextureUrl = sanitizeTextureUrl(pos.TextureUrl[:min(len(pos.TextureUrl), maxTextureUrlLen)])
@@ -2065,6 +2066,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				if pos.X > half-1 { pos.X = half-1 }
 				if pos.Z < -half { pos.Z = -half }
 				if pos.Z > half-1 { pos.Z = half-1 }
+				initData, _ = json.Marshal(pos)
 				cx := int((pos.X + half) / chunkSize)
 				cz := int((pos.Z + half) / chunkSize)
 				if cx < 0 { cx = 0 }
@@ -2134,9 +2136,9 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			// 送信者のチャンク位置がAOI内のプレイヤーにだけ送信。
 			// 1 回しか届かない通知なので間引かない。前の移動が残っていれば、この位置を上書きしないよう捨てる
 			delete(ms.PendingFarMoves, sid)
-			if p, ok := ms.Positions[sid]; ok {
+			if p, ok := ms.Positions[sid]; ok && initData != nil {
 				if targets := ms.collectAOITargets(sid, p.CX, p.CZ); len(targets) > 0 {
-					dispatcher.BroadcastMessage(op, msg.GetData(), targets, msg, true)
+					dispatcher.BroadcastMessage(op, initData, targets, msg, true)
 				}
 			}
 			continue
@@ -2412,6 +2414,11 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			if err := json.Unmarshal(msg.GetData(), &dn); err == nil {
 				dn.DisplayName = sanitizeText(truncateRunes(dn.DisplayName, maxDisplayNameLen))
 				dn.NameColor = sanitizeColor(dn.NameColor)
+				// 表示名はユーザリスト全体に影響するため全員に送る（AOIフィルタなし）。
+				// 受け取ったままではなく、長さと文字を整えたものを送る
+				if out, err := json.Marshal(dn); err == nil {
+					dispatcher.BroadcastMessage(op, out, nil, msg, true)
+				}
 				if p, ok := ms.Positions[sid]; ok {
 					p.DisplayName = dn.DisplayName
 					if dn.NameColor != "" { p.NameColor = dn.NameColor }
@@ -2430,8 +2437,6 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 					}
 				}
 			}
-			// 表示名はユーザリスト全体に影響するため全員にブロードキャスト（AOIフィルタなし）
-			dispatcher.BroadcastMessage(op, msg.GetData(), nil, msg, true)
 			continue
 		}
 
@@ -4978,9 +4983,6 @@ func rpcOthelloComment(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 	if err := json.Unmarshal([]byte(payload), &req); err != nil || req.GameID == "" {
 		return "", runtime.NewError("gameId required", 3)
 	}
-	if len(req.Text) > 200 {
-		req.Text = req.Text[:200]
-	}
 
 	v, ok := othelloGames.Load(req.GameID)
 	if !ok {
@@ -4994,7 +4996,7 @@ func rpcOthelloComment(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 		return "", runtime.NewError("only the creator can set comment", 3)
 	}
 
-	g.Comment = req.Text
+	g.Comment = sanitizeText(truncateRunes(req.Text, 200))
 	othelloSignalBroadcast(ctx, nk, g)
 	return "{}", nil
 }
