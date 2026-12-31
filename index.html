@@ -254,6 +254,36 @@
             }
         }
 
+        /* ===== 右上: ゴールドと接続状態 =====
+           1 行に入らないときは、ゴールドを下の行へ送る */
+        #top-right-status {
+            position: fixed;
+            top: 4px;
+            right: 8px;
+            z-index: 9999;
+            display: flex;
+            flex-wrap: wrap-reverse;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 2px 10px;
+            font-size: 12px;
+            font-family: monospace;
+            color: #000;
+            pointer-events: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        #ping-display { pointer-events: auto; }
+        #gold-display {
+            font-size: 1.15em;
+            font-weight: bold;
+            white-space: nowrap;
+            color: #ffe14d;
+            text-shadow: 1px 0 #3a2500, -1px 0 #3a2500, 0 1px #3a2500, 0 -1px #3a2500, 1px 1px 2px #3a2500;
+        }
+        /* パネルの最大化中は、上端のタブバーに重なるので隠す */
+        body.panel-maximized #gold-display { display: none; }
+
         /* ===== ミニマップ ===== */
         #minimap-container {
             position: fixed;
@@ -3164,8 +3194,8 @@
             }
 
             /* --- 右上表示 --- */
-            #ping-display {
-                font-size: 16px !important;
+            #top-right-status {
+                font-size: 16px;
             }
             /* スマホ: カスタムスクロールバーを無効化（ネイティブに戻す） */
             #user-list-wrap::-webkit-scrollbar { display: none; }
@@ -3920,8 +3950,10 @@
             }
 
             /* ping/FPS表示はcanvasの右上 */
+            #top-right-status {
+                right: max(calc(100% - var(--ls-divider, 60%) + 8px), calc(env(safe-area-inset-right, 8px) + 8px));
+            }
             #ping-display {
-                right: max(calc(100% - var(--ls-divider, 60%) + 8px), calc(env(safe-area-inset-right, 8px) + 8px)) !important;
                 color: #000 !important;
             }
 
@@ -4003,7 +4035,7 @@
         /* display-mode: standalone (PWA) + landscape + iPhone判定 (max-height: 440px = iPadを除外) */
         @media (display-mode: standalone) and (pointer: coarse) and (min-resolution: 2dppx) and (orientation: landscape) and (max-height: 440px) {
             /* #menu-btn と #menu-popup はモバイル共通ルールで処理済み（static / display:none） */
-            #ping-display { top: 20px !important; }
+            #top-right-status { top: 20px; }
             #user-list-panel,
             #chat-history-panel,
             #chat-settings-panel,
@@ -4943,7 +4975,10 @@
         </div>
     </div>
 
-    <div id="ping-display" style="position:fixed;top:4px;right:8px;font-size:12px;font-family:monospace;color:#000;pointer-events:auto;z-index:9999;-webkit-user-select:none;user-select:none;"></div>
+    <div id="top-right-status">
+        <span id="gold-display" hidden></span>
+        <div id="ping-display"></div>
+    </div>
     <div id="build-mode-indicator" data-i18n="buildmode.indicator.click" style="display:none;position:fixed;top:4px;left:50%;transform:translateX(-50%);font-size:13px;font-family:monospace;color:#fff;background:rgba(30,100,220,0.75);padding:2px 12px;border-radius:6px;text-shadow:0 1px 2px rgba(0,0,0,0.6);z-index:9999;pointer-events:auto;cursor:pointer;" title="クリックでビルドモード解除">🔨 ビルドモード（B/ESC/クリックで解除）</div>
 
     <div id="ping-panel">

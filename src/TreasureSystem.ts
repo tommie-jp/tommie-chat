@@ -1,3 +1,5 @@
+import { isGold } from "./GoldDisplay";
+
 /** サーバーが置く宝物 (nakama/go_src/treasure.go) */
 export interface Treasure {
     id: string;
@@ -9,10 +11,14 @@ export interface Treasure {
 
 /** 宝を取ろうとした結果 */
 export interface TreasureClaim {
-    /** 取れたら true、空の間なら false */
+    /** 取れたら true。false なら、理由は下の 2 つで分かる (どちらも 0 なら、箱から離れている) */
     claimed: boolean;
-    /** 次に取れるまでの時間 (ms) */
+    /** 空の箱に金貨が戻るまでの時間 (ms) */
     waitMs: number;
+    /** 取ったばかりの自分が、また取れるまでの時間 (ms) */
+    restMs: number;
+    /** 取れたときだけ、増えた後のゴールドの所持数 */
+    gold: number | null;
 }
 
 /** 宝箱の表示 */
@@ -24,6 +30,8 @@ interface TreasureBox {
     open(isMine: boolean): void;
     /** 金貨を戻して、ふたを閉める */
     refill(): void;
+    /** 自分がまた取れるまでの残り時間を、札で知らせる */
+    showRest(restMs: number): void;
 }
 
 /** この距離 (マス) まで近づいたら取る */
@@ -44,13 +52,15 @@ export function parseTreasure(data: unknown): Treasure | null {
 
 /** claimTreasure RPC の応答を読む。形が違えば null */
 export function parseTreasureClaim(data: unknown): TreasureClaim | null {
-    const { claimed, waitMs } = (data ?? {}) as Partial<TreasureClaim>;
-    return typeof claimed === "boolean" && isWaitMs(waitMs) ? { claimed, waitMs } : null;
+    const { claimed, waitMs, restMs, gold } = (data ?? {}) as Partial<TreasureClaim>;
+    if (typeof claimed !== "boolean" || !isWaitMs(waitMs) || !isWaitMs(restMs)) return null;
+    if (!claimed) return { claimed, waitMs, restMs, gold: null };
+    return isGold(gold) ? { claimed, waitMs, restMs, gold } : null;
 }
 
 /**
  * ready: 近づけば取れる / claiming: 取得の返事待ち / empty: 空で、金貨が戻るのを待っている /
- * leaving: 金貨は戻ったが、そばに立ったままなので、一度離れるのを待っている
+ * leaving: 金貨が戻ったか、まだ取れないと言われた。そばに立ったまま取り続けないよう、一度離れるのを待っている
  */
 type TreasureState = "ready" | "claiming" | "empty" | "leaving";
 
@@ -66,7 +76,8 @@ export class TreasureSystem {
         private readonly fetchTreasure: (worldId: number) => Promise<Treasure | null>,
         /** 通信に失敗したら null を返す */
         private readonly claim: (id: string) => Promise<TreasureClaim | null>,
-        private readonly onFound: () => void,
+        /** 自分が取れた。gold は増えた後の所持数 */
+        private readonly onFound: (gold: number | null) => void,
     ) {}
 
     /** 部屋の宝を読み込んで表示する。入室・再接続・部屋の移動のたびに呼ぶ */
@@ -118,11 +129,22 @@ export class TreasureSystem {
                 this.box.open(true);
                 this.waitForRefill(result.waitMs);
             } else if (this.state === "claiming") { // empty なら、先を越した人の知らせが届いて、もう開いている
-                if (result) this.onTaken(id, result.waitMs);
-                else this.timer = setTimeout(() => { this.state = "ready"; }, CLAIM_RETRY_MS);
+                this.onRefused(id, result);
             }
         }
-        if (result?.claimed) this.onFound(); // 返事を待つ間に部屋を移っていても、取れたことは知らせる
+        if (result?.claimed) this.onFound(result.gold); // 返事を待つ間に部屋を移っていても、取れたことは知らせる
+    }
+
+    /** 取れなかった。result が null なら通信の失敗 */
+    private onRefused(id: string, result: TreasureClaim | null): void {
+        if (result && result.waitMs > 0) {
+            this.onTaken(id, result.waitMs);
+        } else if (result && result.restMs > 0) {
+            this.box.showRest(result.restMs);
+            this.state = "leaving";
+        } else {
+            this.timer = setTimeout(() => { this.state = "ready"; }, CLAIM_RETRY_MS);
+        }
     }
 
     private waitForRefill(waitMs: number): void {

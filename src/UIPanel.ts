@@ -6,6 +6,7 @@ import { t, getLang, setLang, applyI18n } from "./i18n";
 import type { Lang } from "./i18n";
 import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList } from "./utils";
+import { parseGold, showGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import type { Notification } from "@heroiclabs/nakama-js";
@@ -15,6 +16,7 @@ import QRCode from "qrcode";
 const CODE_OTHELLO_JOINED = 1001;
 const CODE_OTHELLO_INVITE = 1005;
 const CODE_OTHELLO_INVITE_REJECTED = 1006;
+const CODE_GOLD_CHANGED = 1007;
 
 export function setupHtmlUI(game: GameScene): void {
     const isMobileDev = matchMedia("(pointer:coarse) and (min-resolution:2dppx)").matches;
@@ -1886,6 +1888,22 @@ export function setupHtmlUI(game: GameScene): void {
         game.treasureSystem.load(game.currentWorldId).catch((e) => console.warn("treasureSystem.load:", e));
     };
 
+    /** 自分のゴールドの所持数を読み込んで、画面右上に出す。取得できなければ (呼び出し回数の制限など) 少し待ってやり直す */
+    const loadGold = async () => {
+        const GOLD_LOAD_TRIES = 3;
+        const GOLD_RETRY_MS = 3000;
+        const uid = game.currentUserId;
+        for (let i = 0; i < GOLD_LOAD_TRIES; i++) {
+            if (i > 0) await new Promise((resolve) => setTimeout(resolve, GOLD_RETRY_MS));
+            if (uid === null || uid !== game.currentUserId) return; // 待つ間にログアウトした
+            const gold = await game.nakama.getGold();
+            if (gold === null) continue;
+            if (uid === game.currentUserId) showGold(gold);
+            return;
+        }
+        console.warn("loadGold: ゴールドの所持数を取得できません");
+    };
+
     // 部屋切替時は履歴をクリアし、パネル表示中なら再フェッチ
     game.onWorldChanged.push(() => {
         loadRoomObjects();
@@ -2283,6 +2301,11 @@ export function setupHtmlUI(game: GameScene): void {
             showToast({
                 text: `${rejecterName}に招待を断られました（ゲーム番号:${gameNo3}）`,
             });
+        } else if (n.code === CODE_GOLD_CHANGED) {
+            // 同じユーザーの、ほかの画面で増えたときにも届く
+            const gold = parseGold(n.content);
+            if (gold !== null) showGold(gold);
+            else console.warn("ゴールドの通知を読めません:", n.content);
         }
         // DB 永続化済みなら削除（重複排除）
         if (n.persistent && n.id) {
@@ -2983,6 +3006,7 @@ export function setupHtmlUI(game: GameScene): void {
             // 部屋のチャット履歴を遅延フェッチ（パネル表示中のみ実行）
             chatLoader.fn?.();
             loadRoomObjects();
+            loadGold().catch((e) => console.warn("loadGold:", e));
             // getServerInfo で取得した Google Client ID をクライアント OAuth に設定
             {
                 const cid = game.nakama.googleClientId;
@@ -3073,6 +3097,7 @@ export function setupHtmlUI(game: GameScene): void {
                 console.log("UIPanel match reconnected");
                 game.connectionState = "connected";
                 loadRoomObjects();
+                loadGold().catch((e) => console.warn("loadGold:", e));
                 addServerLog(t("log.match_reconnect"), t("log.match_reconnect.detail"));
                 // 自分自身をプレイヤーリストに displayName 付きで再登録
                 {
@@ -3930,6 +3955,7 @@ export function setupHtmlUI(game: GameScene): void {
         game.remoteAvatars.clear();
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         game.treasureSystem.clear();
+        showGold(null);
         if (loginStatus) { loginStatus.style.color = "#00dd55"; loginStatus.style.fontWeight = "bold"; loginStatus.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)"; loginStatus.textContent = t("logout.done"); setTimeout(() => { loginStatus.textContent = ""; loginStatus.style.fontWeight = ""; loginStatus.style.textShadow = ""; }, 3000); }
         if (loginBtn) { loginBtn.style.background = "#28a74580"; loginBtn.style.display = ""; }
         { const di = document.getElementById("displayNameInput") as HTMLInputElement | null; if (di) { di.disabled = true; di.value = ""; di.placeholder = t("displayname.placeholder.disabled"); } }

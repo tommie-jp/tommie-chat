@@ -2684,6 +2684,8 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 				break
 			}
 			npcDeliver(ms, dispatcher, npc.NpcID, npc.UID, npc.Text, time.Now())
+		case "treasureNear":
+			return state, treasureNearAnswer(ms, sig.Payload)
 		case "treasureTaken":
 			if err := dispatcher.BroadcastMessage(opTreasureTaken, sig.Payload, nil, nil, true); err != nil {
 				logf("treasure: 部屋に配信できません: %v\n", err)
@@ -3835,6 +3837,7 @@ const (
 	CodeFriendRequest         = 1004 // フレンド申請
 	CodeOthelloInvite         = 1005 // オセロ招待（相手へ）
 	CodeOthelloInviteRejected = 1006 // オセロ招待拒否（オーナーへ）
+	CodeGoldChanged           = 1007 // ゴールドの所持数が変わった（本人の全画面へ）
 )
 
 // ===== オセロ ゲームロジック =====
@@ -5274,6 +5277,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getNpcs", rpcGetNpcs},
 		{"getTreasure", rpcGetTreasure},
 		{"claimTreasure", rpcClaimTreasure},
+		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},
 		{"othelloJoin", rpcOthelloJoin},
 		{"othelloMove", rpcOthelloMove},

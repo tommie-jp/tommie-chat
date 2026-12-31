@@ -194,6 +194,7 @@ export const ja = {
     // --- AI の NPC ---
     "npc.ai_notice": "{name} は AI です。近くでの発言は、返事を作るために外部の AI サービス (Anthropic) へ送られます。ほかの人が近くにいるときは「{callName}」と呼びかけてください。",
     "treasure.found": "お宝を手に入れた！",
+    "treasure.rest": "あと {sec} 秒待ってね",
 
     // --- 言語 ---
     "lang.label": "言語",

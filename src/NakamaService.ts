@@ -1,6 +1,7 @@
 import { Client, Session, Socket, MatchData, MatchPresenceEvent, Notification } from "@heroiclabs/nakama-js";
 import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
+import { parseGold } from "./GoldDisplay";
 import { parseTreasure, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
 import { unescapeHtml, unescapeNames } from "./utils";
 
@@ -1071,6 +1072,19 @@ export class NakamaService {
             return result?.payload ? parseTreasureClaim(JSON.parse(result.payload)) : null;
         } catch (e) {
             console.warn("NakamaService.claimTreasure:", e);
+            return null;
+        } finally { _end(); }
+    }
+
+    /** 自分のゴールドの所持数。取得できなければ null */
+    async getGold(): Promise<number | null> {
+        const _end = prof("NakamaService.getGold");
+        try {
+            if (!this.socket) return null;
+            const result = await this.socket.rpc("getGold", "{}");
+            return result?.payload ? parseGold(JSON.parse(result.payload)) : null;
+        } catch (e) {
+            console.warn("NakamaService.getGold:", e);
             return null;
         } finally { _end(); }
     }

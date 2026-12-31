@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TreasureSystem, parseTreasure, parseTreasureClaim, type Treasure, type TreasureClaim } from "../src/TreasureSystem";
 
 const first: Treasure = { id: "first", x: 17.5, z: -22.5, waitMs: 0 };
-const taken: TreasureClaim = { claimed: true, waitMs: 30000 };
+const taken: TreasureClaim = { claimed: true, waitMs: 30000, restMs: 0, gold: 300 };
 
 function setup(fetched: Treasure | null | (() => Promise<Treasure | null>), result: TreasureClaim | null = taken) {
-    const box = { show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn() };
+    const box = { show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn(), showRest: vi.fn() };
     const fetchTreasure = typeof fetched === "function" ? fetched : async () => fetched;
     const claim = vi.fn(async (_id: string): Promise<TreasureClaim | null> => result);
     const onFound = vi.fn();
@@ -45,7 +45,7 @@ describe("TreasureSystem", () => {
         expect(box.open).toHaveBeenCalledTimes(1);
         expect(box.open).toHaveBeenCalledWith(true);
         expect(box.hide).not.toHaveBeenCalled();
-        expect(onFound).toHaveBeenCalledTimes(1);
+        expect(onFound.mock.calls).toEqual([[300]]); // 増えた後の所持数
     });
 
     test("30 秒後に金貨が戻り、離れてから近づけばまた取れる", async () => {
@@ -88,7 +88,7 @@ describe("TreasureSystem", () => {
     });
 
     test("取ろうとしたら空だったときは、知らせずに箱を開け、残り時間がたつと金貨を戻す", async () => {
-        const { sys, box, onFound } = setup(first, { claimed: false, waitMs: 8000 });
+        const { sys, box, onFound } = setup(first, { claimed: false, waitMs: 8000, restMs: 0, gold: null });
         await sys.load(0);
         sys.update(17.5, -22.5);
         await flush();
@@ -96,6 +96,37 @@ describe("TreasureSystem", () => {
         expect(onFound).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(8000);
         expect(box.refill).toHaveBeenCalledTimes(1);
+    });
+
+    test("取ってから 2 分たっていなければ、残り時間を知らせ、離れてから近づくまで聞き直さない", async () => {
+        const { sys, box, claim, onFound } = setup(first, { claimed: false, waitMs: 0, restMs: 45000, gold: null });
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        await flush();
+        expect(box.showRest).toHaveBeenCalledWith(45000);
+        expect(box.open).not.toHaveBeenCalled();
+        expect(onFound).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(10000);
+        sys.update(17.5, -22.5);
+        expect(claim).toHaveBeenCalledTimes(1);
+        sys.update(0, 0);
+        sys.update(17.5, -22.5);
+        await flush();
+        expect(claim).toHaveBeenCalledTimes(2);
+    });
+
+    test("サーバーが離れていると答えたら、少し待ってからやり直す", async () => {
+        const { sys, box, claim } = setup(first, { claimed: false, waitMs: 0, restMs: 0, gold: null });
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        await flush();
+        sys.update(17.5, -22.5);
+        expect(claim).toHaveBeenCalledTimes(1);
+        expect(box.open).not.toHaveBeenCalled();
+        expect(box.showRest).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(3000);
+        sys.update(17.5, -22.5);
+        expect(claim).toHaveBeenCalledTimes(2);
     });
 
     test("離れた所でほかの人が取ったら、箱が開き、30 秒後に戻るまで自分も取れない", async () => {
@@ -147,7 +178,7 @@ describe("TreasureSystem", () => {
         await sys.load(0);
         sys.update(17.5, -22.5);
         sys.onTaken("first", 30000);
-        reply({ claimed: false, waitMs: 29990 });
+        reply({ claimed: false, waitMs: 29990, restMs: 0, gold: null });
         await flush();
         expect(box.open.mock.calls).toEqual([[false]]);
         expect(onFound).not.toHaveBeenCalled();
@@ -242,7 +273,12 @@ describe("サーバーの応答の読み取り", () => {
 
     test("取った結果を読み、形が違えば null にする", () => {
         expect(parseTreasureClaim(taken)).toEqual(taken);
-        for (const bad of [null, {}, { claimed: true }, { claimed: "true", waitMs: 0 }, { claimed: true, waitMs: "1" }]) {
+        const refused = { claimed: false, waitMs: 0, restMs: 45000 };
+        expect(parseTreasureClaim(refused)).toEqual({ ...refused, gold: null });
+        for (const bad of [
+            null, {}, { claimed: true }, { ...taken, claimed: "true" }, { ...taken, waitMs: "1" }, { ...taken, restMs: undefined },
+            { ...taken, gold: undefined }, { ...taken, gold: "300" },
+        ]) {
             expect(parseTreasureClaim(bad)).toBeNull();
         }
     });

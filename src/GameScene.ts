@@ -29,6 +29,7 @@ import { AiNpcSystem } from "./AiNpcSystem";
 import { TreasureSystem } from "./TreasureSystem";
 import { TreasureBox } from "./TreasureBox";
 import { playTreasureSound } from "./TreasureSound";
+import { showGold } from "./GoldDisplay";
 import { showToast } from "./Toast";
 import { AOIManager } from "./AOIManager";
 import { setupHtmlUI } from "./UIPanel";
@@ -782,10 +783,16 @@ export class GameScene {
 
         // 宝物（位置と、取れるかどうかはサーバーが決める）
         this.treasureSystem = new TreasureSystem(
-            new TreasureBox(this.scene, () => t("treasure.found")),
+            new TreasureBox(this.scene, {
+                found: () => t("treasure.found"),
+                rest: (sec) => t("treasure.rest").replaceAll("{sec}", String(sec)),
+            }),
             (worldId) => this.nakama.getTreasure(worldId),
             (id) => this.nakama.claimTreasure(id),
-            playTreasureSound,
+            (gold) => {
+                playTreasureSound();
+                showGold(gold);
+            },
         );
 
         // AOIマネージャー

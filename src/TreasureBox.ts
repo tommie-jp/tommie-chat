@@ -16,8 +16,16 @@ const FALLBACK_SIZE = 0.8;
 const LID_OPEN_ANGLE = -1.8;
 const FPS = 60;
 const LID_FRAMES = 36; // 0.6 秒
-/** ふたを開けてから、金貨と札を消すまでの時間 (ms) */
-const FOUND_VISIBLE_MS = 3000;
+/** 札を出しておく時間 (ms)。ふたを開けたときは、金貨も同時に消す */
+const LABEL_VISIBLE_MS = 3000;
+
+/** 札の文。言語の切り替えに合わせるため、出すたびに呼ぶ */
+interface TreasureTexts {
+    /** 自分が取ったとき */
+    found(): string;
+    /** 取ったばかりで、まだ取れないとき。sec は残りの秒 */
+    rest(sec: number): string;
+}
 
 /** 宝箱。モデルは初めて表示するときに読み込み、読めなければ黄色い立方体で代える */
 export class TreasureBox {
@@ -28,13 +36,12 @@ export class TreasureBox {
     private isLidOpen = false;
     private hasCoins = true;
     private isLoadStarted = false;
-    private foundTimer: ReturnType<typeof setTimeout> | undefined;
+    private labelTimer: ReturnType<typeof setTimeout> | undefined;
     private label: TreasureLabel | null = null;
 
     constructor(
         private readonly scene: Scene,
-        /** 取ったときに箱の上へ出す文。言語の切り替えに合わせるため、出すたびに呼ぶ */
-        private readonly foundText: () => string,
+        private readonly texts: TreasureTexts,
     ) {
         this.root = new TransformNode("treasureBox", scene);
         this.root.setEnabled(false);
@@ -42,7 +49,7 @@ export class TreasureBox {
 
     /** isEmpty なら、ふたが開いた空の箱を出す */
     show(x: number, z: number, isEmpty: boolean): void {
-        this.endFound();
+        this.hideLabel();
         this.isLidOpen = isEmpty;
         this.hasCoins = !isEmpty;
         this.applyState();
@@ -59,33 +66,42 @@ export class TreasureBox {
     }
 
     hide(): void {
-        this.endFound();
+        this.hideLabel();
         this.root.setEnabled(false);
     }
 
     /** ふたを開けて金貨を見せ、しばらくしてから箱だけを残す。自分が取ったときは札も出す */
     open(isMine: boolean): void {
-        this.endFound();
+        this.hideLabel();
         this.moveLid(true);
-        if (isMine) {
-            this.label ??= new TreasureLabel(this.scene, this.root);
-            this.label.show(this.foundText());
-        }
-        this.foundTimer = setTimeout(() => {
-            this.endFound();
+        if (isMine) this.showLabel(this.texts.found());
+        this.labelTimer = setTimeout(() => {
+            this.hideLabel();
             this.setCoins(false);
-        }, FOUND_VISIBLE_MS);
+        }, LABEL_VISIBLE_MS);
+    }
+
+    /** 自分がまた取れるまでの残り時間を、札でしばらく出す */
+    showRest(restMs: number): void {
+        this.hideLabel();
+        this.showLabel(this.texts.rest(Math.ceil(restMs / 1000)));
+        this.labelTimer = setTimeout(() => this.hideLabel(), LABEL_VISIBLE_MS);
+    }
+
+    private showLabel(text: string): void {
+        this.label ??= new TreasureLabel(this.scene, this.root);
+        this.label.show(text);
     }
 
     /** 金貨を戻して、ふたを閉める */
     refill(): void {
-        this.endFound();
+        this.hideLabel();
         this.setCoins(true);
         this.moveLid(false);
     }
 
-    private endFound(): void {
-        clearTimeout(this.foundTimer);
+    private hideLabel(): void {
+        clearTimeout(this.labelTimer);
         this.label?.hide();
     }
 
