@@ -33,7 +33,7 @@ const (
 	npcCannedRefused = "そのお話はキタちゃんにはむずかしいにゃ。別のお話しよ！"
 )
 
-// npcDef は NPC の見た目と立ち位置。クライアントへは getNpcs でそのまま返す
+// npcDef は NPC の見た目と元の場所。クライアントへは、X と Z を今の位置に替えて getNpcs で返す
 type npcDef struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
@@ -46,16 +46,10 @@ type npcDef struct {
 	calledBy   []string // この文字列 (英字は小文字で書く) が発言にあれば、名前を呼ばれたとみなす
 }
 
-// 初期位置 (0,0) からは 5 マスより離し、入室しただけの人の発言には反応しないようにする
 var npcKita = npcDef{
 	ID: "npc:kita", Name: "キタちゃん", X: 8, Z: 8, Radius: 5,
 	TextureURL: "/avatars/001-pipo-nekonin001.png",
 	calledBy:   []string{"キタちゃん", "きたちゃん", "kita"},
-}
-
-func (d *npcDef) isNear(p *playerPos) bool {
-	// CX が負の間は位置が届いていない (X,Z は仮の 0)
-	return p != nil && p.CX >= 0 && math.Hypot(p.X-d.X, p.Z-d.Z) <= d.Radius
 }
 
 func (d *npcDef) isCalled(text string) bool {
@@ -83,6 +77,30 @@ type npcRoom struct {
 	heard   []npcUtterance
 	lastUID string // 最後に返事をした相手
 	lastAt  time.Time
+
+	// 発言が外部に送られるという案内を見たセッション。NPC は自分から近づくので、
+	// 案内を見る前の発言を API に送らないようにする
+	noticed map[string]bool
+	walk    npcWalk // 移動の状態 (npc_move.go)
+}
+
+// isNear は発言が NPC に届く距離かを返す
+func (r *npcRoom) isNear(p *playerPos) bool {
+	// CX が負の間は位置が届いていない (X,Z は仮の 0)
+	return p != nil && p.CX >= 0 && math.Hypot(p.X-r.walk.x, p.Z-r.walk.z) <= npcKita.Radius
+}
+
+// notice は、クライアントが案内を表示したことを記録する
+func (r *npcRoom) notice(sid string) {
+	if r != nil {
+		r.noticed[sid] = true
+	}
+}
+
+func (r *npcRoom) leave(sid string) {
+	if r != nil {
+		delete(r.noticed, sid)
+	}
 }
 
 func (r *npcRoom) hear(u npcUtterance) {
@@ -208,13 +226,14 @@ func newNpcRoom(worldID int) *npcRoom {
 	if npcSvc == nil || !npcSvc.cfg.worlds[worldID] {
 		return nil
 	}
-	return &npcRoom{}
+	npcPositions.Delete(worldID)
+	return &npcRoom{noticed: map[string]bool{}, walk: newNpcWalk()}
 }
 
 // npcOnChat はプレイヤーの発言 1 件を NPC に聞かせ、必要なら返事を始める (match loop 内)
 func npcOnChat(nk runtime.NakamaModule, dispatcher runtime.MatchDispatcher, ms *matchState, sid, text string, now time.Time) {
 	speaker, ok := ms.Presences[sid]
-	if npcSvc == nil || ms.Npc == nil || !ok || !npcKita.isNear(ms.Positions[sid]) || strings.TrimSpace(text) == "" {
+	if npcSvc == nil || ms.Npc == nil || !ok || !ms.Npc.noticed[sid] || !ms.Npc.isNear(ms.Positions[sid]) || strings.TrimSpace(text) == "" {
 		return
 	}
 	uid := speaker.GetUserId()
@@ -242,7 +261,7 @@ func npcOnChat(nk runtime.NakamaModule, dispatcher runtime.MatchDispatcher, ms *
 func npcNearUsers(ms *matchState) int {
 	near := map[string]struct{}{}
 	for sid, pos := range ms.Positions {
-		if !npcKita.isNear(pos) {
+		if !ms.Npc.isNear(pos) {
 			continue
 		}
 		if p, ok := ms.Presences[sid]; ok {
@@ -366,7 +385,12 @@ func rpcGetNpcs(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.Nakama
 	}
 	npcs := []npcDef{}
 	if npcSvc != nil && npcSvc.cfg.worlds[req.WorldID] {
-		npcs = append(npcs, npcKita)
+		npc := npcKita
+		if at, ok := npcPositions.Load(req.WorldID); ok {
+			pos := at.([2]float64)
+			npc.X, npc.Z = pos[0], pos[1]
+		}
+		npcs = append(npcs, npc)
 	}
 	out, err := json.Marshal(map[string]any{"npcs": npcs})
 	if err != nil {

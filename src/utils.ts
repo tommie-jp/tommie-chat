@@ -8,6 +8,18 @@ export function escapeHtml(s: string): string {
         .replace(/'/g, "&#39;");
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+    "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#34;": "\"", "&#39;": "'",
+};
+
+/**
+ * サーバーがエスケープした文字列 (Go の html.EscapeString) を元に戻す。
+ * 戻した文字列を innerHTML に入れるときは、必ず escapeHtml を通すこと。
+ */
+export function unescapeHtml(s: string): string {
+    return s.replace(/&(?:amp|lt|gt|quot|#34|#39);/g, m => HTML_ENTITIES[m]);
+}
+
 /** CSS色コードとして安全か検証する（不正な値は空文字を返す） */
 export function sanitizeColor(c: string): string {
     return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "";

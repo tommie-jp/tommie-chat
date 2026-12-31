@@ -53,16 +53,17 @@ func TestNpcShouldReply(t *testing.T) {
 }
 
 func TestNpcIsNear(t *testing.T) {
+	room := &npcRoom{walk: newNpcWalk()}
 	at := func(dx, dz float64) *playerPos { return &playerPos{X: npcKita.X + dx, Z: npcKita.Z + dz} }
-	if !npcKita.isNear(at(3, 4)) {
+	if !room.isNear(at(3, 4)) {
 		t.Error("ちょうど 5 マスは近い")
 	}
-	if npcKita.isNear(at(4, 4)) {
+	if room.isNear(at(4, 4)) {
 		t.Error("5 マスを超えたら遠い")
 	}
 	notPlaced := at(0, 0)
 	notPlaced.CX = -1
-	if npcKita.isNear(notPlaced) || npcKita.isNear(nil) {
+	if room.isNear(notPlaced) || room.isNear(nil) {
 		t.Error("位置が未確定の人は近くにいない扱い")
 	}
 }
@@ -438,8 +439,12 @@ func withNpcService(t *testing.T, respond npcResponder) {
 
 func npcTestRoom() *matchState {
 	near := func() *playerPos { return &playerPos{X: npcKita.X, Z: npcKita.Z} }
+	room := newNpcRoom(0)
+	for _, sid := range []string{"s1", "s2", "s3"} {
+		room.notice(sid)
+	}
 	return &matchState{
-		Npc: newNpcRoom(0),
+		Npc: room,
 		Presences: map[string]runtime.Presence{
 			"s1": npcFakePresence{uid: "u1", name: "alice"},
 			"s2": npcFakePresence{uid: "u1", name: "alice"}, // 同じ人の別タブ
@@ -470,6 +475,17 @@ func TestNpcOnChat_RepliesOnlyNearby(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("返事が始まらない")
+	}
+}
+
+// NPC は自分から近づくので、外部に送られるという案内を見る前の発言は聞かない
+func TestNpcOnChat_IgnoresBeforeNotice(t *testing.T) {
+	withNpcService(t, nil)
+	ms := npcTestRoom()
+	ms.Npc.leave("s1")
+	npcOnChat(&npcFakeNakama{}, &npcFakeDispatcher{}, ms, "s1", "こんにちは", npcT0)
+	if len(ms.Npc.heard) != 0 {
+		t.Error("案内を見ていない人の発言を聞いている")
 	}
 }
 

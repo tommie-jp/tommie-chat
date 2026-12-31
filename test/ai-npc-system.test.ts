@@ -9,12 +9,14 @@ function setup(npcs: AiNpc[] | (() => Promise<AiNpc[]>)) {
         dispose: vi.fn(),
         has: vi.fn(() => true),
         updateAnimation: vi.fn(),
+        syncPosition: vi.fn((_id: string, _x: number, _z: number) => {}),
         getSpeechUpdate: vi.fn(() => (_: string) => {}),
     };
     const speeches = new Map<string, (text: string) => void>();
     const onNear = vi.fn();
+    const reportNotice = vi.fn(async () => true);
     const fetchNpcs = typeof npcs === "function" ? npcs : async () => npcs;
-    return { sys: new AiNpcSystem(avatars, speeches, fetchNpcs, onNear), avatars, speeches, onNear };
+    return { sys: new AiNpcSystem(avatars, speeches, fetchNpcs, onNear, reportNotice), avatars, speeches, onNear, reportNotice };
 }
 
 describe("AiNpcSystem", () => {
@@ -64,13 +66,94 @@ describe("AiNpcSystem", () => {
     test("近づいたときに 1 度だけ知らせる", async () => {
         const { sys, onNear } = setup([kita]);
         await sys.load(0);
-        sys.update(0, 0, 0);
+        sys.update(0.016, 0, 0, 0);
         expect(onNear).not.toHaveBeenCalled();
-        sys.update(0, 8, 4);
-        sys.update(0, 0, 0);
-        sys.update(0, 8, 4);
+        sys.update(0.016, 0, 8, 4);
+        sys.update(0.016, 0, 0, 0);
+        sys.update(0.016, 0, 8, 4);
         expect(onNear).toHaveBeenCalledTimes(1);
         expect(onNear).toHaveBeenCalledWith(kita);
+    });
+
+    test("案内は 1 度だけ出し、サーバーへは接続のたびに伝える", async () => {
+        const { sys, onNear, reportNotice } = setup([kita]);
+        await sys.load(0);
+        expect(reportNotice).not.toHaveBeenCalled();
+        sys.update(0.016, 0, 8, 4);
+        sys.update(0.016, 0, 8, 4);
+        expect(reportNotice).toHaveBeenCalledTimes(1);
+        await sys.load(0); // 再接続
+        sys.update(0.016, 0, 8, 4);
+        expect(reportNotice).toHaveBeenCalledTimes(2);
+        expect(onNear).toHaveBeenCalledTimes(1);
+    });
+
+    test("ログアウトした後は、次の人にも案内を出す", async () => {
+        const { sys, onNear } = setup([kita]);
+        await sys.load(0);
+        sys.update(0.016, 0, 8, 4);
+        sys.reset();
+        await sys.load(0);
+        sys.update(0.016, 0, 8, 4);
+        expect(onNear).toHaveBeenCalledTimes(2);
+    });
+
+    test("案内を伝えられなかったら、少し後にもう一度伝える", async () => {
+        vi.useFakeTimers();
+        try {
+            const { sys, reportNotice } = setup([kita]);
+            reportNotice.mockResolvedValueOnce(false);
+            await sys.load(0);
+            sys.update(0.016, 0, 8, 4);
+            await vi.advanceTimersByTimeAsync(500);
+            sys.update(0.016, 0, 8, 4);
+            expect(reportNotice).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(600);
+            sys.update(0.016, 0, 8, 4);
+            sys.update(0.016, 0, 8, 4);
+            expect(reportNotice).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    test("届いた位置まで歩き、行き過ぎない", async () => {
+        const { sys, avatars } = setup([kita]);
+        await sys.load(0);
+        sys.moveTo("npc:kita", 8.5, 8);
+        sys.update(0.1, 0, 100, 100);
+        const [, x] = avatars.syncPosition.mock.lastCall!;
+        expect(x).toBeGreaterThan(8);
+        expect(x).toBeLessThan(8.5);
+        for (let i = 0; i < 10; i++) sys.update(0.1, 0, 100, 100);
+        expect(avatars.syncPosition.mock.lastCall).toEqual(["npc:kita", 8.5, 8]);
+    });
+
+    test("遠い位置が届いたら、歩かせずに移す", async () => {
+        const { sys, avatars } = setup([kita]);
+        await sys.load(0);
+        sys.moveTo("npc:kita", 20, 8);
+        expect(avatars.syncPosition).toHaveBeenCalledWith("npc:kita", 20, 8);
+    });
+
+    test("歩いてきた NPC が届く距離に入ったら知らせる", async () => {
+        const { sys, onNear } = setup([kita]);
+        await sys.load(0);
+        sys.update(0.1, 0, 8, 0);
+        expect(onNear).not.toHaveBeenCalled();
+        sys.moveTo("npc:kita", 8, 4);
+        for (let i = 0; i < 10; i++) sys.update(0.1, 0, 8, 0);
+        expect(onNear).toHaveBeenCalledTimes(1);
+    });
+
+    test("読み込み中に届いた位置を、取得した位置より優先する", async () => {
+        let resolve: (v: AiNpc[]) => void = () => {};
+        const { sys, avatars } = setup(() => new Promise<AiNpc[]>(r => { resolve = r; }));
+        const loading = sys.load(0);
+        sys.moveTo("npc:kita", 10, 9);
+        resolve([kita]);
+        await loading;
+        expect(avatars.createAvatar).toHaveBeenCalledWith("npc:kita", "/avatars/a.png", 0, 0, 10, 9, "キタちゃん [AI]");
     });
 });
 

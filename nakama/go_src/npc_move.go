@@ -1,0 +1,203 @@
+package main
+
+import (
+	"encoding/json"
+	"math"
+	"math/rand/v2"
+	"sync"
+	"time"
+
+	"github.com/heroiclabs/nakama-common/runtime"
+)
+
+// AI の NPC の移動。行き先は規則だけで決め、API は呼ばない (match loop からだけ触る)。
+//
+//	1. 話し相手 (最後の返事から 30 秒以内) について行く
+//	2. 縄張りに来た人に、1 度だけ自分から近づく
+//	3. 誰もいなければ、元の場所の周りを散歩する (離れていれば戻る)
+
+const (
+	npcMoveTicks = 3 // 何 tick ごとに動かすか (10 Hz なので 0.3 秒)
+	npcMoveStep  = npcMoveTicks * 0.1
+
+	npcFollowSpeed = 1.8 // マス/秒。プレイヤー (2.0) より少し遅い
+	npcWalkSpeed   = 1.5
+
+	npcStopDist  = 2.0  // 相手の手前で止まる距離
+	npcStopSlack = 1.0  // 止まった後は、これだけ余計に離れるまで動かない (小刻みに動かないように)
+	npcArriveEps = 0.01 // 着いたとみなす誤差
+
+	npcFollowRange = 15.0 // 話し相手について行く範囲 (元の場所からの距離)
+	// 自分から近づく範囲。手前で止まるので NPC は 6 マスまでしか動かず、
+	// 初期位置 (0,0) に入室しただけの人が、発言の届く範囲 (5 マス) に入ることはない
+	npcGreetRange  = 8.0
+	npcGreetTime   = 10 * time.Second // 1 人のそばにいる時間
+	npcGreetAgain  = 10 * time.Minute // 同じ人にまた近づくまで
+	npcStrollRange = 3.0
+	npcRestMin     = 4 * time.Second
+	npcRestMax     = 10 * time.Second
+)
+
+// npcWalk は移動の状態
+type npcWalk struct {
+	x, z   float64
+	moving bool
+
+	greetUID   string // 近づいている相手
+	greetUntil time.Time
+	greeted    map[string]time.Time // userID -> 最後に近づいた時刻
+
+	strolling bool
+	strollX   float64
+	strollZ   float64
+	restUntil time.Time
+
+	roll func() float64 // 0 以上 1 未満の乱数
+}
+
+func newNpcWalk() npcWalk {
+	return npcWalk{x: npcKita.X, z: npcKita.Z, greeted: map[string]time.Time{}, roll: rand.Float64}
+}
+
+type npcGoal struct {
+	x, z, stop, speed float64
+}
+
+// npcPositions は部屋ごとの今の位置 (worldID -> [2]float64)。match loop の外の getNpcs が読む
+var npcPositions sync.Map
+
+func npcHomeDist(p *playerPos) float64 { return math.Hypot(p.X-npcKita.X, p.Z-npcKita.Z) }
+
+// findUser は userID の人の位置を返す。複数のタブで入っていれば NPC に最も近いものを選ぶ
+func (r *npcRoom) findUser(ms *matchState, uid string, maxHomeDist float64) *playerPos {
+	var best *playerPos
+	bestDist := math.Inf(1)
+	for sid, pos := range ms.Positions {
+		p, ok := ms.Presences[sid]
+		if !ok || p.GetUserId() != uid || pos.CX < 0 || !(npcHomeDist(pos) <= maxHomeDist) {
+			continue
+		}
+		if d := math.Hypot(pos.X-r.walk.x, pos.Z-r.walk.z); d < bestDist {
+			best, bestDist = pos, d
+		}
+	}
+	return best
+}
+
+// pickGreet は、まだ近づいていない人のうち最も近い人を選ぶ
+func (r *npcRoom) pickGreet(ms *matchState, now time.Time) string {
+	for uid, at := range r.walk.greeted {
+		if now.Sub(at) >= npcGreetAgain {
+			delete(r.walk.greeted, uid)
+		}
+	}
+	best, bestDist := "", math.Inf(1)
+	for sid, pos := range ms.Positions {
+		p, ok := ms.Presences[sid]
+		if !ok || pos.CX < 0 || !(npcHomeDist(pos) <= npcGreetRange) {
+			continue
+		}
+		if _, done := r.walk.greeted[p.GetUserId()]; done {
+			continue
+		}
+		if d := math.Hypot(pos.X-r.walk.x, pos.Z-r.walk.z); d < bestDist {
+			best, bestDist = p.GetUserId(), d
+		}
+	}
+	return best
+}
+
+// goal は今の行き先を決める。動く必要がなければ false
+func (r *npcRoom) goal(ms *matchState, now time.Time) (npcGoal, bool) {
+	w := &r.walk
+	if r.lastUID != "" && now.Sub(r.lastAt) <= npcReplyWindow {
+		if p := r.findUser(ms, r.lastUID, npcFollowRange); p != nil {
+			w.greeted[r.lastUID] = now
+			w.greetUID, w.strolling, w.restUntil = "", false, now.Add(npcRestMin)
+			return npcGoal{p.X, p.Z, npcStopDist, npcFollowSpeed}, true
+		}
+	}
+	if w.greetUID == "" {
+		if uid := r.pickGreet(ms, now); uid != "" {
+			w.greetUID, w.greetUntil = uid, now.Add(npcGreetTime)
+			w.greeted[uid] = now
+		}
+	}
+	if w.greetUID != "" {
+		if p := r.findUser(ms, w.greetUID, npcGreetRange); p != nil && now.Before(w.greetUntil) {
+			w.strolling, w.restUntil = false, now.Add(npcRestMin)
+			return npcGoal{p.X, p.Z, npcStopDist, npcWalkSpeed}, true
+		}
+		w.greetUID = ""
+	}
+	if !w.strolling {
+		if now.Before(w.restUntil) {
+			return npcGoal{}, false
+		}
+		angle, dist := w.roll()*2*math.Pi, w.roll()*npcStrollRange
+		w.strolling = true
+		w.strollX, w.strollZ = npcKita.X+math.Cos(angle)*dist, npcKita.Z+math.Sin(angle)*dist
+	}
+	return npcGoal{w.strollX, w.strollZ, 0, npcWalkSpeed}, true
+}
+
+// advance は行き先へ 1 歩進む。進んだら true
+func (w *npcWalk) advance(g npcGoal, now time.Time) bool {
+	dx, dz := g.x-w.x, g.z-w.z
+	dist := math.Hypot(dx, dz)
+	need := g.stop + npcArriveEps
+	if !w.moving && g.stop > 0 {
+		need += npcStopSlack
+	}
+	if !(dist > need) {
+		if w.strolling {
+			w.strolling = false
+			w.restUntil = now.Add(npcRestMin + time.Duration(w.roll()*float64(npcRestMax-npcRestMin)))
+		}
+		return false
+	}
+	step := math.Min(g.speed*npcMoveStep, dist-g.stop)
+	w.x += dx / dist * step
+	w.z += dz / dist * step
+	return true
+}
+
+// npcTick は NPC を動かし、位置が変われば配信する (match loop 内、毎 tick 呼ぶ)
+func npcTick(ms *matchState, dispatcher runtime.MatchDispatcher, tick int64, now time.Time) {
+	if ms.Npc == nil || tick%npcMoveTicks != 0 || len(ms.Presences) == 0 {
+		return
+	}
+	w := &ms.Npc.walk
+	g, ok := ms.Npc.goal(ms, now)
+	moved := ok && w.advance(g, now)
+	stopped := w.moving && !moved
+	w.moving = moved
+	if !moved && !stopped {
+		return
+	}
+	npcPositions.Store(ms.WorldID, [2]float64{w.x, w.z})
+	// 歩いている間は見えている人にだけ送る。止まったときは、後から近くに来る人のために全員へ送る
+	var targets []runtime.Presence
+	if moved {
+		world := getWorld(ms.WorldID)
+		if world == nil {
+			return
+		}
+		half := float64(world.worldSize()) / 2
+		if targets = ms.collectAOITargets(npcKita.ID, int((w.x+half)/chunkSize), int((w.z+half)/chunkSize)); len(targets) == 0 {
+			return
+		}
+	}
+	data, err := json.Marshal(struct {
+		ID string  `json:"id"`
+		X  float64 `json:"x"`
+		Z  float64 `json:"z"`
+	}{npcKita.ID, math.Round(w.x*100) / 100, math.Round(w.z*100) / 100})
+	if err != nil {
+		logf("npcAI: 位置を JSON にできません: %v\n", err)
+		return
+	}
+	if err := dispatcher.BroadcastMessage(opNpcMove, data, targets, nil, true); err != nil {
+		logf("npcAI: 位置を配信できません: %v\n", err)
+	}
+}

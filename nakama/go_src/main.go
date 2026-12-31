@@ -373,6 +373,8 @@ const (
 	opPlayerListData   int64 = 17 // S→C     全プレイヤーリスト（プッシュ配信）
 	opOthelloUpdate    int64 = 18 // S→C     オセロ盤面更新（購読者へ配信）
 	opOthelloSub       int64 = 19 // C→S     オセロ購読/解除（{subscribe:true/false}）
+	opNpcMove          int64 = 20 // S→C     AI の NPC の位置（{id,x,z}）
+	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（ペイロード {}）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -1713,6 +1715,7 @@ func (m *worldMatch) MatchLeave(ctx context.Context, logger runtime.Logger, db *
 	half := float64(w.worldSize() / 2)
 	for _, p := range presences {
 		sid := p.GetSessionId()
+		ms.Npc.leave(sid)
 		// 退出プレイヤーの位置を取得し、そのチャンクをAOIに含む他プレイヤーへAOI_LEAVEを通知
 		if pos, ok := ms.Positions[sid]; ok {
 			cx, cz := pos.CX, pos.CZ
@@ -2465,6 +2468,11 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			continue
 		}
 
+		if op == opNpcNotice {
+			ms.Npc.notice(sid)
+			continue
+		}
+
 		if op == opPlayerListSub {
 			var sub struct {
 				Subscribe bool   `json:"subscribe"`
@@ -2590,6 +2598,8 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			}
 		}
 	}
+
+	npcTick(ms, dispatcher, tick, time.Now())
 
 	// 同接数サンプリング（1秒ごと）
 	if tick%ccuSampleTicks == 0 {

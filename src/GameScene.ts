@@ -765,6 +765,7 @@ export class GameScene {
             this.remoteSpeeches,
             (worldId) => this.nakama.getNpcs(worldId),
             (npc) => showToast({ text: t("npc.ai_notice").replaceAll("{name}", npc.name) }),
+            () => this.nakama.sendNpcNotice(),
         );
 
         // AOIマネージャー
@@ -1070,7 +1071,7 @@ export class GameScene {
             const _t2 = performance.now();
             // NPC アニメーション
             this.npcSystem.update(deltaTime);
-            this.aiNpcSystem.update(camAlpha, this.playerBox.position.x, this.playerBox.position.z);
+            this.aiNpcSystem.update(deltaTime, camAlpha, this.playerBox.position.x, this.playerBox.position.z);
 
             this.camSpecLight.direction = this.camera.getDirection(Vector3.Forward());
 

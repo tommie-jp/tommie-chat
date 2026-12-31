@@ -1705,9 +1705,8 @@ export function setupHtmlUI(game: GameScene): void {
         }
     }
 
-    const addChatOverlay = (avatarName: string, text: string, timeStr: string, nameColor?: string, senderId?: string, prepend = false, deferTrim = false) => {
+    const addChatOverlay = (avatarName: string, text: string, timeStr: string, nameColor?: string, senderId?: string, prepend = false, deferTrim = false, isSystem = false) => {
         if (!chatOverlay || !text || chatOverlayMax === 0) return;
-        const isSystem = avatarName === "[system]";
         const line = document.createElement("div");
         line.className = "chat-ol-line";
         if (isSystem) {
@@ -1748,7 +1747,8 @@ export function setupHtmlUI(game: GameScene): void {
     // 履歴フェッチの重複排除用（ts_userId）
     const seenChatKeys = new Set<string>();
 
-    const addChatHistory = (avatarName: string, text: string, nameColor?: string, senderId?: string, serverTs = 0, prepend = false) => {
+    // isSystem のときだけ text を HTML として描画する。名前で見分けると、"[system]" と名乗る人が HTML を差し込める
+    const addChatHistory = (avatarName: string, text: string, nameColor?: string, senderId?: string, serverTs = 0, prepend = false, isSystem = false) => {
         const _end = prof("UIPanel.addChatHistory");
         if (!text) { _end(); return; }
         const list = document.getElementById("chat-history-list");
@@ -1765,7 +1765,6 @@ export function setupHtmlUI(game: GameScene): void {
 
         const entry = document.createElement("div");
         entry.className = "chat-history-entry";
-        const isSystem = avatarName === "[system]";
         const nameClass = isSystem ? "chat-history-system" : "chat-history-name";
         const safeColor = sanitizeColor(nameColor ?? "");
         const nameStyle = (!isSystem && safeColor) ? ` style="color:${safeColor}"` : "";
@@ -1780,12 +1779,12 @@ export function setupHtmlUI(game: GameScene): void {
         while (list.childElementCount > MAX_CHAT_ENTRIES) list.firstElementChild?.remove();
         if (prepend) {
             // 履歴フェッチ: scroll/吹き出しはスキップし、オーバーレイには先頭挿入（trim は呼び出し元で一括）
-            addChatOverlay(avatarName, text, timeStr, nameColor, senderId, /*prepend=*/true, /*deferTrim=*/true);
+            addChatOverlay(avatarName, text, timeStr, nameColor, senderId, /*prepend=*/true, /*deferTrim=*/true, isSystem);
         } else {
             // パネルが非表示/最小化中は強制レイアウトを引き起こす scrollIntoView をスキップ
             if (!inactive) entry.scrollIntoView({ block: "end", behavior: "instant" });
             // チャットオーバーレイにも追加
-            addChatOverlay(avatarName, text, timeStr, nameColor, senderId);
+            addChatOverlay(avatarName, text, timeStr, nameColor, senderId, false, false, isSystem);
         }
 
         _end();
@@ -2399,6 +2398,7 @@ export function setupHtmlUI(game: GameScene): void {
     game.nakama.onAvatarMoveTarget = (sessionId: string, x: number, z: number) => {
         if (game.remoteAvatars.has(sessionId)) game.remoteTargets.set(sessionId, { x, z });
     };
+    game.nakama.onNpcMove = (npcId, x, z) => game.aiNpcSystem.moveTo(npcId, x, z);
     game.nakama.onAvatarChange = (sessionId: string, textureUrl: string, charCol: number, charRow: number) => {
         console.log(`rcv avatarChange sid=${sessionId.slice(0, 8)} textureUrl=${textureUrl} cc=${charCol} cr=${charRow}`);
         if (sessionId === game.nakama.selfSessionId) return;
@@ -2661,6 +2661,8 @@ export function setupHtmlUI(game: GameScene): void {
         scheduleRenderUserList();
         refreshSelfSuffix();
     };
+    const addSystemHistory = (html: string, userId: string, ts: number) =>
+        addChatHistory("[system]", html, undefined, userId, ts, /*prepend=*/false, /*isSystem=*/true);
     // システムメッセージ: サーバーからのログイン/ログアウト通知
     game.nakama.onSystemMessage = (type, username, userId, sessionId, uidCount, serverNameColor, ts, msgDisplayName, hasGoogle, isAdmin) => {
         const existing = [...userMap.values()].find(e => e.uuid === userId);
@@ -2677,17 +2679,17 @@ export function setupHtmlUI(game: GameScene): void {
         const colorStyle = color ? ` style="color:${color}"` : "";
         const nameHtml = `<span class="chat-ol-name"${colorStyle}>${escapeHtml(nameText)}${escapeHtml(hashSuffix)}${escapeHtml(icon)}</span>`;
         if (type === "join") {
-            addChatHistory("[system]", t("system.user_joined").replace("{username}", nameHtml), undefined, userId, ts);
+            addSystemHistory(t("system.user_joined").replace("{username}", nameHtml), userId, ts);
         } else if (type === "world_enter") {
             // ワールド切替中の自分自身の enter は抑制
             if (game.nakama.changingWorld) return;
-            addChatHistory("[system]", t("system.user_world_enter").replace("{username}", nameHtml), undefined, userId, ts);
+            addSystemHistory(t("system.user_world_enter").replace("{username}", nameHtml), userId, ts);
         } else if (type === "leave") {
             // ワールド切替中の自分自身の leave は抑制
             if (game.nakama.changingWorld) return;
-            addChatHistory("[system]", t("system.user_left").replace("{username}", nameHtml), undefined, userId, ts);
+            addSystemHistory(t("system.user_left").replace("{username}", nameHtml), userId, ts);
         } else if (type === "world_move") {
-            addChatHistory("[system]", t("system.user_world_move").replace("{username}", nameHtml), undefined, userId, ts);
+            addSystemHistory(t("system.user_world_move").replace("{username}", nameHtml), userId, ts);
         }
     };
 
@@ -3067,6 +3069,7 @@ export function setupHtmlUI(game: GameScene): void {
             game.nakama.onMatchReconnect = () => {
                 console.log("UIPanel match reconnected");
                 game.connectionState = "connected";
+                loadAiNpcs();
                 addServerLog(t("log.match_reconnect"), t("log.match_reconnect.detail"));
                 // 自分自身をプレイヤーリストに displayName 付きで再登録
                 {
@@ -3922,7 +3925,7 @@ export function setupHtmlUI(game: GameScene): void {
         scheduleRenderUserList();
         game.remoteAvatars.forEach(av => av.dispose());
         game.remoteAvatars.clear();
-        game.aiNpcSystem.clear();
+        game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         if (loginStatus) { loginStatus.style.color = "#00dd55"; loginStatus.style.fontWeight = "bold"; loginStatus.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)"; loginStatus.textContent = t("logout.done"); setTimeout(() => { loginStatus.textContent = ""; loginStatus.style.fontWeight = ""; loginStatus.style.textShadow = ""; }, 3000); }
         if (loginBtn) { loginBtn.style.background = "#28a74580"; loginBtn.style.display = ""; }
         { const di = document.getElementById("displayNameInput") as HTMLInputElement | null; if (di) { di.disabled = true; di.value = ""; di.placeholder = t("displayname.placeholder.disabled"); } }

@@ -1,6 +1,7 @@
 import { Client, Session, Socket, MatchData, MatchPresenceEvent, Notification } from "@heroiclabs/nakama-js";
 import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
+import { unescapeHtml } from "./utils";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
 // MatchLoop のメッセージキューで処理。同一接続内で送信順が保証される。
@@ -24,6 +25,8 @@ const OP_PLAYER_LIST_SUB   = 16; // C→S     プレイヤーリスト購読（{
 const OP_PLAYER_LIST_DATA  = 17; // S→C     全プレイヤーリスト（プッシュ配信）
 const OP_OTHELLO_UPDATE    = 18; // S→C     オセロ盤面更新（購読者へ配信）
 const OP_OTHELLO_SUB       = 19; // C→S     オセロ購読/解除（{subscribe:true/false}）
+const OP_NPC_MOVE          = 20; // S→C     AI の NPC の位置（{id,x,z}）
+const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（ペイロード {}）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -139,6 +142,7 @@ export class NakamaService {
     onMatchPresenceLeave?: (sessionId: string, userId: string, username: string) => void;
     onAvatarInitPos?:    (sessionId: string, x: number, z: number, ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string) => void;
     onAvatarMoveTarget?: (sessionId: string, x: number, z: number) => void;
+    onNpcMove?: (npcId: string, x: number, z: number) => void;
     onAvatarChange?:     (sessionId: string, textureUrl: string, charCol: number, charRow: number) => void;
     onAvatarJump?:       (sessionId: string) => void;
     onBlockUpdate?:      (gx: number, gz: number, blockId: number, r: number, g: number, b: number, a: number) => void;
@@ -213,7 +217,7 @@ export class NakamaService {
         }},
         [OP_CHAT]: { name: "CHAT", fn: (p) => {
             const chat = p as { text: string; username: string; userId: string; sessionId: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string; ai?: boolean };
-            this.onChatMessage?.(chat.username ?? "", chat.text ?? "", chat.userId ?? "", chat.sessionId ?? "", chat.ts ?? 0, chat.hg, chat.ad, chat.dn, chat.nc, chat.ai);
+            this.onChatMessage?.(chat.username ?? "", unescapeHtml(chat.text ?? ""), chat.userId ?? "", chat.sessionId ?? "", chat.ts ?? 0, chat.hg, chat.ad, chat.dn, chat.nc, chat.ai);
         }},
         [OP_SYSTEM_MSG]: { name: "SYS_MSG", fn: (p) => {
             const sys = p as { type: string; username: string; userId: string; sessionId?: string; uidCount?: number; nameColor?: string; ts?: number; displayName?: string; hg?: boolean; ad?: boolean };
@@ -241,6 +245,10 @@ export class NakamaService {
             if (!sid) return;
             const pos = p as { x: number; z: number };
             this.onAvatarMoveTarget?.(sid, pos.x, pos.z);
+        }},
+        [OP_NPC_MOVE]: { name: "NPC_MOVE", silent: true, fn: (p) => {
+            const pos = p as { id: string; x: number; z: number };
+            this.onNpcMove?.(pos.id, pos.x, pos.z);
         }},
         [OP_AVATAR_CHANGE]: { name: "AVATAR_CHANGE", silent: true, fn: (p, sid) => {
             if (!sid) return;
@@ -593,6 +601,15 @@ export class NakamaService {
         try {
             await this.socket.sendMatchState(this.matchId, OP_JUMP, JSON.stringify({}));
         } catch (e) { console.warn("NakamaService:", e); }
+    }
+
+    /** AI の NPC の案内を表示したことを伝える。伝えるまで、サーバーは発言を外部の API に送らない。送れたかを返す */
+    async sendNpcNotice(): Promise<boolean> {
+        if (!this.socket || !this.matchId) return false;
+        try {
+            await this.socket.sendMatchState(this.matchId, OP_NPC_NOTICE, JSON.stringify({}));
+            return true;
+        } catch (e) { console.warn("NakamaService.sendNpcNotice:", e); return false; }
     }
 
     async sendMoveTarget(x: number, z: number): Promise<void> {
@@ -1026,7 +1043,7 @@ export class NakamaService {
                 const data = JSON.parse(result.payload) as { messages?: { username?: string; text?: string; userId?: string; sessionId?: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string; ai?: boolean }[] };
                 return (data.messages ?? []).map(m => ({
                     username: m.username ?? "",
-                    text: m.text ?? "",
+                    text: unescapeHtml(m.text ?? ""),
                     userId: m.userId ?? "",
                     sessionId: m.sessionId ?? "",
                     ts: m.ts ?? 0,

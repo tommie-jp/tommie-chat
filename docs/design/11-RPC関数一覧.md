@@ -39,6 +39,7 @@
 | `socket.sendMatchState()` | `OP_INIT_POS` | 初期位置・テクスチャ・表示名・ログイン時刻送信 |
 | `socket.sendMatchState()` | `OP_AVATAR_CHANGE` | アバター変更 |
 | `socket.sendMatchState()` | `OP_DISPLAY_NAME` | 表示名変更 |
+| `socket.sendMatchState()` | `OP_NPC_NOTICE` | AI の NPC の案内を表示したことの通知（これが届くまで発言は NPC に聞こえない） |
 | `socket.sendMatchState()` | `OP_MOVE_TARGET` | 移動先送信 |
 | `socket.sendMatchState()` | `OP_AOI_UPDATE` | AOI範囲更新 |
 | `socket.writeChatMessage()` | - | チャット送信 |
