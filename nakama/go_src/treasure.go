@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -44,6 +45,19 @@ type treasureDef struct {
 }
 
 const zombieChestBonus = 3
+
+// 宝箱からもらえるゴールドは 10〜100 の 10 単位。取るたびに乱数で決め、どの額も同じ確率で出る
+const (
+	goldUnit  = 10
+	goldKinds = 10
+)
+
+// drawGold はテストで差し替える
+var drawGold = randomGold
+
+func randomGold() int64 {
+	return (rand.Int64N(goldKinds) + 1) * goldUnit
+}
 
 // treasureRecord は storage に置く、最後に取った時刻 (Unix ミリ秒)。
 // 全員で共通の記録 (持ち主なし) と、本人の記録 (持ち主は本人) の 2 つがある
@@ -94,30 +108,18 @@ type treasureStatus struct {
 	wait    time.Duration // 金貨が戻るまで (全員で共通)
 	rest    time.Duration // この人がまた取れるまで
 	version string        // 共通の記録の版。記録がなければ "*" (まだないときだけ書く)
-
-	bag        []int64 // この人の、まだ引いていないくじ
-	bagVersion string  // くじの記録の版
 }
 
 func readTreasureStatus(ctx context.Context, nk runtime.NakamaModule, id, uid string) (treasureStatus, error) {
-	status := treasureStatus{version: "*", bagVersion: "*"}
+	status := treasureStatus{version: "*"}
 	objs, err := nk.StorageRead(ctx, []*runtime.StorageRead{
 		{Collection: treasureCollection, Key: id},
 		{Collection: treasureCollection, Key: id, UserID: uid},
-		{Collection: treasureCollection, Key: goldBagKey, UserID: uid},
 	})
 	if err != nil {
 		return status, fmt.Errorf("read treasure: %w", err)
 	}
 	for _, obj := range objs {
-		if obj.Key == goldBagKey {
-			var rec goldBagRecord
-			if err := json.Unmarshal([]byte(obj.Value), &rec); err != nil {
-				return status, fmt.Errorf("unmarshal gold bag: %w", err)
-			}
-			status.bag, status.bagVersion = rec.Bag, obj.Version
-			continue
-		}
 		rec, err := parseTreasureRecord(obj)
 		if err != nil {
 			return status, err
@@ -236,25 +238,20 @@ func rpcClaimTreasure(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runti
 	if err != nil {
 		return "", fmt.Errorf("marshal treasure record: %w", err)
 	}
-	amount, bag := drawGold(status.bag)
+	amount := drawGold()
 	if def.Zombie {
 		amount *= zombieChestBonus
 	}
-	bagValue, err := json.Marshal(goldBagRecord{Bag: bag})
-	if err != nil {
-		return "", fmt.Errorf("marshal gold bag: %w", err)
-	}
-	// 3 つの記録とゴールドは、全部書けるか、全部書けないかのどちらか
+	// 2 つの記録とゴールドは、全部書けるか、全部書けないかのどちらか
 	_, wallets, err := nk.MultiUpdate(ctx, nil, []*runtime.StorageWrite{
 		{
 			Collection: treasureCollection, Key: def.ID, Value: string(value),
 			Version: status.version, // 読んだ後に変わっていたら書かない。同時に何人が開けても、取れるのは 1 人だけ
 		},
 		{Collection: treasureCollection, Key: def.ID, UserID: uid, Value: string(value)},
-		{Collection: treasureCollection, Key: goldBagKey, UserID: uid, Value: string(bagValue), Version: status.bagVersion},
 	}, nil, []*runtime.WalletUpdate{{UserID: uid, Changeset: map[string]int64{goldKey: amount}}}, false)
 	if errors.Is(err, runtime.ErrStorageRejectedVersion) {
-		// 先を越されたか、同じ人が別の画面でくじを引いた。後の場合は箱が空でないので、待ち時間なしで返る
+		// 先を越された
 		latest, err := readTreasureStatus(ctx, nk, def.ID, uid)
 		if err != nil {
 			logf("treasure: 取得の記録を読めません uid=%s: %v\n", uid, err)

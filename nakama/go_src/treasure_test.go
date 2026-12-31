@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -85,9 +84,9 @@ func (f *treasureFakeStore) MultiUpdate(_ context.Context, _ []*runtime.AccountU
 func newTreasureStore(t *testing.T) *treasureFakeStore {
 	t.Helper()
 	setTreasureMatch(t)
-	// 額が決まっているほうが確かめやすいので、くじを 100 だけにする。本物のくじは TestGoldBag で確かめる
-	shuffleGoldBag = func() []int64 { return []int64{100, 100, 100, 100} }
-	t.Cleanup(func() { shuffleGoldBag = newGoldBag })
+	// 額が決まっているほうが確かめやすいので、いつも 100 にする。本物の乱数は TestRandomGold で確かめる
+	drawGold = func() int64 { return 100 }
+	t.Cleanup(func() { drawGold = randomGold })
 	return &treasureFakeStore{objects: map[string]*runtime.StorageWrite{}, gold: map[string]int64{}}
 }
 
@@ -212,8 +211,8 @@ func TestClaimTreasure_OldRecordAndClockGoingBack(t *testing.T) {
 func TestClaimTreasure_ClientCannotWriteRecord(t *testing.T) {
 	nk := newTreasureStore(t)
 	mustClaimTreasure(t, nk, "u1")
-	if len(nk.objects) != 3 || nk.objects["treasures/goldBag/u1"] == nil || nk.objects["treasures/chest002/"] == nil || nk.objects["treasures/chest002/u1"] == nil {
-		t.Fatalf("共通と本人の記録と、本人のくじが 1 つずつのはず: %v", nk.objects)
+	if len(nk.objects) != 2 || nk.objects["treasures/chest002/"] == nil || nk.objects["treasures/chest002/u1"] == nil {
+		t.Fatalf("共通と本人の記録が 1 つずつのはず: %v", nk.objects)
 	}
 	for _, w := range nk.objects {
 		if w.PermissionWrite != 0 || w.PermissionRead != 0 {
@@ -406,70 +405,49 @@ func TestClaimTreasure_NoticeErrorKeepsClaim(t *testing.T) {
 	}
 }
 
-func TestGoldBag_EachAmountOncePerTenClaims(t *testing.T) {
+// 10〜100 の 10 単位だけが、どれも同じくらい出る
+func TestRandomGold(t *testing.T) {
+	const draws = 100_000
+	count := map[int64]int{}
+	for range draws {
+		count[randomGold()]++
+	}
+	if len(count) != 10 {
+		t.Errorf("10 種類のはず: %v", count)
+	}
+	for amount := int64(10); amount <= 100; amount += 10 {
+		// 期待は 10000 回、標準偏差は約 95 回。1000 回ずれるのは偏りがあるときだけ
+		if n := count[amount]; n < 9_000 || n > 11_000 {
+			t.Errorf("%d の出方が偏っている: %d 回", amount, n)
+		}
+	}
+}
+
+// 引いた額が、返事と所持数の両方にそのまま使われ、取るたびに引き直す
+func TestClaimTreasure_DrawsEveryTime(t *testing.T) {
 	advance := setTreasureClock(t)
 	nk := newTreasureStore(t)
-	shuffleGoldBag = newGoldBag
-	total := int64(0)
-	for round := range 3 {
-		seen := map[int64]bool{}
-		for range 10 {
-			before := nk.gold["u1"]
-			var got struct{ Amount, Gold int64 }
-			if err := json.Unmarshal([]byte(mustClaimTreasure(t, nk, "u1")), &got); err != nil {
-				t.Fatal(err)
-			}
-			if got.Amount < 10 || got.Amount > 100 || got.Amount%10 != 0 || seen[got.Amount] {
-				t.Errorf("%d 巡目: 10〜100 の 10 単位が 1 回ずつのはず: %d", round+1, got.Amount)
-			}
-			if nk.gold["u1"]-before != got.Amount || got.Gold != nk.gold["u1"] {
-				t.Errorf("返事の額と、増えた額が違う: %+v", got)
-			}
-			seen[got.Amount] = true
-			advance(treasureRest)
+	next := int64(0)
+	drawGold = func() int64 { next += 10; return next }
+	for _, want := range []string{`"amount":10,"gold":10}`, `"amount":20,"gold":30}`, `"amount":30,"gold":60}`} {
+		if got := mustClaimTreasure(t, nk, "u1"); !strings.HasSuffix(got, want) {
+			t.Errorf("%s のはず: %s", want, got)
 		}
-		total += 550
-		if nk.gold["u1"] != total {
-			t.Errorf("%d 巡目の合計: %d", round+1, nk.gold["u1"])
-		}
+		advance(treasureRest)
 	}
 }
 
-func TestGoldBag_ReshufflesEveryRound(t *testing.T) {
-	orders := map[string]bool{}
-	for range 20 {
-		orders[fmt.Sprint(newGoldBag())] = true
-	}
-	if len(orders) < 2 {
-		t.Error("毎回同じ順になっている")
-	}
-}
-
-func TestGoldBag_IsPerUser(t *testing.T) {
-	nk := newTreasureStore(t)
-	mustClaimTreasureOf(t, nk, "u1", "chest001")
-	mustClaimTreasureOf(t, nk, "u2", "chest002")
-	for _, uid := range []string{"u1", "u2"} {
-		if w := nk.objects["treasures/goldBag/"+uid]; w == nil || w.Value != `{"bag":[100,100,100]}` || w.PermissionRead != 0 {
-			t.Errorf("%s: 自分が引いた 1 枚だけ減り、中身は本人にも読めないはず: %+v", uid, w)
-		}
-	}
-}
-
-// 同じ人が 2 つの画面で、別々の箱を同時に取る
-func TestGoldBag_SameUserTwoScreensNeverDrawSameTicket(t *testing.T) {
+// 同じ人が 2 つの画面で別々の箱を同時に取っても、両方取れる
+func TestClaimTreasure_SameUserTwoBoxesAtOnce(t *testing.T) {
 	setTreasureClock(t)
 	nk := newTreasureStore(t)
-	shuffleGoldBag = func() []int64 { return []int64{10, 20, 30} }
-	mustClaimTreasureOf(t, nk, "u1", "chest001")
+	inner := ""
 	nk.beforeWrite = func() {
 		nk.beforeWrite = nil
-		mustClaimTreasureOf(t, nk, "u1", "chest002")
+		inner = mustClaimTreasureOf(t, nk, "u1", "chest002")
 	}
-	if got := mustClaimTreasureOf(t, nk, "u1", "chest003"); got != `{"claimed":false,"waitMs":0,"restMs":0}` {
-		t.Errorf("箱は空でないので、やり直せる返事のはず: %s", got)
-	}
-	if got := mustClaimTreasureOf(t, nk, "u1", "chest003"); got != `{"claimed":true,"waitMs":30000,"restMs":0,"amount":30,"gold":60}` {
-		t.Errorf("やり直すと次のくじを引くはず: %s", got)
+	outer := mustClaimTreasureOf(t, nk, "u1", "chest003")
+	if !strings.Contains(inner, `"claimed":true`) || !strings.Contains(outer, `"claimed":true`) || nk.gold["u1"] != 200 {
+		t.Errorf("両方取れるはず: %s %s %v", inner, outer, nk.gold)
 	}
 }
