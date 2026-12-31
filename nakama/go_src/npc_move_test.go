@@ -67,20 +67,18 @@ func TestNpcMove_DoesNotKeepChasingStranger(t *testing.T) {
 	}
 }
 
-// Shiro は入室した人を迎えに行き、離れた所にいるキタちゃんは行かない
-func TestNpcMove_OnlyShiroGreetsAtSpawn(t *testing.T) {
+// 初期位置に入室しただけの人には、2 匹とも発言の届く所まで近づかない
+func TestNpcMove_StaysAwayFromSpawn(t *testing.T) {
 	spawn := npcPlayer(0, 0)
 	ms := npcMoveRoom(t, map[string]*playerPos{"u1": spawn})
 	ms.Npcs = newNpcActorsForTest()
-	shiro, kita := ms.Npcs[0], ms.Npcs[1]
-	now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 6*time.Second)
-	if d := shiro.distTo(spawn); math.Abs(d-npcStopDist) > 0.05 {
-		t.Errorf("Shiro が迎えに来ない: %.2f", d)
-	}
+	now := npcT0
 	for i := 0; i < 600; i++ {
 		now = npcRun(ms, &npcFakeDispatcher{}, now, 300*time.Millisecond)
-		if kita.isNear(spawn) {
-			t.Fatal("キタちゃんが初期位置の人に届く所まで来た")
+		for _, npc := range ms.Npcs {
+			if npc.isNear(spawn) {
+				t.Fatalf("%s が初期位置の人に届く所まで来た: (%.1f, %.1f)", npc.def.Name, npc.walk.x, npc.walk.z)
+			}
 		}
 	}
 }
@@ -105,6 +103,7 @@ func TestNpcMove_StandsOnBothSidesOfView(t *testing.T) {
 			ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
 			ms.Npcs = newNpcActorsForTest()
 			for i, npc := range ms.Npcs {
+				npc.def = &npcDef{ID: npc.def.ID, Name: npc.def.Name, X: p.X, Z: p.Z} // 実際の配置によらず、2 匹とも届く所にする
 				npc.walk.x, npc.walk.z = p.X+start[2*i], p.Z+start[2*i+1]
 				npc.lastUID, npc.lastAt = "u1", npcT0
 			}
