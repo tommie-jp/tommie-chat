@@ -55,8 +55,8 @@ fi
 # modules/ に直接出力（mv 不要・権限問題を回避）
 BUILDER_IMG="registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:${NAKAMA_VERSION}"
 
-# ビルド日時とgitハッシュをホスト側で取得（スペースはldflagsに渡せないのでアンダースコアに変換）
-BUILD_DATE=$(date '+%Y/%m/%d_%H:%M:%S')
+# ビルド日時（UTC。画面が現地時間に直して表示する）とgitハッシュをホスト側で取得
+BUILD_DATE=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
 BUILD_COMMIT=$(cd "$SCRIPT_DIR/../.." && git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 
 docker run --rm \

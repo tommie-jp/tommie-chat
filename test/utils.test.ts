@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { escapeHtml, formatLoginTime, unescapeHtml, unescapeNames } from "../src/utils";
+import { escapeHtml, formatBuildDate, formatLoginTime, unescapeHtml, unescapeNames } from "../src/utils";
 
 describe("unescapeHtml", () => {
     test("サーバー (Go の html.EscapeString) の変換を戻す", () => {
@@ -47,5 +47,17 @@ describe("formatLoginTime", () => {
 
     test.each(["", undefined, "x"])("時刻でない値 (%s) は - にする", (value) => {
         expect(formatLoginTime(value)).toBe("-");
+    });
+});
+
+describe("formatBuildDate", () => {
+    test("UTC の文字列を、現地時間の日時で表示する", () => {
+        const built = new Date(2027, 0, 1, 8, 29, 7);
+        expect(formatBuildDate(built.toISOString())).toBe("2027/01/01 08:29:07");
+    });
+
+    test("時刻として読めない値は、そのまま見せる", () => {
+        expect(formatBuildDate("unknown")).toBe("unknown");
+        expect(formatBuildDate("2027/01/01_08:29:47")).toBe("2027/01/01 08:29:47"); // 0.1.86 までのサーバー
     });
 });

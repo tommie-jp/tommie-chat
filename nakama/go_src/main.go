@@ -30,7 +30,7 @@ import (
 
 // ビルド時に -ldflags で埋め込まれる値
 var (
-	buildDate   = "unknown" // ビルド日時 (例: 2026/04/06_14:20:39)
+	buildDate   = "unknown" // ビルド日時、UTC (例: 2026-04-06T05:20:39Z)
 	buildCommit = "unknown" // gitコミットハッシュ (短縮)
 )
 

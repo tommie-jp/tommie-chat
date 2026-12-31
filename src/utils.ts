@@ -50,6 +50,15 @@ export function formatLoginTime(iso: string | undefined, now: Date = new Date())
     return date.toLocaleString(undefined, { year: "numeric", month: "2-digit", day: "2-digit", ...time });
 }
 
+/** サーバーのビルド日時 (UTC の ISO 8601) を、現地時間の "YYYY/MM/DD HH:MM:SS" にする。読めない値はそのまま返す */
+export function formatBuildDate(value: string): string {
+    const date = new Date(value);
+    if (!value.endsWith("Z") || Number.isNaN(date.getTime())) return value.replace(/_/g, " ");
+    const pad = (n: number): string => String(n).padStart(2, "0");
+    return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
+        + ` ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 /** CSS色コードとして安全か検証する（不正な値は空文字を返す） */
 export function sanitizeColor(c: string): string {
     return /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : "";

@@ -5,7 +5,7 @@ import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
-import { unescapeHtml, unescapeNames } from "./utils";
+import { formatBuildDate, unescapeHtml, unescapeNames } from "./utils";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
 // MatchLoop のメッセージキューで処理。同一接続内で送信順が保証される。
@@ -980,7 +980,7 @@ export class NakamaService {
                 if (data.name || data.version)
                     parts.push(`NakamaServerName="${[data.name, data.version ? `v${data.version}` : ""].filter(Boolean).join(" ")}"`);
                 if (data.pluginDate || data.pluginCommit) {
-                    const date = data.pluginDate?.replace(/_/g, " ") ?? "";
+                    const date = formatBuildDate(data.pluginDate ?? "");
                     const commit = data.pluginCommit ?? "";
                     parts.push(`world.so ${[date, commit].filter(Boolean).join(" ")}`);
                 }
