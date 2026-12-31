@@ -1,9 +1,11 @@
 import { resolveAvatarUrl } from "./utils";
 
-/** サーバーが置く AI の NPC (nakama/go_src/npc_ai.go の npcDef) */
+/** サーバーが置く AI の NPC (nakama/go_src/npc_defs.go の npcDef) */
 export interface AiNpc {
     id: string;
     name: string;
+    /** 英語の案内に出す、呼びかけるときの名前 */
+    callName: string;
     x: number;
     z: number;
     /** 発言が NPC に届く距離 */
@@ -14,7 +16,7 @@ export interface AiNpc {
 }
 
 /** 名前の後ろに付ける、AI だと分かる印 */
-export const AI_NPC_SUFFIX = " [AI]";
+export const AI_NPC_SUFFIX = "[AI]";
 
 /** サーバーが位置を送る間隔 (秒)。npc_move.go の npcMoveStep より少し長くし、次が届く前に止まらないようにする */
 const MOVE_INTERVAL_SEC = 0.35;
@@ -48,7 +50,11 @@ export function parseNpcList(data: unknown): AiNpc[] {
     const isNpc = (n: Partial<AiNpc> | null): n is AiNpc =>
         !!n && typeof n.id === "string" && typeof n.name === "string" &&
         [n.x, n.z, n.radius, n.charCol, n.charRow].every(v => Number.isFinite(v));
-    return list.filter(isNpc).map(n => ({ ...n, textureUrl: resolveAvatarUrl(n.textureUrl) }));
+    return list.filter(isNpc).map(n => ({
+        ...n,
+        callName: typeof n.callName === "string" ? n.callName : n.name,
+        textureUrl: resolveAvatarUrl(n.textureUrl),
+    }));
 }
 
 /**
@@ -70,8 +76,8 @@ export class AiNpcSystem {
         private readonly speeches: Map<string, (text: string) => void>,
         private readonly fetchNpcs: (worldId: number) => Promise<AiNpc[]>,
         private readonly onNear: (npc: AiNpc) => void,
-        /** 案内を表示済みの人が近くに来たことを、接続ごとに 1 度サーバーへ伝える。伝えられたかを返す */
-        private readonly reportNotice: () => Promise<boolean>,
+        /** 案内を表示済みの人が近くに来たことを、接続と NPC ごとに 1 度サーバーへ伝える。伝えられたかを返す */
+        private readonly reportNotice: (npcId: string) => Promise<boolean>,
     ) {}
 
     /** 部屋の NPC を読み込んで表示する。入室・再接続・部屋の移動のたびに呼ぶ */
@@ -119,7 +125,7 @@ export class AiNpcSystem {
     private async report(id: string): Promise<void> {
         const seq = this.loadSeq;
         this.reported.add(id);
-        if (await this.reportNotice()) return;
+        if (await this.reportNotice(id)) return;
         setTimeout(() => { if (seq === this.loadSeq) this.reported.delete(id); }, NOTICE_RETRY_MS);
     }
 

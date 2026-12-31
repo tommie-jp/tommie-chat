@@ -374,7 +374,7 @@ const (
 	opOthelloUpdate    int64 = 18 // S→C     オセロ盤面更新（購読者へ配信）
 	opOthelloSub       int64 = 19 // C→S     オセロ購読/解除（{subscribe:true/false}）
 	opNpcMove          int64 = 20 // S→C     AI の NPC の位置（{id,x,z}）
-	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（ペイロード {}）
+	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（{id}）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -1440,7 +1440,7 @@ func (r *chatHistoryRing) snapshot() [][]byte {
 // matchState はマッチの状態（プレイヤーごとのAOI管理）
 type matchState struct {
 	WorldID          int                                  // このマッチのワールドID
-	Npc              *npcRoom                             // AI の NPC の状態（NPC のいない部屋は nil）
+	Npcs             []*npcActor                          // AI の NPC の状態（NPC のいない部屋は空）
 	AOIs             map[string]*playerAOI               // sessionID -> AOI
 	Presences        map[string]runtime.Presence          // sessionID -> Presence
 	Positions        map[string]*playerPos               // sessionID -> 位置
@@ -1486,7 +1486,7 @@ func (m *worldMatch) MatchInit(ctx context.Context, logger runtime.Logger, db *s
 		PlayerListCountSub:  make(map[string]int),
 		ChunkViewers:        make(map[[2]int]map[string]bool),
 		OthelloSubs:         make(map[string]bool),
-		Npc:                 newNpcRoom(wid),
+		Npcs:                newNpcActors(wid),
 	}, 10, label
 }
 
@@ -1722,7 +1722,7 @@ func (m *worldMatch) MatchLeave(ctx context.Context, logger runtime.Logger, db *
 	half := float64(w.worldSize() / 2)
 	for _, p := range presences {
 		sid := p.GetSessionId()
-		ms.Npc.leave(sid)
+		npcLeave(ms, sid)
 		delete(ms.Joining, sid)
 		// 退出プレイヤーの位置を取得し、そのチャンクをAOIに含む他プレイヤーへAOI_LEAVEを通知
 		if pos, ok := ms.Positions[sid]; ok {
@@ -2482,7 +2482,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 		}
 
 		if op == opNpcNotice {
-			ms.Npc.notice(sid)
+			npcNotice(ms, sid, msg.GetData())
 			continue
 		}
 
@@ -2680,7 +2680,7 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 				logf("npcChat json.Unmarshal error: %v\n", err)
 				break
 			}
-			npcDeliver(ms, dispatcher, npc.UID, npc.Text, time.Now())
+			npcDeliver(ms, dispatcher, npc.NpcID, npc.UID, npc.Text, time.Now())
 		case "othelloUpdate":
 			// オセロ購読者のみに配信
 			var targets []runtime.Presence

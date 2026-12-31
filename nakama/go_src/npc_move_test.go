@@ -21,11 +21,11 @@ func npcMoveRoom(t *testing.T, players map[string]*playerPos) *matchState {
 	t.Cleanup(func() { npcPositions.Delete(npcMoveTestWorld) })
 	ms := &matchState{
 		WorldID:   npcMoveTestWorld,
-		Npc:       &npcRoom{noticed: map[string]bool{}, walk: newNpcWalk()},
+		Npcs:      []*npcActor{newNpcActor(&npcShiro)},
 		Presences: map[string]runtime.Presence{},
 		Positions: map[string]*playerPos{},
 	}
-	ms.Npc.walk.roll = func() float64 { return 0.5 }
+	ms.Npcs[0].walk.roll = func() float64 { return 0.5 }
 	for uid, pos := range players {
 		ms.Presences["s-"+uid] = npcFakePresence{uid: uid}
 		ms.Positions["s-"+uid] = pos
@@ -43,15 +43,15 @@ func npcRun(ms *matchState, disp runtime.MatchDispatcher, from time.Time, d time
 }
 
 func npcDistTo(ms *matchState, p *playerPos) float64 {
-	return math.Hypot(p.X-ms.Npc.walk.x, p.Z-ms.Npc.walk.z)
+	return math.Hypot(p.X-ms.Npcs[0].walk.x, p.Z-ms.Npcs[0].walk.z)
 }
 
 func npcFromHome(ms *matchState) float64 {
-	return math.Hypot(ms.Npc.walk.x-npcKita.X, ms.Npc.walk.z-npcKita.Z)
+	return math.Hypot(ms.Npcs[0].walk.x-npcShiro.X, ms.Npcs[0].walk.z-npcShiro.Z)
 }
 
 func TestNpcMove_ApproachesVisitorAndStopsShort(t *testing.T) {
-	p := npcPlayer(npcKita.X+7, npcKita.Z)
+	p := npcPlayer(npcShiro.X+7, npcShiro.Z)
 	ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
 	npcRun(ms, &npcFakeDispatcher{}, npcT0, 6*time.Second)
 	if d := npcDistTo(ms, p); math.Abs(d-npcStopDist) > 0.05 {
@@ -60,7 +60,7 @@ func TestNpcMove_ApproachesVisitorAndStopsShort(t *testing.T) {
 }
 
 func TestNpcMove_DoesNotKeepChasingStranger(t *testing.T) {
-	p := npcPlayer(npcKita.X+7, npcKita.Z)
+	p := npcPlayer(npcShiro.X+7, npcShiro.Z)
 	ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
 	npcRun(ms, &npcFakeDispatcher{}, npcT0, npcGreetTime+30*time.Second)
 	if d := npcFromHome(ms); d > npcStrollRange+0.05 {
@@ -70,22 +70,61 @@ func TestNpcMove_DoesNotKeepChasingStranger(t *testing.T) {
 
 // 初期位置に入室しただけの人は、発言の届く範囲に入らない
 func TestNpcMove_StaysAwayFromSpawn(t *testing.T) {
-	spawn := npcPlayer(0, 0)
-	near := npcPlayer(npcKita.X-npcGreetRange/math.Sqrt2, npcKita.Z-npcGreetRange/math.Sqrt2)
-	ms := npcMoveRoom(t, map[string]*playerPos{"u1": spawn, "u2": near})
-	now := npcT0
-	for i := 0; i < 600; i++ {
-		now = npcRun(ms, &npcFakeDispatcher{}, now, 300*time.Millisecond)
-		if ms.Npc.isNear(spawn) {
-			t.Fatalf("初期位置の人に届く所まで来た: (%.1f, %.1f)", ms.Npc.walk.x, ms.Npc.walk.z)
+	for _, def := range npcDefs {
+		spawn := npcPlayer(0, 0)
+		toSpawn := npcGreetRange / math.Hypot(def.X, def.Z)
+		near := npcPlayer(def.X*(1-toSpawn), def.Z*(1-toSpawn))
+		ms := npcMoveRoom(t, map[string]*playerPos{"u1": spawn, "u2": near})
+		npc := newNpcActor(def)
+		npc.walk.roll = func() float64 { return 0.5 }
+		ms.Npcs = []*npcActor{npc}
+		now := npcT0
+		for i := 0; i < 600; i++ {
+			now = npcRun(ms, &npcFakeDispatcher{}, now, 300*time.Millisecond)
+			if npc.isNear(spawn) {
+				t.Fatalf("%s が初期位置の人に届く所まで来た: (%.1f, %.1f)", def.Name, npc.walk.x, npc.walk.z)
+			}
 		}
 	}
 }
 
+// 自分から近づく範囲が重なると、2 匹が同じ人に寄ってくる
+func TestNpcDefs_GreetAreasDoNotOverlap(t *testing.T) {
+	for i, a := range npcDefs {
+		for _, b := range npcDefs[i+1:] {
+			if d := math.Hypot(a.X-b.X, a.Z-b.Z); d < 2*npcGreetRange {
+				t.Errorf("%s と %s が近すぎる: %.1f", a.Name, b.Name, d)
+			}
+		}
+	}
+}
+
+// 2 匹は別々に動き、位置も別々に届く
+func TestNpcMove_EachNpcHasOwnPosition(t *testing.T) {
+	withNpcService(t, nil)
+	npcSvc.cfg.worlds[npcMoveTestWorld] = true
+	ms := npcMoveRoom(t, map[string]*playerPos{"u1": npcPlayer(npcKita.X-7, npcKita.Z)})
+	ms.Npcs = newNpcActors(npcMoveTestWorld)
+	npcRun(ms, &npcFakeDispatcher{}, npcT0, 6*time.Second)
+	out, err := rpcGetNpcs(context.Background(), nil, nil, nil, `{"worldId":987655}`)
+	var list struct{ Npcs []npcDef }
+	if err != nil || json.Unmarshal([]byte(out), &list) != nil || len(list.Npcs) != 2 {
+		t.Fatalf("getNpcs: %s (%v)", out, err)
+	}
+	for i, npc := range ms.Npcs {
+		if got := list.Npcs[i]; got.ID != npc.def.ID || got.X != npc.walk.x || got.Z != npc.walk.z {
+			t.Errorf("%s の位置: %+v", npc.def.Name, got)
+		}
+	}
+	if d := math.Abs(npcKita.X - 7 + npcStopDist - ms.Npcs[1].walk.x); d > 0.05 {
+		t.Errorf("キタちゃんが近くの人に近づかない: %.2f", d)
+	}
+}
+
 func TestNpcMove_FollowsPartnerThenGoesHome(t *testing.T) {
-	p := npcPlayer(npcKita.X+12, npcKita.Z)
+	p := npcPlayer(npcShiro.X+12, npcShiro.Z)
 	ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
-	ms.Npc.lastUID, ms.Npc.lastAt = "u1", npcT0
+	ms.Npcs[0].lastUID, ms.Npcs[0].lastAt = "u1", npcT0
 	now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 10*time.Second)
 	if d := npcDistTo(ms, p); math.Abs(d-npcStopDist) > 0.05 {
 		t.Errorf("話し相手について行かない: %.2f", d)
@@ -97,9 +136,9 @@ func TestNpcMove_FollowsPartnerThenGoesHome(t *testing.T) {
 }
 
 func TestNpcMove_DoesNotFollowTooFar(t *testing.T) {
-	p := npcPlayer(npcKita.X+npcFollowRange+1, npcKita.Z)
+	p := npcPlayer(npcShiro.X+npcFollowRange+1, npcShiro.Z)
 	ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
-	ms.Npc.lastUID, ms.Npc.lastAt = "u1", npcT0
+	ms.Npcs[0].lastUID, ms.Npcs[0].lastAt = "u1", npcT0
 	npcRun(ms, &npcFakeDispatcher{}, npcT0, 20*time.Second)
 	if d := npcFromHome(ms); d > npcStrollRange+0.05 {
 		t.Errorf("範囲の外の相手を追っている: %.2f", d)
@@ -107,14 +146,14 @@ func TestNpcMove_DoesNotFollowTooFar(t *testing.T) {
 }
 
 func TestNpcMove_StandsStillForSmallShift(t *testing.T) {
-	p := npcPlayer(npcKita.X+5, npcKita.Z)
+	p := npcPlayer(npcShiro.X+5, npcShiro.Z)
 	ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
-	ms.Npc.lastUID, ms.Npc.lastAt = "u1", npcT0
+	ms.Npcs[0].lastUID, ms.Npcs[0].lastAt = "u1", npcT0
 	now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 6*time.Second)
-	before := ms.Npc.walk.x
+	before := ms.Npcs[0].walk.x
 	p.X += npcStopSlack / 2
 	npcRun(ms, &npcFakeDispatcher{}, now, 3*time.Second)
-	if ms.Npc.walk.x != before {
+	if ms.Npcs[0].walk.x != before {
 		t.Error("相手が少し動いただけで動いた")
 	}
 }
@@ -141,19 +180,19 @@ func (d *npcMoveDispatcher) BroadcastMessage(op int64, data []byte, to []runtime
 func TestNpcMove_PublishesFinalPosition(t *testing.T) {
 	withNpcService(t, nil)
 	npcSvc.cfg.worlds[npcMoveTestWorld] = true
-	ms := npcMoveRoom(t, map[string]*playerPos{"u1": npcPlayer(npcKita.X+7, npcKita.Z)})
+	ms := npcMoveRoom(t, map[string]*playerPos{"u1": npcPlayer(npcShiro.X+7, npcShiro.Z)})
 	d := &npcMoveDispatcher{}
 	npcRun(ms, d, npcT0, 6*time.Second)
 	if len(d.toAll) != 1 {
 		t.Fatalf("全員への配信: %d 回", len(d.toAll))
 	}
 	var got npcDef
-	if err := json.Unmarshal(d.toAll[0], &got); err != nil || got.ID != npcKita.ID || math.Abs(got.X-ms.Npc.walk.x) > 0.01 {
+	if err := json.Unmarshal(d.toAll[0], &got); err != nil || got.ID != npcShiro.ID || math.Abs(got.X-ms.Npcs[0].walk.x) > 0.01 {
 		t.Errorf("配信: %s (%v)", d.toAll[0], err)
 	}
 	out, err := rpcGetNpcs(context.Background(), nil, nil, nil, `{"worldId":987655}`)
 	var list struct{ Npcs []npcDef }
-	if err != nil || json.Unmarshal([]byte(out), &list) != nil || len(list.Npcs) != 1 || list.Npcs[0].X != ms.Npc.walk.x {
+	if err != nil || json.Unmarshal([]byte(out), &list) != nil || len(list.Npcs) != len(npcDefs) || list.Npcs[0].X != ms.Npcs[0].walk.x {
 		t.Errorf("getNpcs の位置: %s (%v)", out, err)
 	}
 	if strings.Contains(out, `"x":8,`) {

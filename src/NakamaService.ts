@@ -26,7 +26,7 @@ const OP_PLAYER_LIST_DATA  = 17; // S→C     全プレイヤーリスト（プ�
 const OP_OTHELLO_UPDATE    = 18; // S→C     オセロ盤面更新（購読者へ配信）
 const OP_OTHELLO_SUB       = 19; // C→S     オセロ購読/解除（{subscribe:true/false}）
 const OP_NPC_MOVE          = 20; // S→C     AI の NPC の位置（{id,x,z}）
-const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（ペイロード {}）
+const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（{id}）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -612,11 +612,11 @@ export class NakamaService {
         } catch (e) { console.warn("NakamaService:", e); }
     }
 
-    /** AI の NPC の案内を表示したことを伝える。伝えるまで、サーバーは発言を外部の API に送らない。送れたかを返す */
-    async sendNpcNotice(): Promise<boolean> {
+    /** AI の NPC の案内を表示したことを伝える。伝えるまで、その NPC は発言を聞かない (外部の API に送らない)。送れたかを返す */
+    async sendNpcNotice(npcId: string): Promise<boolean> {
         if (!this.socket || !this.matchId) return false;
         try {
-            await this.socket.sendMatchState(this.matchId, OP_NPC_NOTICE, JSON.stringify({}));
+            await this.socket.sendMatchState(this.matchId, OP_NPC_NOTICE, JSON.stringify({ id: npcId }));
             return true;
         } catch (e) { console.warn("NakamaService.sendNpcNotice:", e); return false; }
     }

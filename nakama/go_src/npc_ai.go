@@ -16,7 +16,7 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-// AI の NPC「キタちゃん」。近くの人の発言に、Claude API を使って返事をする。
+// AI の NPC。近くの人の発言に、Claude API を使って返事をする。どんな NPC がいるかは npc_defs.go。
 //
 //	opChat → npcOnChat (match loop 内で判定) → goroutine で API → MatchSignal("npcChat") → npcDeliver
 //
@@ -27,42 +27,9 @@ const (
 	npcReplyWindow = 30 * time.Second // 直前に返事した相手には、名前なしでも続けて返す
 	npcMemoryMax   = 20               // 覚えている発言の数
 	npcMemoryTTL   = 30 * time.Minute // 覚えている時間
-
-	npcCannedError   = "うにゃ〜、ちょっと考えがまとまらないにゃ。また話しかけてね！"
-	npcCannedLimit   = "今日はいっぱいおしゃべりしたにゃ。また明日お話ししようね！"
-	npcCannedRefused = "そのお話はキタちゃんにはむずかしいにゃ。別のお話しよ！"
 )
 
-// npcDef は NPC の見た目と元の場所。クライアントへは、X と Z を今の位置に替えて getNpcs で返す
-type npcDef struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	X          float64  `json:"x"`
-	Z          float64  `json:"z"`
-	Radius     float64  `json:"radius"` // 発言が届く距離
-	TextureURL string   `json:"textureUrl"`
-	CharCol    int      `json:"charCol"`
-	CharRow    int      `json:"charRow"`
-	calledBy   []string // この文字列 (英字は小文字で書く) が発言にあれば、名前を呼ばれたとみなす
-}
-
-var npcKita = npcDef{
-	ID: "npc:kita", Name: "キタちゃん", X: 8, Z: 8, Radius: 5,
-	TextureURL: "/avatars/001-pipo-nekonin001.png",
-	calledBy:   []string{"キタちゃん", "きたちゃん", "kita"},
-}
-
-func (d *npcDef) isCalled(text string) bool {
-	text = strings.ToLower(text)
-	for _, name := range d.calledBy {
-		if strings.Contains(text, name) {
-			return true
-		}
-	}
-	return false
-}
-
-// ── 部屋ごとの状態 (match loop からだけ触る) ──
+// ── NPC ごとの状態 (match loop からだけ触る) ──
 
 type npcUtterance struct {
 	Name string
@@ -71,9 +38,11 @@ type npcUtterance struct {
 	At   time.Time
 }
 
-// npcRoom は NPC が近くで聞いた会話。部屋の履歴は使わない。
-// 離れた場所の発言まで外部の API に送らないため。
-type npcRoom struct {
+// npcActor は部屋にいる NPC 1 匹の状態。会話の記憶、返事の相手、動きは NPC ごとに別々に持つ
+type npcActor struct {
+	def *npcDef
+
+	// 近くで聞いた会話。離れた場所の発言まで外部の API に送らないため、部屋の履歴は使わない
 	heard   []npcUtterance
 	lastUID string // 最後に返事をした相手
 	lastAt  time.Time
@@ -85,25 +54,49 @@ type npcRoom struct {
 }
 
 // isNear は発言が NPC に届く距離かを返す
-func (r *npcRoom) isNear(p *playerPos) bool {
+func (r *npcActor) isNear(p *playerPos) bool {
 	// CX が負の間は位置が届いていない (X,Z は仮の 0)
-	return p != nil && p.CX >= 0 && math.Hypot(p.X-r.walk.x, p.Z-r.walk.z) <= npcKita.Radius
+	return p != nil && p.CX >= 0 && r.distTo(p) <= r.def.Radius
 }
 
-// notice は、クライアントが案内を表示したことを記録する
-func (r *npcRoom) notice(sid string) {
-	if r != nil {
-		r.noticed[sid] = true
+func (r *npcActor) distTo(p *playerPos) float64 { return math.Hypot(p.X-r.walk.x, p.Z-r.walk.z) }
+
+// isPartner は uid の人と話している途中かを返す
+func (r *npcActor) isPartner(uid string, now time.Time) bool {
+	return uid != "" && uid == r.lastUID && now.Sub(r.lastAt) <= npcReplyWindow
+}
+
+// npcNotice は、クライアントが NPC の案内を表示したことを記録する。payload: {"id": "npc:..."}
+func npcNotice(ms *matchState, sid string, data []byte) {
+	var notice struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(data, &notice); err != nil {
+		logf("npcAI: 案内の通知を読めません: %v\n", err)
+		return
+	}
+	if npc := npcByID(ms, notice.ID); npc != nil {
+		npc.noticed[sid] = true
 	}
 }
 
-func (r *npcRoom) leave(sid string) {
-	if r != nil {
-		delete(r.noticed, sid)
+// npcLeave は退出した人の記録を消す
+func npcLeave(ms *matchState, sid string) {
+	for _, npc := range ms.Npcs {
+		delete(npc.noticed, sid)
 	}
 }
 
-func (r *npcRoom) hear(u npcUtterance) {
+func npcByID(ms *matchState, id string) *npcActor {
+	for _, npc := range ms.Npcs {
+		if npc.def.ID == id {
+			return npc
+		}
+	}
+	return nil
+}
+
+func (r *npcActor) hear(u npcUtterance) {
 	next := append(r.heard, u)
 	if len(next) > npcMemoryMax {
 		next = next[len(next)-npcMemoryMax:]
@@ -112,7 +105,7 @@ func (r *npcRoom) hear(u npcUtterance) {
 }
 
 // recent は期限内の発言の写しを返す (goroutine に渡すため)
-func (r *npcRoom) recent(now time.Time) []npcUtterance {
+func (r *npcActor) recent(now time.Time) []npcUtterance {
 	out := make([]npcUtterance, 0, len(r.heard))
 	for _, u := range r.heard {
 		if now.Sub(u.At) <= npcMemoryTTL {
@@ -124,14 +117,14 @@ func (r *npcRoom) recent(now time.Time) []npcUtterance {
 
 // shouldReply は近くの発言に返事をするかを決める。
 // 2 人以上いるときは、人どうしの会話に割り込まないよう相手を絞る。
-func (r *npcRoom) shouldReply(text, uid string, nearUsers int, now time.Time) bool {
+func (r *npcActor) shouldReply(text, uid string, nearUsers int, now time.Time) bool {
 	if strings.TrimSpace(text) == "" {
 		return false
 	}
-	if nearUsers <= 1 || npcKita.isCalled(text) {
+	if nearUsers <= 1 || r.def.isCalled(text) {
 		return true
 	}
-	return uid == r.lastUID && now.Sub(r.lastAt) <= npcReplyWindow
+	return r.isPartner(uid, now)
 }
 
 // ── 設定 ──
@@ -221,19 +214,31 @@ func initNpcAI(ctx context.Context, nk runtime.NakamaModule) {
 		cfg.worlds, cfg.userInterval, cfg.userDaily, cfg.roomPerMin, cfg.concurrency, float64(cfg.dailyNanoUSD)/1e9, cfg.timeout)
 }
 
-// newNpcRoom は NPC のいる部屋なら状態を作り、いなければ nil を返す
-func newNpcRoom(worldID int) *npcRoom {
+// newNpcActors は NPC のいる部屋なら NPC を作り、いなければ nil を返す
+func newNpcActors(worldID int) []*npcActor {
 	if npcSvc == nil || !npcSvc.cfg.worlds[worldID] {
 		return nil
 	}
-	npcPositions.Delete(worldID)
-	return &npcRoom{noticed: map[string]bool{}, walk: newNpcWalk()}
+	actors := make([]*npcActor, 0, len(npcDefs))
+	for _, def := range npcDefs {
+		npcPositions.Delete(npcPosKey{worldID, def.ID})
+		actors = append(actors, newNpcActor(def))
+	}
+	return actors
 }
 
-// npcOnChat はプレイヤーの発言 1 件を NPC に聞かせ、必要なら返事を始める (match loop 内)
+func newNpcActor(def *npcDef) *npcActor {
+	return &npcActor{def: def, noticed: map[string]bool{}, walk: newNpcWalk(def)}
+}
+
+// npcOnChat はプレイヤーの発言 1 件を近くの NPC に聞かせ、必要なら 1 匹が返事を始める (match loop 内)
 func npcOnChat(nk runtime.NakamaModule, dispatcher runtime.MatchDispatcher, ms *matchState, sid, text string, now time.Time) {
 	speaker, ok := ms.Presences[sid]
-	if npcSvc == nil || ms.Npc == nil || !ok || !ms.Npc.noticed[sid] || !ms.Npc.isNear(ms.Positions[sid]) || strings.TrimSpace(text) == "" {
+	if npcSvc == nil || !ok || strings.TrimSpace(text) == "" {
+		return
+	}
+	listeners := npcListeners(ms, sid)
+	if len(listeners) == 0 {
 		return
 	}
 	uid := speaker.GetUserId()
@@ -241,27 +246,70 @@ func npcOnChat(nk runtime.NakamaModule, dispatcher runtime.MatchDispatcher, ms *
 	if name == "" {
 		name = speaker.GetUsername()
 	}
-	ms.Npc.hear(npcUtterance{Name: name, Text: text, At: now})
+	for _, npc := range listeners {
+		npc.hear(npcUtterance{Name: name, Text: text, At: now})
+	}
 
-	if !ms.Npc.shouldReply(text, uid, npcNearUsers(ms), now) {
+	npc := npcPick(ms, listeners, sid, text, now)
+	if npc == nil {
 		return
 	}
 	switch npcSvc.gate.begin(ms.WorldID, uid, now) {
 	case npcCanned:
-		npcDeliver(ms, dispatcher, uid, npcCannedLimit, now)
+		npcDeliver(ms, dispatcher, npc.def.ID, uid, npc.def.canned.limit, now)
 	case npcCall:
 		worldMatchMu.Lock()
 		matchID := worldMatchIDs[ms.WorldID]
 		worldMatchMu.Unlock()
-		go npcSvc.reply(nk, matchID, npcJob{worldID: ms.WorldID, uid: uid, heard: ms.Npc.recent(now)})
+		go npcSvc.reply(nk, matchID, npcJob{def: npc.def, worldID: ms.WorldID, uid: uid, heard: npc.recent(now)})
 	}
 }
 
-// npcNearUsers は NPC の近くにいる人数。同じ人が複数のタブで入っていても 1 人と数える
-func npcNearUsers(ms *matchState) int {
+// npcListeners は sid の人の発言が届く NPC を返す。案内をまだ見せていない NPC には聞かせない
+func npcListeners(ms *matchState, sid string) []*npcActor {
+	var out []*npcActor
+	for _, npc := range ms.Npcs {
+		if npc.noticed[sid] && npc.isNear(ms.Positions[sid]) {
+			out = append(out, npc)
+		}
+	}
+	return out
+}
+
+// npcPick は発言が届いた NPC から、返事をする 1 匹を選ぶ。誰も返さないなら nil。
+// 優先する順は、先に名前を呼ばれた、最後に話した、近くにいる
+func npcPick(ms *matchState, listeners []*npcActor, sid, text string, now time.Time) *npcActor {
+	uid, pos := ms.Presences[sid].GetUserId(), ms.Positions[sid]
+	var called, partner, nearest *npcActor
+	for _, npc := range listeners {
+		if !npc.shouldReply(text, uid, npc.nearUsers(ms), now) {
+			continue
+		}
+		if npc.def.isCalled(text) && (called == nil || npc.def.calledAt(text) < called.def.calledAt(text)) {
+			called = npc
+		}
+		if npc.isPartner(uid, now) && (partner == nil || npc.lastAt.After(partner.lastAt)) {
+			partner = npc
+		}
+		if nearest == nil || npc.distTo(pos) < nearest.distTo(pos) {
+			nearest = npc
+		}
+	}
+	switch {
+	case called != nil:
+		return called
+	case partner != nil:
+		return partner
+	default:
+		return nearest
+	}
+}
+
+// nearUsers は NPC の近くにいる人数。同じ人が複数のタブで入っていても 1 人と数える
+func (r *npcActor) nearUsers(ms *matchState) int {
 	near := map[string]struct{}{}
 	for sid, pos := range ms.Positions {
-		if !ms.Npc.isNear(pos) {
+		if !r.isNear(pos) {
 			continue
 		}
 		if p, ok := ms.Presences[sid]; ok {
@@ -272,14 +320,16 @@ func npcNearUsers(ms *matchState) int {
 }
 
 type npcJob struct {
+	def     *npcDef
 	worldID int
 	uid     string // 返事の相手
 	heard   []npcUtterance
 }
 
 type npcChatPayload struct {
-	UID  string `json:"uid"`
-	Text string `json:"text"`
+	NpcID string `json:"npcId"`
+	UID   string `json:"uid"`
+	Text  string `json:"text"`
 }
 
 // reply は返事を作って部屋に戻す。goroutine で動き、失敗しても定型文を返す
@@ -291,7 +341,7 @@ func (s *npcService) reply(nk runtime.NakamaModule, matchID string, job npcJob) 
 	// 費用の保存と配信は、API の待ち時間を使い切った後でも行う
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	data, err := json.Marshal(map[string]any{"type": "npcChat", "payload": npcChatPayload{UID: job.uid, Text: text}})
+	data, err := json.Marshal(map[string]any{"type": "npcChat", "payload": npcChatPayload{NpcID: job.def.ID, UID: job.uid, Text: text}})
 	if err != nil {
 		logf("npcAI: 返事を JSON にできません: %v\n", err)
 	} else if _, err := nk.MatchSignal(ctx, matchID, string(data)); err != nil {
@@ -302,7 +352,7 @@ func (s *npcService) reply(nk runtime.NakamaModule, matchID string, job npcJob) 
 			logf("npcAI: 費用の記録を保存できません: %v\n", err)
 		}
 	}
-	logf("npcAI: reply world=%d uid=%s ms=%d costUSD=%.6f\n", job.worldID, shortSID(job.uid), time.Since(started).Milliseconds(), float64(cost)/1e9)
+	logf("npcAI: reply npc=%s world=%d uid=%s ms=%d costUSD=%.6f\n", job.def.ID, job.worldID, shortSID(job.uid), time.Since(started).Milliseconds(), float64(cost)/1e9)
 }
 
 // think は返事の本文と、かかった費用を返す
@@ -311,11 +361,11 @@ func (s *npcService) think(nk runtime.NakamaModule, job npcJob) (text string, co
 	defer func() {
 		if r := recover(); r != nil {
 			logf("npcAI: panic: %v\n", r)
-			text = npcCannedError
+			text = job.def.canned.failed
 		}
 	}()
 	if s.respond == nil {
-		return npcCannedError, 0
+		return job.def.canned.failed, 0
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.timeout)
 	defer cancel()
@@ -323,41 +373,43 @@ func (s *npcService) think(nk runtime.NakamaModule, job npcJob) (text string, co
 	// その日の費用が分からないまま呼ぶと上限が効かないので、読めなければ呼ばない
 	if err := s.gate.load(ctx, nk, time.Now()); err != nil {
 		logf("npcAI: 費用の記録を読めません: %v\n", err)
-		return npcCannedError, 0
+		return job.def.canned.failed, 0
 	}
 	if s.gate.overBudget() {
-		return npcCannedLimit, 0
+		return job.def.canned.limit, 0
 	}
-	ans, err := s.respond(ctx, job.heard)
+	ans, err := s.respond(ctx, job.def, job.heard)
 	switch {
 	case err == nil:
 		return ans.text, ans.costNanoUSD
 	case errors.Is(err, errNpcRefused):
 		logf("npcAI: 安全上の理由で返事が断られました\n")
-		return npcCannedRefused, ans.costNanoUSD
+		return job.def.canned.refused, ans.costNanoUSD
 	case ctx.Err() != nil:
 		// 途中で切ると使用量が分からないため、多めに数える
 		logf("npcAI: 時間切れ (%v): %v\n", s.cfg.timeout, err)
-		return npcCannedError, max(ans.costNanoUSD, npcWorstCaseNanoUSD)
+		return job.def.canned.failed, max(ans.costNanoUSD, npcWorstCaseNanoUSD)
 	default:
 		logf("npcAI: API エラー: %v\n", err)
-		return npcCannedError, ans.costNanoUSD
+		return job.def.canned.failed, ans.costNanoUSD
 	}
 }
 
 // npcDeliver は NPC の発言を部屋の全員に配り、履歴に足す (match loop 内)
-func npcDeliver(ms *matchState, dispatcher runtime.MatchDispatcher, uid, text string, now time.Time) {
+func npcDeliver(ms *matchState, dispatcher runtime.MatchDispatcher, npcID, uid, text string, now time.Time) {
 	cleaned := strings.TrimSpace(cleanChatText(text, maxChatLen))
-	if ms.Npc == nil || cleaned == "" {
+	npc := npcByID(ms, npcID)
+	if npc == nil || cleaned == "" {
+		logf("npcAI: 発言を配信しません: npc=%q len=%d\n", npcID, len(cleaned))
 		return
 	}
 	data, err := json.Marshal(chatMessage{
 		Text:      html.EscapeString(cleaned),
-		Username:  npcKita.Name,
-		UserID:    npcKita.ID,
-		SessionID: npcKita.ID,
+		Username:  npc.def.Name,
+		UserID:    npc.def.ID,
+		SessionID: npc.def.ID,
 		Ts:        now.UnixMilli(),
-		DN:        npcKita.Name,
+		DN:        npc.def.Name,
 		AI:        true,
 	})
 	if err != nil {
@@ -368,8 +420,8 @@ func npcDeliver(ms *matchState, dispatcher runtime.MatchDispatcher, uid, text st
 		logf("npcAI: 発言を配信できません: %v\n", err)
 	}
 	chatHistoryGet(ms.WorldID).append(data)
-	ms.Npc.hear(npcUtterance{Name: npcKita.Name, Text: cleaned, Self: true, At: now})
-	ms.Npc.lastUID, ms.Npc.lastAt = uid, now
+	npc.hear(npcUtterance{Name: npc.def.Name, Text: cleaned, Self: true, At: now})
+	npc.lastUID, npc.lastAt = uid, now
 }
 
 // rpcGetNpcs は部屋にいる NPC の一覧を返す。payload: {"worldId": N}
@@ -385,12 +437,14 @@ func rpcGetNpcs(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.Nakama
 	}
 	npcs := []npcDef{}
 	if npcSvc != nil && npcSvc.cfg.worlds[req.WorldID] {
-		npc := npcKita
-		if at, ok := npcPositions.Load(req.WorldID); ok {
-			pos := at.([2]float64)
-			npc.X, npc.Z = pos[0], pos[1]
+		for _, def := range npcDefs {
+			npc := *def
+			if at, ok := npcPositions.Load(npcPosKey{req.WorldID, def.ID}); ok {
+				pos := at.([2]float64)
+				npc.X, npc.Z = pos[0], pos[1]
+			}
+			npcs = append(npcs, npc)
 		}
-		npcs = append(npcs, npc)
 	}
 	out, err := json.Marshal(map[string]any{"npcs": npcs})
 	if err != nil {

@@ -37,7 +37,7 @@ func npcSequenceAPI(t *testing.T, replies ...npcFakeReply) (npcResponder, *[]*ht
 
 func TestNpcResponder_SendsRequiredHeaders(t *testing.T) {
 	respond, got := npcSequenceAPI(t, npcFakeReply{200, npcOKBody})
-	if _, err := respond(context.Background(), nil); err != nil {
+	if _, err := respond(context.Background(), &npcShiro, nil); err != nil {
 		t.Fatal(err)
 	}
 	r := (*got)[0]
@@ -54,10 +54,10 @@ func TestNpcResponder_SendsRequiredHeaders(t *testing.T) {
 
 func TestNpcResponder_RequestBody(t *testing.T) {
 	respond, req := npcFakeAPI(t, 200, npcOKBody, 0)
-	if _, err := respond(context.Background(), nil); err != nil {
+	if _, err := respond(context.Background(), &npcShiro, nil); err != nil {
 		t.Fatal(err)
 	}
-	if (*req)["max_tokens"] != float64(npcMaxTokens) || (*req)["system"] != npcSystemPrompt {
+	if (*req)["max_tokens"] != float64(npcMaxTokens) || (*req)["system"] != npcShiro.systemPrompt() {
 		t.Errorf("max_tokens / system: %v", *req)
 	}
 	if oc, _ := (*req)["output_config"].(map[string]any); oc["effort"] != "low" {
@@ -67,7 +67,7 @@ func TestNpcResponder_RequestBody(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("messages: %v", (*req)["messages"])
 	}
-	if m, _ := msgs[0].(map[string]any); m["role"] != "user" || m["content"] != npcPrompt(nil) {
+	if m, _ := msgs[0].(map[string]any); m["role"] != "user" || m["content"] != npcPrompt(npcShiro.Name, nil) {
 		t.Errorf("messages[0]: %v", msgs[0])
 	}
 }
@@ -89,7 +89,7 @@ func TestNpcResponder_Retry(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			respond, got := npcSequenceAPI(t, c.replies...)
-			_, err := respond(context.Background(), nil)
+			_, err := respond(context.Background(), &npcShiro, nil)
 			if (err != nil) != c.wantErr || len(*got) != c.wantCalls {
 				t.Errorf("回数=%d err=%v", len(*got), err)
 			}
@@ -102,7 +102,7 @@ func TestNpcResponder_RetryStopsAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), npcRetryWait/5)
 	defer cancel()
 	start := time.Now()
-	_, err := respond(ctx, nil)
+	_, err := respond(ctx, &npcShiro, nil)
 	if !errors.Is(err, context.DeadlineExceeded) || len(*got) != 1 {
 		t.Errorf("回数=%d err=%v", len(*got), err)
 	}
@@ -121,7 +121,7 @@ func TestNpcResponder_RetriesConnectionError(t *testing.T) {
 		_, _ = io.WriteString(w, npcOKBody)
 	}))
 	defer srv.Close()
-	ans, err := newNpcResponder("test-key", srv.URL)(context.Background(), nil)
+	ans, err := newNpcResponder("test-key", srv.URL)(context.Background(), &npcShiro, nil)
 	if err != nil || ans.text != "わーい！" || calls != 2 {
 		t.Errorf("回数=%d ans=%+v err=%v", calls, ans, err)
 	}
@@ -129,7 +129,7 @@ func TestNpcResponder_RetriesConnectionError(t *testing.T) {
 
 func TestNpcResponder_ErrorHasReasonButNoKey(t *testing.T) {
 	respond, _ := npcSequenceAPI(t, npcFakeReply{400, npcErrBody})
-	_, err := respond(context.Background(), nil)
+	_, err := respond(context.Background(), &npcShiro, nil)
 	if err == nil {
 		t.Fatal("エラーになるはず")
 	}
@@ -145,7 +145,7 @@ func TestNpcResponder_ErrorHasReasonButNoKey(t *testing.T) {
 
 func TestNpcResponder_NonJSONError(t *testing.T) {
 	respond, _ := npcSequenceAPI(t, npcFakeReply{403, "<html>proxy</html>"})
-	if _, err := respond(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "403") {
+	if _, err := respond(context.Background(), &npcShiro, nil); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Errorf("got %v", err)
 	}
 }
@@ -159,7 +159,7 @@ func TestNpcResponder_BrokenSuccessCountsWorstCase(t *testing.T) {
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
 			respond, got := npcSequenceAPI(t, npcFakeReply{200, body})
-			ans, err := respond(context.Background(), nil)
+			ans, err := respond(context.Background(), &npcShiro, nil)
 			if err == nil || ans.costNanoUSD != npcWorstCaseNanoUSD || len(*got) != 1 {
 				t.Errorf("回数=%d 費用=%d err=%v", len(*got), ans.costNanoUSD, err)
 			}
@@ -176,7 +176,7 @@ func TestNpcResponder_DoesNotFollowRedirect(t *testing.T) {
 		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
 	}))
 	defer srv.Close()
-	if _, err := newNpcResponder("test-key", srv.URL)(context.Background(), nil); err == nil {
+	if _, err := newNpcResponder("test-key", srv.URL)(context.Background(), &npcShiro, nil); err == nil {
 		t.Error("転送はエラーにする")
 	}
 	if leaked {
@@ -193,7 +193,7 @@ func TestNpcPrompt_FitsWorstCaseEstimate(t *testing.T) {
 	for i := range heard {
 		heard[i] = npcUtterance{Name: strings.Repeat("<", 4000), Text: strings.Repeat("<", maxChatLen)}
 	}
-	if n := len(npcPrompt(heard)) + len(npcSystemPrompt); n > npcMaxInputTokens {
+	if n := len(npcPrompt(npcKita.Name, heard)) + max(len(npcShiro.systemPrompt()), len(npcKita.systemPrompt())); n > npcMaxInputTokens {
 		t.Errorf("入力 %d バイトが見積もり %d を超える", n, npcMaxInputTokens)
 	}
 }
@@ -214,7 +214,7 @@ func TestMatchJoinAttempt_TruncatesDisplayName(t *testing.T) {
 
 func TestNpcResponder_MissingUsageCountsWorstCase(t *testing.T) {
 	respond, _ := npcSequenceAPI(t, npcFakeReply{200, `{}`})
-	if ans, err := respond(context.Background(), nil); err == nil || ans.costNanoUSD != npcWorstCaseNanoUSD {
+	if ans, err := respond(context.Background(), &npcShiro, nil); err == nil || ans.costNanoUSD != npcWorstCaseNanoUSD {
 		t.Errorf("費用=%d err=%v", ans.costNanoUSD, err)
 	}
 }
@@ -241,7 +241,7 @@ func TestNpcResponder_LostConnectionCost(t *testing.T) {
 				_, _ = io.WriteString(w, npcOKBody)
 			}))
 			defer srv.Close()
-			ans, err := newNpcResponder("test-key", srv.URL)(context.Background(), nil)
+			ans, err := newNpcResponder("test-key", srv.URL)(context.Background(), &npcShiro, nil)
 			if ans.costNanoUSD != c.want || (err != nil) != (c.lost == 2) {
 				t.Errorf("費用=%d want=%d err=%v", ans.costNanoUSD, c.want, err)
 			}
@@ -252,7 +252,7 @@ func TestNpcResponder_LostConnectionCost(t *testing.T) {
 func TestNpcResponder_UnreachableCostsNothing(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close() // 接続そのものができない
-	if ans, err := newNpcResponder("test-key", srv.URL)(context.Background(), nil); err == nil || ans.costNanoUSD != 0 {
+	if ans, err := newNpcResponder("test-key", srv.URL)(context.Background(), &npcShiro, nil); err == nil || ans.costNanoUSD != 0 {
 		t.Errorf("費用=%d err=%v", ans.costNanoUSD, err)
 	}
 }

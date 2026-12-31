@@ -22,7 +22,7 @@ func chatJSON(t *testing.T, m chatMessage) map[string]any {
 
 // クライアントが付けた余分な項目 (管理者の印・AI の印・別人の名前) は配信に残らない
 func TestPlayerChat_IgnoresForgedFields(t *testing.T) {
-	raw := []byte(`{"text":"hi","ad":true,"hg":true,"ai":true,"dn":"偽者","nc":"#ff0000","userId":"npc:kita","extra":1}`)
+	raw := []byte(`{"text":"hi","ad":true,"hg":true,"ai":true,"dn":"偽者","nc":"#ff0000","userId":"npc:shiro","extra":1}`)
 	text, err := parseChatText(raw)
 	if err != nil {
 		t.Fatal(err)
