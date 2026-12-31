@@ -14,7 +14,7 @@ import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import * as ws from 'ws';
 (globalThis as unknown as Record<string, unknown>).WebSocket = ws.WebSocket;
 import { Client, Session, Socket, MatchData } from '@heroiclabs/nakama-js';
-import { trackUserId, deleteCreatedUsers } from './test-helpers';
+import { trackUserId, deleteCreatedUsers, loginInBatches } from './test-helpers';
 
 const HOST        = process.env.NAKAMA_HOST ?? '127.0.0.1';
 const PORT        = process.env.NAKAMA_PORT ?? '7350';
@@ -168,58 +168,14 @@ async function loginAndJoin(name: string, x = 0, z = 0): Promise<PlayerConn> {
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
-// N人をログインさせる（レート制限対応）
-// 環境変数 LOGIN_RATE_PER_SEC でバッチサイズを制御（0=無制限→全並列）
-const _loginRatePerSec = parseInt(process.env['LOGIN_RATE_PER_SEC'] ?? '0', 10);
+function loginNPlayers(prefix: string, count: number): Promise<PlayerConn[]> {
+    return loginInBatches(count, i => loginAndJoin(`${prefix}${i + 1}`, 0, 0));
+}
 
-async function loginNPlayers(prefix: string, count: number): Promise<PlayerConn[]> {
-    if (count <= 10) {
-        const players: PlayerConn[] = [];
-        for (let i = 0; i < count; i++) {
-            players.push(await loginAndJoin(`${prefix}${i + 1}`, 0, 0));
-            if (i < count - 1) await sleep(50);
-        }
-        return players;
-    }
-    // 大人数: レート制限あり → N件/秒バッチ、なし → 全並列
-    const batchSize = _loginRatePerSec > 0 ? _loginRatePerSec : count;
-    const players: PlayerConn[] = [];
-    let rateLimited = 0;
-    let otherErrors = 0;
-    for (let i = 0; i < count; i += batchSize) {
-        const batch = Array.from(
-            { length: Math.min(batchSize, count - i) },
-            (_, j) => loginAndJoin(`${prefix}${i + j + 1}`, 0, 0)
-        );
-        const results = await Promise.allSettled(batch);
-        for (const r of results) {
-            if (r.status === 'fulfilled') {
-                players.push(r.value);
-            } else {
-                const err = r.reason;
-                const msg = err instanceof Error ? err.message : JSON.stringify(err);
-                if (msg.includes('too many logins')) {
-                    rateLimited++;
-                    console.error(`RATE LIMITED: ${msg}`);
-                } else {
-                    otherErrors++;
-                    console.error(`LOGIN ERROR: ${msg}`);
-                }
-            }
-        }
-        // 大人数テスト時は進捗を表示（doAll.shのタイムアウト防止）
-        if (count >= 100) {
-            console.log(`  接続中: ${players.length}/${count}人`);
-        }
-        if (i + batchSize < count) await sleep(1000);
-    }
-    if (rateLimited > 0) {
-        console.error(`\nレート制限で ${rateLimited}人が拒否されました (サーバ MAX_LOGIN_RATE_PER_SEC=${_loginRatePerSec || '?'}, クライアント batch=${batchSize}人/秒)`);
-    }
-    if (otherErrors > 0) {
-        console.error(`\nその他のログインエラー: ${otherErrors}件`);
-    }
-    return players;
+/** 全員を切断する。大人数のときは、サーバーの退室処理が次のテストに重ならないよう待つ */
+async function logoutAll(players: PlayerConn[]): Promise<void> {
+    for (const p of players) p.socket.disconnect(true);
+    if (players.length >= 1000) await sleep(8000);
 }
 
 // プロフィールリクエスト送信してレスポンスを待つ
@@ -289,9 +245,7 @@ function makeProfileTest(count: number): void {
         }, timeoutMs);
 
         afterAll(async () => {
-            for (const p of players) {
-                try { p.socket.disconnect(true); } catch { /* */ }
-            }
+            await logoutAll(players);
             console.log(`\n========== ${count}人 プロフィール通知 summary: ${players.length}/${count} logged in ==========`);
         });
 
@@ -343,9 +297,7 @@ function makeDisplayNameTest(count: number): void {
         }, timeoutMs);
 
         afterAll(async () => {
-            for (const p of players) {
-                try { p.socket.disconnect(true); } catch { /* */ }
-            }
+            await logoutAll(players);
             console.log(`\n========== ${count}人 表示名変更通知 summary: ${players.length}/${count} logged in ==========`);
         });
 
@@ -398,9 +350,7 @@ function makeInvalidSidTest(count: number): void {
         }, timeoutMs);
 
         afterAll(async () => {
-            for (const p of players) {
-                try { p.socket.disconnect(true); } catch { /* */ }
-            }
+            await logoutAll(players);
         });
 
         it(`${count}人全員がログインできる`, () => {
@@ -477,9 +427,7 @@ function makeTextureChangeTest(count: number): void {
         }, timeoutMs);
 
         afterAll(async () => {
-            for (const p of players) {
-                try { p.socket.disconnect(true); } catch { /* */ }
-            }
+            await logoutAll(players);
         });
 
         it(`${count}人全員がログインできる`, () => {
@@ -530,9 +478,7 @@ function makeLateJoinTest(count: number): void {
 
         afterAll(async () => {
             try { latePlayer?.socket.disconnect(true); } catch { /* */ }
-            for (const p of players) {
-                try { p.socket.disconnect(true); } catch { /* */ }
-            }
+            await logoutAll(players);
         });
 
         it(`${count}人+途中参加1人 全員ログイン成功`, () => {
@@ -561,6 +507,44 @@ function makeLateJoinTest(count: number): void {
         });
     });
 }
+
+// ── 記号を含む表示名 ──
+// 画面は受け取った名前を必ず一度だけ元に戻す。どの経路でも同じ形で届かないと、文字が崩れる
+
+describe('記号を含む表示名', () => {
+    const RAW_NAME = `O'Neil & <b>`;
+    const SENT_NAME = 'O&#39;Neil &amp; &lt;b&gt;';
+    let players: PlayerConn[] = [];
+
+    beforeAll(async () => {
+        players = await loginNPlayers('esc_', 2);
+        await sleep(500);
+    });
+
+    afterAll(() => { for (const p of players) p.socket.disconnect(true); });
+
+    it('表示名の変更通知とプロフィールで、同じ形で届く', async () => {
+        await players[0].socket.sendMatchState(players[0].matchId, OP_DISPLAY_NAME, JSON.stringify({ displayName: RAW_NAME }));
+        expect(await waitForDisplayName(players[1], players[0].sessionId)).toBe(SENT_NAME);
+        const [profile] = await requestAndWaitProfiles(players[1], [players[0].sessionId]);
+        expect(profile.displayName).toBe(SENT_NAME);
+    });
+
+    it('初期位置の通知でも、同じ形で届く', async () => {
+        await players[0].socket.sendMatchState(players[0].matchId, OP_INIT_POS,
+            JSON.stringify({ x: 1, z: 1, ry: 0, tx: TEXTURE_URL, dn: RAW_NAME, lt: new Date().toISOString() }));
+        await expect.poll(() => players[1].receivedEvents
+            .filter(e => e.op === OP_INIT_POS && e.senderSid === players[0].sessionId)
+            .map(e => (e.payload as { dn: string }).dn), { timeout: 5000 }).toContain(SENT_NAME);
+    });
+
+    it('長すぎる表示名は、短くして配る', async () => {
+        await players[0].socket.sendMatchState(players[0].matchId, OP_DISPLAY_NAME, JSON.stringify({ displayName: 'a'.repeat(500) }));
+        await expect.poll(() => players[1].receivedEvents
+            .filter(e => e.op === OP_DISPLAY_NAME && e.senderSid === players[0].sessionId)
+            .map(e => (e.payload as { displayName: string }).displayName).at(-1), { timeout: 5000 }).toMatch(/^a{1,100}$/);
+    });
+});
 
 // ── テスト実行 ──
 

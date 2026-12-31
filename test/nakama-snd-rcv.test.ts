@@ -13,7 +13,7 @@ import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import * as ws from 'ws';
 (globalThis as unknown as Record<string, unknown>).WebSocket = ws.WebSocket;
 import { Client, Session, Socket, MatchData } from '@heroiclabs/nakama-js';
-import { trackUserId, deleteCreatedUsers } from './test-helpers';
+import { trackUserId, deleteCreatedUsers, loginInBatches } from './test-helpers';
 
 const HOST        = process.env.NAKAMA_HOST ?? '127.0.0.1';
 const PORT        = process.env.NAKAMA_PORT ?? '7350';
@@ -407,58 +407,10 @@ describe('opAvatarChange テスト', { timeout: 30_000 }, () => {
 
 // ── N人ログインテスト（汎用） ──
 
-const _loginRatePerSec = parseInt(process.env['LOGIN_RATE_PER_SEC'] ?? '0', 10);
-
-async function loginNPlayers(label: string, count: number): Promise<PlayerConn[]> {
+function loginNPlayers(label: string, count: number): Promise<PlayerConn[]> {
     // 100人超: AOI_ENTERイベント蓄積を無効化（メモリ節約）
     if (count > 100) _lightMode = true;
-    if (count <= 10) {
-        const players: PlayerConn[] = [];
-        for (let i = 0; i < count; i++) {
-            players.push(await loginAndJoin(`${label}${i + 1}`, 0, 0));
-            if (i < count - 1) await sleep(50);
-        }
-        return players;
-    }
-    // 大人数: レート制限あり → N件/秒バッチ、なし → 全並列
-    const batchSize = _loginRatePerSec > 0 ? _loginRatePerSec : count;
-    const players: PlayerConn[] = [];
-    let rateLimited = 0;
-    let otherErrors = 0;
-    for (let i = 0; i < count; i += batchSize) {
-        const batch = Array.from(
-            { length: Math.min(batchSize, count - i) },
-            (_, j) => loginAndJoin(`${label}${i + j + 1}`, 0, 0)
-        );
-        const results = await Promise.allSettled(batch);
-        for (const r of results) {
-            if (r.status === 'fulfilled') {
-                players.push(r.value);
-            } else {
-                const err = r.reason;
-                const msg = err instanceof Error ? err.message : JSON.stringify(err);
-                if (msg.includes('too many logins')) {
-                    rateLimited++;
-                    console.error(`⚠️ RATE LIMITED: ${msg}`);
-                } else {
-                    otherErrors++;
-                    console.error(`❌ LOGIN ERROR: ${msg}`);
-                }
-            }
-        }
-        // 大人数テスト時は進捗を表示（doAll.shのタイムアウト防止）
-        if (count >= 100) {
-            console.log(`  接続中: ${players.length}/${count}人`);
-        }
-        if (i + batchSize < count) await sleep(1000);
-    }
-    if (rateLimited > 0) {
-        console.error(`\n⚠️ レート制限で ${rateLimited}人が拒否されました (サーバ MAX_LOGIN_RATE_PER_SEC=${_loginRatePerSec || '?'}, クライアント batch=${batchSize}人/秒)`);
-    }
-    if (otherErrors > 0) {
-        console.error(`\n❌ その他のログインエラー: ${otherErrors}件`);
-    }
-    return players;
+    return loginInBatches(count, i => loginAndJoin(`${label}${i + 1}`, 0, 0));
 }
 
 function makeNPlayerLoginTest(count: number): void {

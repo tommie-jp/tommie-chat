@@ -2,8 +2,8 @@
  * Nakama 同接履歴 DB永続化テスト
  *
  * 環境変数 CCU_TEST_LEVEL で実行レベルを制御:
- *   1m  — 1分以内: 1sサンプリング確認 + 基本的なRPC疎通
- *   5m  — 5分以内: 1mフラッシュ待ち + 再起動 + 履歴復元（デフォルト）
+ *   1m  — 1分以内: 1sサンプリング確認 + 基本的なRPC疎通（デフォルト）
+ *   5m  — 5分以内: 1mフラッシュ待ち + 再起動 + 履歴復元。5m 以上は Nakama を再起動する
  *   30m — 30分以内: 複数回再起動で履歴が累積することを検証
  *   1h  — 1時間以内: 長時間安定稼働 + 複数レンジの整合性確認
  *
@@ -26,7 +26,7 @@ const SERVER_KEY = process.env.NAKAMA_SERVER_KEY ?? 'tommie-chat';
 const PLAYER_COUNT = 5;
 const NAKAMA_DIR = new URL('../nakama', import.meta.url).pathname;
 
-const TEST_LEVEL = (process.env.CCU_TEST_LEVEL ?? '5m') as '1m' | '5m' | '30m' | '1h';
+const TEST_LEVEL = (process.env.CCU_TEST_LEVEL ?? '1m') as '1m' | '5m' | '30m' | '1h';
 const LEVEL_ORDER = ['1m', '5m', '30m', '1h'] as const;
 const levelIndex = LEVEL_ORDER.indexOf(TEST_LEVEL);
 const levelAtLeast = (min: typeof LEVEL_ORDER[number]) => levelIndex >= LEVEL_ORDER.indexOf(min);
@@ -105,18 +105,10 @@ async function waitForServer(maxMs = 30000): Promise<void> {
     throw new Error(`Server did not respond within ${maxMs}ms`);
 }
 
+/** Nakama だけを再起動する (DB は残す)。別の構成で動かしているときは NAKAMA_COMPOSE で差し替える */
 async function restartServer(): Promise<void> {
-    try {
-        execSync('docker compose down', { cwd: NAKAMA_DIR, stdio: 'pipe', timeout: 30000 });
-    } catch (e) {
-        console.warn('docker compose down warning:', (e as Error).message);
-    }
-    await sleep(2000);
-    try {
-        execSync('docker compose up -d --scale prometheus=0', { cwd: NAKAMA_DIR, stdio: 'pipe', timeout: 30000 });
-    } catch (e) {
-        console.warn('docker compose up warning:', (e as Error).message);
-    }
+    const compose = process.env.NAKAMA_COMPOSE ?? 'docker compose -f docker-compose.yml -f docker-compose.dev.yml';
+    execSync(`${compose} restart -t 10 nakama`, { cwd: NAKAMA_DIR, stdio: 'pipe', timeout: 60000 });
     await waitForServer(60000);
 }
 
