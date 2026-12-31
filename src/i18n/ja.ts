@@ -192,7 +192,7 @@ export const ja = {
     "ping.disconnected": "回線切断中",
 
     // --- AI の NPC ---
-    "npc.ai_notice": "{name} は AI です。近くでの発言は、返事を作るために外部の AI サービス (Anthropic) へ送られます。ほかの人が近くにいるときは「{name}」と呼びかけてください。",
+    "npc.ai_notice": "{name} は AI です。近くでの発言は、返事を作るために外部の AI サービス (Anthropic) へ送られます。ほかの人が近くにいるときは「{callName}」と呼びかけてください。",
 
     // --- 言語 ---
     "lang.label": "言語",

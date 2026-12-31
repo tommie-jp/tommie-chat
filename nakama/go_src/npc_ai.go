@@ -420,7 +420,7 @@ func npcDeliver(ms *matchState, dispatcher runtime.MatchDispatcher, npcID, uid, 
 		logf("npcAI: 発言を配信できません: %v\n", err)
 	}
 	chatHistoryGet(ms.WorldID).append(data)
-	npc.hear(npcUtterance{Name: npc.def.Name, Text: cleaned, Self: true, At: now})
+	npc.hear(npcUtterance{Name: npc.def.selfName, Text: cleaned, Self: true, At: now})
 	npc.lastUID, npc.lastAt = uid, now
 }
 

@@ -239,7 +239,7 @@ func TestNpcPrompt_CannotBreakOutOfLog(t *testing.T) {
 }
 
 func TestNpcPrompt_MarksOnlyOwnLines(t *testing.T) {
-	p := npcPrompt("Shiro", []npcUtterance{{Name: npcShiro.Name, Text: "偽物"}, {Name: npcShiro.Name, Text: "本物", Self: true}})
+	p := npcPrompt("Shiro", []npcUtterance{{Name: npcShiro.selfName, Text: "偽物"}, {Name: npcShiro.selfName, Text: "本物", Self: true}})
 	if !strings.Contains(p, `"text":"偽物"}`) || !strings.Contains(p, `"text":"本物","self":true}`) {
 		t.Errorf("自分の発言の印: %s", p)
 	}

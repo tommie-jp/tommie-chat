@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { AiNpcSystem, parseNpcList, type AiNpc } from "../src/AiNpcSystem";
 
-const shiro: AiNpc = { id: "npc:shiro", name: "Shiro", callName: "Shiro", x: 8, z: 8, radius: 5, textureUrl: "/avatars/a.png", charCol: 0, charRow: 0 };
-const kita: AiNpc = { ...shiro, id: "npc:kita", name: "キタちゃん", callName: "Kita", x: -8 };
+const shiro: AiNpc = { id: "npc:shiro", name: "Shiro(シロ)", callName: "Shiro", x: 8, z: 8, radius: 5, textureUrl: "/avatars/a.png", charCol: 0, charRow: 0 };
+const kita: AiNpc = { ...shiro, id: "npc:kita", name: "Kita-chan(キタちゃん)", callName: "Kita", x: -8 };
 
 function setup(npcs: AiNpc[] | (() => Promise<AiNpc[]>)) {
     const avatars = {
@@ -24,7 +24,7 @@ describe("AiNpcSystem", () => {
     test("部屋の NPC を表示し、吹き出しを登録する", async () => {
         const { sys, avatars, speeches } = setup([shiro]);
         await sys.load(0);
-        expect(avatars.createAvatar).toHaveBeenCalledWith("npc:shiro", "/avatars/a.png", 0, 0, 8, 8, "Shiro[AI]");
+        expect(avatars.createAvatar).toHaveBeenCalledWith("npc:shiro", "/avatars/a.png", 0, 0, 8, 8, "Shiro(シロ).AI");
         expect(speeches.has("npc:shiro")).toBe(true);
     });
 
@@ -165,7 +165,7 @@ describe("AiNpcSystem", () => {
         sys.moveTo("npc:shiro", 10, 9);
         resolve([shiro]);
         await loading;
-        expect(avatars.createAvatar).toHaveBeenCalledWith("npc:shiro", "/avatars/a.png", 0, 0, 10, 9, "Shiro[AI]");
+        expect(avatars.createAvatar).toHaveBeenCalledWith("npc:shiro", "/avatars/a.png", 0, 0, 10, 9, "Shiro(シロ).AI");
     });
 });
 
@@ -177,7 +177,7 @@ describe("parseNpcList", () => {
     });
 
     test("呼び名がなければ名前を使う", () => {
-        expect(parseNpcList({ npcs: [{ ...kita, callName: undefined }] })[0].callName).toBe("キタちゃん");
+        expect(parseNpcList({ npcs: [{ ...kita, callName: undefined }] })[0].callName).toBe("Kita-chan(キタちゃん)");
     });
 
     test("一覧がなければ空", () => {

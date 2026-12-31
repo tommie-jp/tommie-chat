@@ -206,7 +206,7 @@ func newNpcResponder(apiKey, baseURL string) npcResponder {
 			MaxTokens:    npcMaxTokens,
 			System:       def.systemPrompt(),
 			OutputConfig: npcOutputConfig{Effort: "low"},
-			Messages:     []npcMessage{{Role: "user", Content: npcPrompt(def.Name, heard)}},
+			Messages:     []npcMessage{{Role: "user", Content: npcPrompt(def.selfName, heard)}},
 		})
 		if err != nil {
 			return npcAnswer{}, err

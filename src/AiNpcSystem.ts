@@ -4,7 +4,7 @@ import { resolveAvatarUrl } from "./utils";
 export interface AiNpc {
     id: string;
     name: string;
-    /** 英語の案内に出す、呼びかけるときの名前 */
+    /** 案内に出す、呼びかけるときの名前 */
     callName: string;
     x: number;
     z: number;
@@ -16,7 +16,7 @@ export interface AiNpc {
 }
 
 /** 名前の後ろに付ける、AI だと分かる印 */
-export const AI_NPC_SUFFIX = "[AI]";
+export const AI_NPC_SUFFIX = ".AI";
 
 /** サーバーが位置を送る間隔 (秒)。npc_move.go の npcMoveStep より少し長くし、次が届く前に止まらないようにする */
 const MOVE_INTERVAL_SEC = 0.35;

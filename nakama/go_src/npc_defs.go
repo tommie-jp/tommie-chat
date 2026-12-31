@@ -15,8 +15,8 @@ import (
 // npcDef は NPC の見た目と元の場所。クライアントへは、X と Z を今の位置に替えて getNpcs で返す
 type npcDef struct {
 	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	CallName   string  `json:"callName"` // 英語の案内に出す、呼びかけるときの名前
+	Name       string  `json:"name"`     // 画面に出す名前 (画面側で後ろに .AI が付く)
+	CallName   string  `json:"callName"` // 案内に出す、呼びかけるときの名前
 	X          float64 `json:"x"`
 	Z          float64 `json:"z"`
 	Radius     float64 `json:"radius"` // 発言が届く距離
@@ -24,6 +24,7 @@ type npcDef struct {
 	CharCol    int     `json:"charCol"`
 	CharRow    int     `json:"charRow"`
 
+	selfName string         // 指示文と会話の記録で使う名前。AI が括弧付きの名前を名乗らないよう、Name と分ける
 	calledBy *regexp.Regexp // 発言がこれに一致すれば、名前を呼ばれたとみなす
 	look     string         // 指示文に書く姿
 	style    string         // 指示文の「話し方」に入れる行
@@ -39,8 +40,9 @@ type npcCannedText struct {
 }
 
 var npcShiro = npcDef{
-	ID: "npc:shiro", Name: "Shiro", CallName: "Shiro", X: 0, Z: -10, Radius: 5,
+	ID: "npc:shiro", Name: "Shiro(シロ)", CallName: "Shiro", X: 0, Z: -10, Radius: 5,
 	TextureURL: "/avatars/001-pipo-nekonin025.png",
+	selfName:   "Shiro",
 	// 「シロップ」や「おもしろい」に反応しないよう、英字とカタカナは単語単位、ひらがなは敬称付きだけにする
 	calledBy: regexp.MustCompile(`(?i)\bshiro(chan|san|kun)?\b|(^|[^\p{Katakana}ー])シロ($|[^\p{Katakana}ー])|しろ(ちゃん|さん)`),
 	look:     "白い猫",
@@ -55,8 +57,9 @@ var npcShiro = npcDef{
 }
 
 var npcKita = npcDef{
-	ID: "npc:kita", Name: "キタちゃん", CallName: "Kita", X: 0, Z: -30, Radius: 5,
+	ID: "npc:kita", Name: "Kita-chan(キタちゃん)", CallName: "Kita", X: 0, Z: -30, Radius: 5,
 	TextureURL: "/avatars/001-pipo-nekonin001.png",
+	selfName:   "キタちゃん",
 	calledBy:   regexp.MustCompile(`(?i)\bkita(chan)?\b|(キタ|きた)ちゃん`),
 	look:       "クリーム色の猫",
 	style: `- 明るく、人なつっこく話します。語尾の「にゃ」はときどき付けます。英語では、ときどき「meow」を混ぜます。
@@ -99,8 +102,8 @@ const npcSystemPromptTemplate = `あなたは、アバターチャット「tommi
 func (d *npcDef) systemPrompt() string {
 	var cats strings.Builder
 	for _, def := range npcDefs {
-		cats.WriteString("「" + def.Name + "」")
+		cats.WriteString("「" + def.selfName + "」")
 	}
-	return strings.NewReplacer("{name}", d.Name, "{look}", d.look, "{cats}", cats.String(), "{style}", d.style).
+	return strings.NewReplacer("{name}", d.selfName, "{look}", d.look, "{cats}", cats.String(), "{style}", d.style).
 		Replace(npcSystemPromptTemplate)
 }

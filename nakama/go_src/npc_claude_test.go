@@ -67,7 +67,7 @@ func TestNpcResponder_RequestBody(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("messages: %v", (*req)["messages"])
 	}
-	if m, _ := msgs[0].(map[string]any); m["role"] != "user" || m["content"] != npcPrompt(npcShiro.Name, nil) {
+	if m, _ := msgs[0].(map[string]any); m["role"] != "user" || m["content"] != npcPrompt(npcShiro.selfName, nil) {
 		t.Errorf("messages[0]: %v", msgs[0])
 	}
 }
@@ -193,7 +193,7 @@ func TestNpcPrompt_FitsWorstCaseEstimate(t *testing.T) {
 	for i := range heard {
 		heard[i] = npcUtterance{Name: strings.Repeat("<", 4000), Text: strings.Repeat("<", maxChatLen)}
 	}
-	if n := len(npcPrompt(npcKita.Name, heard)) + max(len(npcShiro.systemPrompt()), len(npcKita.systemPrompt())); n > npcMaxInputTokens {
+	if n := len(npcPrompt(npcKita.selfName, heard)) + max(len(npcShiro.systemPrompt()), len(npcKita.systemPrompt())); n > npcMaxInputTokens {
 		t.Errorf("入力 %d バイトが見積もり %d を超える", n, npcMaxInputTokens)
 	}
 }
