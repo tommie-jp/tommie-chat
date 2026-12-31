@@ -8,7 +8,11 @@ import {
     cellIndex, animRange, worldDirToSpriteDir,
     buildTransparentPNG, sampleBgColor, type SheetInfo
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
+import { formatGold } from "./GoldDisplay";
 import { prof } from "./Profiler";
+
+/** 名札の 1 行分の高さ (画像の px) */
+const NAME_LINE_PX = 26;
 
 interface SpriteAvatarData {
     sprite: Sprite;
@@ -16,6 +20,7 @@ interface SpriteAvatarData {
     standBase: Mesh;
     namePlane: Mesh;
     nameUpdate: (name: string, color?: string, suffix?: string) => void;
+    goldUpdate: (gold: number | null) => void;
     speechUpdate: (text: string) => void;
     speechRedraw: () => void;
     speechSetAlpha: (a: number) => void;
@@ -42,6 +47,8 @@ interface ManagerEntry {
 export class SpriteAvatarSystem {
     private managers = new Map<string, ManagerEntry>();
     private avatars = new Map<string, SpriteAvatarData>();
+    /** 名札に出すゴールドの所持数。アバターを作り直しても残す */
+    private golds = new Map<string, number>();
     private processing = new Map<string, Promise<ManagerEntry>>();
     private creating = new Set<string>();
     private disposed = new Set<string>();  // creating中にdisposeされたIDを記録
@@ -196,7 +203,7 @@ export class SpriteAvatarSystem {
         standBase.setEnabled(id === "__self__" || this.standBaseVisible);
 
         // name tag
-        const { plane: namePlane, update: nameUpdate } = this.createNameTag(root, name, s.height);
+        const { plane: namePlane, update: nameUpdate, updateGold: goldUpdate } = this.createNameTag(root, name, s.height);
 
         // speech bubble（遅延生成: 初回のspeechUpdate呼出時に実体を作成）
         let speechImpl: { updater: (text: string) => void; redraw: () => void; setAlpha: (a: number) => void; getAlpha: () => number } | null = null;
@@ -237,13 +244,14 @@ export class SpriteAvatarSystem {
         }
 
         const data: SpriteAvatarData = {
-            sprite: s, root, standBase, namePlane, nameUpdate, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
+            sprite: s, root, standBase, namePlane, nameUpdate, goldUpdate, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
             sheetInfo: info, charCol, charRow,
             currentDir: 0, isMoving: false,
             prevX: x, prevZ: z,
             spriteBaseY: s.height / 2, jumpStart: 0, jumpDuration: 0, jumpHeight: 0,
         };
         this.avatars.set(id, data);
+        goldUpdate(this.golds.get(id) ?? null);
         this.creating.delete(id);
         this.releaseCreateSlot();
 
@@ -383,6 +391,13 @@ export class SpriteAvatarSystem {
         data.root.position.z = z;
         data.sprite.position.x = x;
         data.sprite.position.z = z;
+    }
+
+    /** 名前の下に出すゴールドの所持数。null なら出さない。アバターを作る前に呼んでもよい */
+    setGold(id: string, gold: number | null): void {
+        if (gold === null) this.golds.delete(id);
+        else this.golds.set(id, gold);
+        this.avatars.get(id)?.goldUpdate(gold);
     }
 
     getNameUpdate(id: string): ((name: string, color?: string, suffix?: string) => void) | undefined {
@@ -559,7 +574,9 @@ export class SpriteAvatarSystem {
         return standRoot as unknown as Mesh;
     }
 
-    private createNameTag(parent: TransformNode, nameText: string, spriteHeight: number): { plane: Mesh; update: (name: string, color?: string, suffix?: string) => void } {
+    private createNameTag(parent: TransformNode, nameText: string, spriteHeight: number): {
+        plane: Mesh; update: (name: string, color?: string, suffix?: string) => void; updateGold: (gold: number | null) => void;
+    } {
         const nameTexW = 512, nameTexH = 192;
         const nameW = 3.0;
         const nameH = nameW * (nameTexH / nameTexW);
@@ -567,7 +584,8 @@ export class SpriteAvatarSystem {
         namePlane.billboardMode = Mesh.BILLBOARDMODE_ALL;
         namePlane.isPickable = false;
         namePlane.parent = parent;
-        namePlane.position = new Vector3(0, spriteHeight + 0.05, 0);
+        const baseY = spriteHeight + 0.05;
+        namePlane.position = new Vector3(0, baseY, 0);
 
         const adt = AdvancedDynamicTexture.CreateForMesh(namePlane, nameTexW, nameTexH);
 
@@ -627,7 +645,23 @@ export class SpriteAvatarSystem {
         tbSuffixId.heightInPixels = nameTexH;
         panel.addControl(tbSuffixId);
 
-        return { plane: namePlane, update: (n: string, color?: string, suffix?: string) => {
+        // ゴールドの所持数。名前の下に出す
+        const tbGold = new TextBlock();
+        tbGold.text = "";
+        tbGold.color = "#ffe14d";
+        tbGold.fontSize = "20px";
+        tbGold.fontWeight = "bold";
+        tbGold.outlineWidth = 3;
+        tbGold.outlineColor = "#3a2500";
+        tbGold.topInPixels = NAME_LINE_PX;
+        adt.addControl(tbGold);
+        const updateGold = (gold: number | null) => {
+            tbGold.text = gold === null ? "" : formatGold(gold);
+            // 頭に重ならないよう、増えた 1 行分だけ名札ごと上げる (吹き出しも一緒に上がる)
+            namePlane.position.y = baseY + (gold === null ? 0 : NAME_LINE_PX * (nameH / nameTexH));
+        };
+
+        return { plane: namePlane, updateGold, update: (n: string, color?: string, suffix?: string) => {
             if (color && color !== "white") {
                 // @マークだけ色付き、残りは白
                 tbAt.text = "@";

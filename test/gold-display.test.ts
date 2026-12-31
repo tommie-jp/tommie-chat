@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseGold, showGold } from "../src/GoldDisplay";
+import { formatGold, parseGold, showGold } from "../src/GoldDisplay";
 
 const makeElement = () => ({ textContent: "", hidden: true }) as HTMLElement;
 
@@ -9,6 +9,10 @@ describe("ゴールドの表示", () => {
         showGold(1234, el);
         expect(el.textContent).toBe("GOLD 1234");
         expect(el.hidden).toBe(false);
+    });
+
+    test("名札にも同じ形で出す", () => {
+        expect(formatGold(1234)).toBe("GOLD 1234");
     });
 
     test("0 でも出す", () => {

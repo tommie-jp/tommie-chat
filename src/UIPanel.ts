@@ -6,7 +6,7 @@ import { t, getLang, setLang, applyI18n } from "./i18n";
 import type { Lang } from "./i18n";
 import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList } from "./utils";
-import { isGold, parseGold, showGold } from "./GoldDisplay";
+import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import type { Notification } from "@heroiclabs/nakama-js";
@@ -1898,7 +1898,7 @@ export function setupHtmlUI(game: GameScene): void {
             if (uid === null || uid !== game.currentUserId) return; // 待つ間にログアウトした
             const gold = await game.nakama.getGold();
             if (gold === null) continue;
-            if (uid === game.currentUserId) showGold(gold);
+            if (uid === game.currentUserId) game.showOwnGold(gold);
             return;
         }
         console.warn("loadGold: ゴールドの所持数を取得できません");
@@ -2304,7 +2304,7 @@ export function setupHtmlUI(game: GameScene): void {
         } else if (n.code === CODE_GOLD_CHANGED) {
             // 同じユーザーの、ほかの画面で増えたときにも届く
             const gold = parseGold(n.content);
-            if (gold !== null) showGold(gold);
+            if (gold !== null) game.showOwnGold(gold);
             else console.warn("ゴールドの通知を読めません:", n.content);
         }
         // DB 永続化済みなら削除（重複排除）
@@ -2367,7 +2367,7 @@ export function setupHtmlUI(game: GameScene): void {
     // OP_INIT_POS受信後、サーバーAOI追跡が追いつくまでAOI_LEAVEを無視するガード
     const initPosGuard = new Map<string, number>(); // sessionId → timestamp
 
-    game.nakama.onAvatarInitPos = (sessionId: string, x: number, z: number, _ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string) => {
+    game.nakama.onAvatarInitPos = (sessionId: string, x: number, z: number, _ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string, gold?: number) => {
         console.log(`rcv onAvatarInitPos sid=${sessionId.slice(0, 8)} x=${(+x).toFixed(1)} z=${(+z).toFixed(1)} hasAvatar=${game.remoteAvatars.has(sessionId)}`);
         // userMap に存在しないセッション = 既にキック/退出済み → 無視（ゴースト防止）
         if (sessionId !== game.nakama.selfSessionId && !userMap.has(sessionId)) {
@@ -2375,6 +2375,7 @@ export function setupHtmlUI(game: GameScene): void {
             return;
         }
         initPosGuard.set(sessionId, performance.now());
+        if (sessionId !== game.nakama.selfSessionId && isGold(gold)) game.spriteAvatarSystem.setGold(sessionId, gold);
         const username = userMap.get(sessionId)?.username ?? sessionId.slice(0, 8);
         const sheetUrl = resolveAvatarUrl(textureUrl);
         if (game.spriteAvatarSystem.has(sessionId) || game.spriteAvatarSystem.isCreating(sessionId)) {
@@ -2424,7 +2425,12 @@ export function setupHtmlUI(game: GameScene): void {
         if (game.remoteAvatars.has(sessionId)) game.remoteTargets.set(sessionId, { x, z });
     };
     game.nakama.onNpcMove = (npcId, x, z) => game.aiNpcSystem.moveTo(npcId, x, z);
-    game.nakama.onTreasureTaken = (id, waitMs, amount, uid) => {
+    game.nakama.onTreasureTaken = ({ id, waitMs, amount, uid, gold }) => {
+        if (isGold(gold)) {
+            for (const [sid, user] of userMap) {
+                if (user.uuid === uid && sid !== game.nakama.selfSessionId) game.spriteAvatarSystem.setGold(sid, gold);
+            }
+        }
         game.treasureSystem.onTaken(id, waitMs, isGold(amount) ? { amount, isMine: uid === game.currentUserId } : null);
     };
     game.nakama.onAvatarChange = (sessionId: string, textureUrl: string, charCol: number, charRow: number) => {
@@ -2457,6 +2463,9 @@ export function setupHtmlUI(game: GameScene): void {
     // --- プロフィールキャッシュ & debounced matchデータ要求 ---
     const profileCache = new Map<string, { displayName: string; textureUrl: string; charCol: number; charRow: number; loginTime: string; hasGoogle?: boolean; isAdmin?: boolean }>();
     const pendingProfileSids = new Set<string>();
+    /** 別の部屋にいる間に、所持数が変わったかもしれない人。次に見えたときに取り直す (profileCache は残るため) */
+    const staleGoldSids = new Set<string>();
+    game.onWorldChanged.push(() => { for (const sid of profileCache.keys()) staleGoldSids.add(sid); });
     let profileFetchTimer: ReturnType<typeof setTimeout> | null = null;
     const PROFILE_DEBOUNCE_MS = 50;
     function scheduleProfileFetch() {
@@ -2476,6 +2485,8 @@ export function setupHtmlUI(game: GameScene): void {
             const sid = prof.sessionId;
             console.log(`  profile sid=${sid.slice(0, 8)} dn=${prof.displayName} tx=${prof.textureUrl?.slice(0, 20)} lt=${prof.loginTime}`);
             profileCache.set(sid, prof);
+            staleGoldSids.delete(sid);
+            if (sid !== game.nakama.selfSessionId) game.spriteAvatarSystem.setGold(sid, isGold(prof.gold) ? prof.gold : null);
             // プレイヤーリスト更新
             const existing = userMap.get(sid);
             if (existing) {
@@ -2569,7 +2580,7 @@ export function setupHtmlUI(game: GameScene): void {
         }
         game.remoteTargets.delete(sessionId);
         // キャッシュ未取得ならRPCで取得予約
-        if (!profileCache.has(sessionId)) {
+        if (!profileCache.has(sessionId) || staleGoldSids.has(sessionId)) {
             pendingProfileSids.add(sessionId);
             scheduleProfileFetch();
         }
@@ -2630,6 +2641,8 @@ export function setupHtmlUI(game: GameScene): void {
         const _end = prof("UIPanel.removeRemoteAvatar");
         // スプライトアバターを破棄
         game.spriteAvatarSystem.dispose(sessionId);
+        game.spriteAvatarSystem.setGold(sessionId, null);
+        staleGoldSids.add(sessionId);
         const av = game.remoteAvatars.get(sessionId);
         if (!av) { _end(); return; }
         const nameUpdate = game.remoteNameUpdaters.get(sessionId);
@@ -3957,7 +3970,7 @@ export function setupHtmlUI(game: GameScene): void {
         game.remoteAvatars.clear();
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         game.treasureSystem.clear();
-        showGold(null);
+        game.showOwnGold(null);
         if (loginStatus) { loginStatus.style.color = "#00dd55"; loginStatus.style.fontWeight = "bold"; loginStatus.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)"; loginStatus.textContent = t("logout.done"); setTimeout(() => { loginStatus.textContent = ""; loginStatus.style.fontWeight = ""; loginStatus.style.textShadow = ""; }, 3000); }
         if (loginBtn) { loginBtn.style.background = "#28a74580"; loginBtn.style.display = ""; }
         { const di = document.getElementById("displayNameInput") as HTMLInputElement | null; if (di) { di.disabled = true; di.value = ""; di.placeholder = t("displayname.placeholder.disabled"); } }

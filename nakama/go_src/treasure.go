@@ -70,6 +70,7 @@ type treasureTaken struct {
 	WaitMs int64  `json:"waitMs"`
 	Amount int64  `json:"amount"` // 取った人が手に入れたゴールド
 	UID    string `json:"uid"`    // 取った人
+	Gold   int64  `json:"gold"`   // 取った人の、増えた後の所持数
 }
 
 func parseTreasureRecord(obj *api.StorageObject) (treasureRecord, error) {
@@ -259,8 +260,9 @@ func rpcClaimTreasure(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runti
 		gold = w.Updated[goldKey]
 	}
 	logf("treasure: 取得 id=%s amount=%d gold=%d uid=%s%s\n", def.ID, amount, gold, uid, dn(uid))
+	goldCache.Store(uid, gold)
 	tellGold(ctx, nk, uid, gold)
-	tellTreasureTaken(ctx, nk, def, treasureTaken{def.ID, treasureRefill.Milliseconds(), amount, uid})
+	tellTreasureTaken(ctx, nk, def, treasureTaken{def.ID, treasureRefill.Milliseconds(), amount, uid, gold})
 	return fmt.Sprintf(`{"claimed":true,"waitMs":%d,"restMs":0,"amount":%d,"gold":%d}`, treasureRefill.Milliseconds(), amount, gold), nil
 }
 

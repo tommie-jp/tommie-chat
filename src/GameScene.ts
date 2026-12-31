@@ -96,6 +96,11 @@ export class GameScene {
 
     updatePlayerSpeech!: (newText: string) => void;
     updatePlayerNameTag!: (newName: string, color?: string, suffix?: string) => void;
+    /** 自分の所持数を、画面右上と自分の名札に出す。null なら隠す */
+    showOwnGold(gold: number | null): void {
+        showGold(gold);
+        this.spriteAvatarSystem.setGold("__self__", gold);
+    }
     /** 右上ping-displayに表示する自分の名前（アバター名タグと同一文字列） */
     selfNameLabel = "";
     refreshSelfNameTag?: () => void;
@@ -792,7 +797,7 @@ export class GameScene {
             (id) => this.nakama.claimTreasure(id),
             (gold) => {
                 playTreasureSound();
-                showGold(gold);
+                this.showOwnGold(gold);
             },
             () => playTreasureSound(true),
         );

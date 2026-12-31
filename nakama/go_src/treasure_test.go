@@ -269,7 +269,7 @@ func TestClaimTreasure_TellsTheRoomOnlyWhenTaken(t *testing.T) {
 	nk := newTreasureStore(t)
 	mustClaimTreasure(t, nk, "u1")
 	mustClaimTreasure(t, nk, "u2") // 空なので取れない
-	want := `{"type":"treasureTaken","payload":{"id":"chest002","waitMs":30000,"amount":100,"uid":"u1"}}`
+	want := `{"type":"treasureTaken","payload":{"id":"chest002","waitMs":30000,"amount":100,"uid":"u1","gold":100}}`
 	if len(nk.signals) != 1 || nk.signals[0] != want {
 		t.Errorf("取れたときだけ 1 回知らせるはず: %v", nk.signals)
 	}

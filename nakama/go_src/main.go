@@ -375,7 +375,7 @@ const (
 	opOthelloSub       int64 = 19 // C→S     オセロ購読/解除（{subscribe:true/false}）
 	opNpcMove          int64 = 20 // S→C     AI の NPC の位置（{id,x,z}）
 	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（{id}）
-	opTreasureTaken    int64 = 22 // S→C     誰かが宝を取った（{id,waitMs,amount,uid}、部屋の全員へ）
+	opTreasureTaken    int64 = 22 // S→C     誰かが宝を取った（{id,waitMs,amount,uid,gold}、部屋の全員へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -1293,6 +1293,7 @@ func computeAuthFlags(ctx context.Context, nk runtime.NakamaModule, uid string) 
 		if u := acc.GetUser(); u != nil {
 			f.HasGoogle = u.GetGoogleId() != ""
 		}
+		rememberGoldOnJoin(uid, acc)
 	}
 	f.IsAdmin = isAdmin(ctx, nk, uid)
 	authFlagsCache.Store(uid, f)
@@ -2058,6 +2059,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				CharCol     int     `json:"cc"`
 				CharRow     int     `json:"cr"`
 				NameColor   string  `json:"nc"`
+				Gold        *int64  `json:"gold,omitempty"` // 申告は使わず、下でサーバーの値に置き換える
 			}
 			var initData []byte // 他プレイヤーへ送る内容。受け取ったままではなく、値を整えたもの
 			if err := json.Unmarshal(msg.GetData(), &pos); err == nil {
@@ -2076,6 +2078,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				if pos.X > half-1 { pos.X = half-1 }
 				if pos.Z < -half { pos.Z = -half }
 				if pos.Z > half-1 { pos.Z = half-1 }
+				pos.Gold = cachedGold(initUID)
 				initData, _ = json.Marshal(pos)
 				cx := int((pos.X + half) / chunkSize)
 				cz := int((pos.Z + half) / chunkSize)
@@ -2388,12 +2391,17 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 					NameColor   string `json:"nameColor,omitempty"`
 					HasGoogle   bool   `json:"hg,omitempty"`
 					IsAdmin     bool   `json:"ad,omitempty"`
+					Gold        *int64 `json:"gold,omitempty"` // 分からないときは送らない
 				}
 				profiles := make([]profileEntry, 0, len(req.SessionIds))
 				for _, reqSid := range req.SessionIds {
 					pos, ok := ms.Positions[reqSid]
 					if !ok {
 						continue
+					}
+					var gold *int64
+					if p, ok := ms.Presences[reqSid]; ok {
+						gold = cachedGold(p.GetUserId())
 					}
 					profiles = append(profiles, profileEntry{
 						SessionId:   reqSid,
@@ -2405,6 +2413,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 						NameColor:   pos.NameColor,
 						HasGoogle:   pos.HasGoogle,
 						IsAdmin:     pos.IsAdmin,
+						Gold:        gold,
 					})
 				}
 				respData, _ := json.Marshal(map[string]interface{}{"profiles": profiles})

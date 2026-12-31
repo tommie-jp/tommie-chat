@@ -29,7 +29,7 @@ const OP_OTHELLO_UPDATE    = 18; // S→C     オセロ盤面更新（購読者�
 const OP_OTHELLO_SUB       = 19; // C→S     オセロ購読/解除（{subscribe:true/false}）
 const OP_NPC_MOVE          = 20; // S→C     AI の NPC の位置（{id,x,z}）
 const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（{id}）
-const OP_TREASURE_TAKEN    = 22; // S→C     誰かが宝を取った（{id,waitMs,amount,uid}、部屋の全員へ）
+const OP_TREASURE_TAKEN    = 22; // S→C     誰かが宝を取った（{id,waitMs,amount,uid,gold}、部屋の全員へ）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -131,6 +131,18 @@ function unescapeNotification(n: Notification): Notification {
     return n.content ? { ...n, content: unescapeNames(n.content) } : n;
 }
 
+/** 誰かが宝を取った知らせ */
+export interface TreasureTaken {
+    id: string;
+    waitMs: number;
+    /** 手に入れたゴールド */
+    amount: number;
+    /** 取った人 */
+    uid: string;
+    /** 取った人の、増えた後の所持数 */
+    gold: number;
+}
+
 export class NakamaService {
     private client: Client;
     private session: Session | null = null;
@@ -152,16 +164,16 @@ export class NakamaService {
     onSystemMessage?: (type: string, username: string, userId: string, sessionId: string, uidCount: number, nameColor: string, ts: number, displayName?: string, hasGoogle?: boolean, isAdmin?: boolean) => void;
     onMatchPresenceJoin?: (sessionId: string, userId: string, username: string) => void;
     onMatchPresenceLeave?: (sessionId: string, userId: string, username: string) => void;
-    onAvatarInitPos?:    (sessionId: string, x: number, z: number, ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string) => void;
+    onAvatarInitPos?:    (sessionId: string, x: number, z: number, ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string, gold?: number) => void;
     onAvatarMoveTarget?: (sessionId: string, x: number, z: number) => void;
     onNpcMove?: (npcId: string, x: number, z: number) => void;
-    onTreasureTaken?: (id: string, waitMs: number, amount: unknown, uid: string) => void;
+    onTreasureTaken?: (taken: TreasureTaken) => void;
     onAvatarChange?:     (sessionId: string, textureUrl: string, charCol: number, charRow: number) => void;
     onAvatarJump?:       (sessionId: string) => void;
     onBlockUpdate?:      (gx: number, gz: number, blockId: number, r: number, g: number, b: number, a: number) => void;
     onAOIEnter?:         (sessionId: string, x: number, z: number, ry: number) => void;
     onAOILeave?:         (sessionId: string) => void;
-    onProfileResponse?:  (profiles: { sessionId: string; displayName: string; textureUrl: string; charCol: number; charRow: number; loginTime: string; nameColor?: string; hasGoogle?: boolean; isAdmin?: boolean }[]) => void;
+    onProfileResponse?:  (profiles: { sessionId: string; displayName: string; textureUrl: string; charCol: number; charRow: number; loginTime: string; nameColor?: string; hasGoogle?: boolean; isAdmin?: boolean; gold?: number }[]) => void;
     onPlayersAOIResponse?: (players: { sessionId: string; username: string; minCX: number; minCZ: number; maxCX: number; maxCZ: number; x: number; z: number }[]) => void;
     onDisplayName?:      (sessionId: string, displayName: string, nameColor?: string) => void;
     onPlayerListData?:   (players: { sessionId: string; userId: string; username: string; displayName: string; loginTime: string; nameColor?: string; worldId: number; matchId: string }[]) => void;
@@ -218,7 +230,7 @@ export class NakamaService {
             this.onAOILeave?.((p as { sessionId: string }).sessionId);
         }},
         [OP_PROFILE_RESPONSE]: { name: "PROFILE_RESP", silent: true, fn: (p) => {
-            const resp = p as { profiles: { sessionId: string; displayName: string; textureUrl: string; charCol: number; charRow: number; loginTime: string; nameColor?: string; hg?: boolean; ad?: boolean }[] };
+            const resp = p as { profiles: { sessionId: string; displayName: string; textureUrl: string; charCol: number; charRow: number; loginTime: string; nameColor?: string; hg?: boolean; ad?: boolean; gold?: number }[] };
             const mapped = (resp.profiles ?? []).map(pr => ({ ...unescapeNames(pr), hasGoogle: pr.hg ?? false, isAdmin: pr.ad ?? false }));
             this.onProfileResponse?.(mapped);
         }},
@@ -251,8 +263,8 @@ export class NakamaService {
         }},
         [OP_INIT_POS]: { name: "INIT_POS", silent: true, fn: (p, sid) => {
             if (!sid) return;
-            const pos = p as { x: number; z: number; ry?: number; lt?: string; dn?: string; tx?: string; cc?: number; cr?: number; nc?: string };
-            this.onAvatarInitPos?.(sid, pos.x, pos.z, pos.ry ?? 0, pos.lt ?? "", unescapeHtml(pos.dn ?? ""), pos.tx ?? "", pos.cc ?? 0, pos.cr ?? 0, pos.nc);
+            const pos = p as { x: number; z: number; ry?: number; lt?: string; dn?: string; tx?: string; cc?: number; cr?: number; nc?: string; gold?: number };
+            this.onAvatarInitPos?.(sid, pos.x, pos.z, pos.ry ?? 0, pos.lt ?? "", unescapeHtml(pos.dn ?? ""), pos.tx ?? "", pos.cc ?? 0, pos.cr ?? 0, pos.nc, pos.gold);
         }},
         [OP_MOVE_TARGET]: { name: "MOVE_TARGET", fn: (p, sid) => {
             if (!sid) return;
@@ -264,8 +276,7 @@ export class NakamaService {
             this.onNpcMove?.(pos.id, pos.x, pos.z);
         }},
         [OP_TREASURE_TAKEN]: { name: "TREASURE_TAKEN", silent: true, fn: (p) => {
-            const taken = p as { id: string; waitMs: number; amount: unknown; uid: string };
-            this.onTreasureTaken?.(taken.id, taken.waitMs, taken.amount, taken.uid);
+            this.onTreasureTaken?.(p as TreasureTaken);
         }},
         [OP_AVATAR_CHANGE]: { name: "AVATAR_CHANGE", silent: true, fn: (p, sid) => {
             if (!sid) return;
