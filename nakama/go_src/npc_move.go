@@ -23,11 +23,13 @@ const (
 	npcFollowSpeed = 1.8 // マス/秒。プレイヤー (2.0) より少し遅い
 	npcWalkSpeed   = 1.5
 
-	npcStopDist  = 2.0  // 相手の手前で止まる距離
+	npcStopDist  = 2.0  // 相手との間隔
 	npcStopSlack = 1.0  // 止まった後は、これだけ余計に離れるまで動かない (小刻みに動かないように)
 	npcArriveEps = 0.01 // 着いたとみなす誤差
 
 	npcFollowRange = 15.0             // 話し相手について行く範囲 (元の場所からの距離)
+	npcSideAngle   = math.Pi / 3      // 立つ所の、相手の視線からの角度 (左右の斜め前と斜め後ろ)
+	npcSideMin     = 1.0              // 相手の画面で、これより横にずれていれば姿が重ならない
 	npcGap         = 1.8              // NPC どうしが空ける間隔 (姿と名前が重ならない距離)
 	npcGreetRange  = 8.0              // 自分から近づく範囲 (元の場所からの距離)
 	npcGreetTime   = 30 * time.Second // 1 人のそばにいる時間
@@ -41,6 +43,8 @@ const (
 type npcWalk struct {
 	x, z   float64
 	moving bool
+	aimX   float64 // moving の間の行き先
+	aimZ   float64
 
 	greetUID   string // 近づいている相手
 	greetUntil time.Time
@@ -59,7 +63,15 @@ func newNpcWalk(def *npcDef) npcWalk {
 }
 
 type npcGoal struct {
-	x, z, stop, speed float64
+	x, z, speed float64
+}
+
+// place は落ち着く場所 (歩いていれば行き先) を返す
+func (w *npcWalk) place() (x, z float64) {
+	if w.moving {
+		return w.aimX, w.aimZ
+	}
+	return w.x, w.z
 }
 
 type npcPosKey struct {
@@ -119,32 +131,52 @@ func (r *npcActor) isFree(ms *matchState, x, z float64) bool {
 		if other == r {
 			return true
 		}
-		if math.Hypot(x-other.walk.x, z-other.walk.z) < npcGap {
+		if ox, oz := other.walk.place(); math.Hypot(x-ox, z-oz) < npcGap {
 			return false
 		}
 	}
 	return true
 }
 
-// beside は p のそばの行き先を決める。まっすぐ近づいた所がふさがっていれば、p の周りの空いた所にずらす
+// viewSide は、p の画面で (x, z) が p からどれだけ横にずれて見えるかを返す (左右で符号が変わる)
+func viewSide(p *playerPos, x, z float64) float64 {
+	return (x-p.X)*math.Cos(p.CamTurn) + (z-p.Z)*math.Sin(p.CamTurn)
+}
+
+// isClear は、p の画面で (x, z) に立つ姿が、p とも、先に p のそばにいる NPC とも重ならないかを返す
+func (r *npcActor) isClear(ms *matchState, p *playerPos, x, z float64) bool {
+	side := viewSide(p, x, z)
+	if math.Abs(side) < npcSideMin || !r.isFree(ms, x, z) {
+		return false
+	}
+	for _, other := range ms.Npcs {
+		if other == r {
+			break
+		}
+		ox, oz := other.walk.place()
+		if math.Hypot(ox-p.X, oz-p.Z) <= npcStopDist+npcStopSlack && math.Abs(side-viewSide(p, ox, oz)) < npcSideMin {
+			return false
+		}
+	}
+	return true
+}
+
+// beside は p のそばの行き先を決める。カメラは p の真後ろにあるので、正面と真後ろを避け、
+// 左右の斜め前か斜め後ろのうち、空いていて最も近い所に立つ
 func (r *npcActor) beside(ms *matchState, p *playerPos, speed float64) npcGoal {
-	straight := npcGoal{p.X, p.Z, npcStopDist, speed}
-	if r.distTo(p) <= npcStopDist+npcStopSlack && r.isFree(ms, r.walk.x, r.walk.z) {
-		return straight
+	w := &r.walk
+	if !w.moving && r.distTo(p) <= npcStopDist+npcStopSlack && r.isClear(ms, p, w.x, w.z) {
+		return npcGoal{w.x, w.z, speed}
 	}
-	angle := math.Atan2(r.walk.z-p.Z, r.walk.x-p.X)
-	for _, turn := range []float64{0, 1, -1, 2, -2, 3} {
-		a := angle + turn*math.Pi/3
-		x, z := p.X+math.Cos(a)*npcStopDist, p.Z+math.Sin(a)*npcStopDist
-		if !r.isFree(ms, x, z) {
-			continue
+	best, bestDist := npcGoal{w.x, w.z, speed}, math.Inf(1)
+	toCamera := p.CamTurn + math.Pi/2
+	for _, turn := range []float64{npcSideAngle, -npcSideAngle, math.Pi - npcSideAngle, npcSideAngle - math.Pi} {
+		x, z := p.X+math.Cos(toCamera+turn)*npcStopDist, p.Z+math.Sin(toCamera+turn)*npcStopDist
+		if d := math.Hypot(x-w.x, z-w.z); d < bestDist && r.isClear(ms, p, x, z) {
+			best, bestDist = npcGoal{x, z, speed}, d
 		}
-		if turn == 0 {
-			return straight
-		}
-		return npcGoal{x, z, 0, speed}
 	}
-	return straight
+	return best
 }
 
 // goal は今の行き先を決める。動く必要がなければ false
@@ -181,25 +213,22 @@ func (r *npcActor) goal(ms *matchState, now time.Time) (npcGoal, bool) {
 		}
 		w.strolling, w.strollX, w.strollZ = true, x, z
 	}
-	return npcGoal{w.strollX, w.strollZ, 0, npcWalkSpeed}, true
+	return npcGoal{w.strollX, w.strollZ, npcWalkSpeed}, true
 }
 
 // advance は行き先へ 1 歩進む。進んだら true
 func (w *npcWalk) advance(g npcGoal, now time.Time) bool {
 	dx, dz := g.x-w.x, g.z-w.z
 	dist := math.Hypot(dx, dz)
-	need := g.stop + npcArriveEps
-	if !w.moving && g.stop > 0 {
-		need += npcStopSlack
-	}
-	if !(dist > need) {
+	if !(dist > npcArriveEps) {
 		if w.strolling {
 			w.strolling = false
 			w.restUntil = now.Add(npcRestMin + time.Duration(w.roll()*float64(npcRestMax-npcRestMin)))
 		}
 		return false
 	}
-	step := math.Min(g.speed*npcMoveStep, dist-g.stop)
+	step := math.Min(g.speed*npcMoveStep, dist)
+	w.aimX, w.aimZ = g.x, g.z
 	w.x += dx / dist * step
 	w.z += dz / dist * step
 	return true

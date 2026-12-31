@@ -34,6 +34,9 @@ import { prof } from "./Profiler";
 import { t } from "./i18n";
 import { DEFAULT_AVATAR_URL, isAvatarUrl } from "./utils";
 
+/** カメラの初期の向き (-z 方向を見る) */
+const INITIAL_CAMERA_ALPHA = Math.PI / 2;
+
 /** 角度差を [-π, π] に正規化 */
 const wrapAngle = (d: number) => d - Math.PI * 2 * Math.round(d / (Math.PI * 2));
 
@@ -229,11 +232,16 @@ export class GameScene {
         canvasResizeObserver.observe(canvas);
     }
 
+    /** 初期の向きからのカメラの回転 (-π〜π) */
+    private get camTurn(): number {
+        return wrapAngle(this.camera.alpha - INITIAL_CAMERA_ALPHA);
+    }
+
     private setupScene(): void {
         const _end = prof("GameScene.setupScene");
         this.camera = new ArcRotateCamera(
             "camera",
-            Math.PI / 2,
+            INITIAL_CAMERA_ALPHA,
             Math.PI / 2.5,
             10.0,
             new Vector3(0, 0.9, 0),
@@ -928,7 +936,7 @@ export class GameScene {
                     this.clickMarker.isVisible = true;
                     // 現在位置を送信
                     const cp = this.playerBox.position;
-                    this.nakama.sendMoveTarget(cp.x, cp.z).catch((e) => console.warn("GameScene:", e));
+                    this.nakama.sendMoveTarget(cp.x, cp.z, this.camTurn).catch((e) => console.warn("GameScene:", e));
                     this.aoiManager.updateAOI();
                 }
             }
@@ -973,7 +981,7 @@ export class GameScene {
                 if (now - this.lastKeyboardSendTime >= 100) {
                     this.lastKeyboardSendTime = now;
                     const p = this.playerBox.position;
-                    this.nakama.sendMoveTarget(p.x, p.z).catch((e) => console.warn("GameScene:", e));
+                    this.nakama.sendMoveTarget(p.x, p.z, this.camTurn).catch((e) => console.warn("GameScene:", e));
                     this.aoiManager.updateAOI();
                 }
             }
@@ -1008,7 +1016,7 @@ export class GameScene {
                 if (now - this.lastKeyboardSendTime >= 100) {
                     this.lastKeyboardSendTime = now;
                     const p = this.playerBox.position;
-                    this.nakama.sendMoveTarget(p.x, p.z).catch((e) => console.warn("GameScene:", e));
+                    this.nakama.sendMoveTarget(p.x, p.z, this.camTurn).catch((e) => console.warn("GameScene:", e));
                 }
                 this.aoiManager.updateAOI();
             }

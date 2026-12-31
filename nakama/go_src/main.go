@@ -1257,6 +1257,7 @@ type playerPos struct {
 	CX, CZ      int     // チャンク座標
 	X, Z        float64 // ワールド座標
 	RY          float64 // 回転
+	CamTurn     float64 // カメラの向き (初期の向きからの回転、ラジアン)。AI の NPC が立つ所を決めるのに使う
 	TextureUrl  string  // アバターテクスチャ
 	CharCol     int     // スプライトシート キャラ列
 	CharRow     int     // スプライトシート キャラ行
@@ -2158,10 +2159,11 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			if rate == nil { rate = &sessionRate{}; ms.Rates[sid] = rate }
 			rate.moveCount++
 			if rate.moveCount > rateLimitMove { rate.moveDrop++; continue }
-			// 移動目標: {"x":..., "z":...}
+			// 移動目標: {"x":..., "z":..., "cam":...}。cam はカメラの向きで、初期の向きなら省かれる
 			var pos struct {
-				X float64 `json:"x"`
-				Z float64 `json:"z"`
+				X   float64 `json:"x"`
+				Z   float64 `json:"z"`
+				Cam float64 `json:"cam"`
 			}
 			if err := json.Unmarshal(msg.GetData(), &pos); err == nil {
 				moveUID := ""
@@ -2185,9 +2187,9 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				if cx >= mpw.ChunkCountX { cx = mpw.ChunkCountX - 1 }
 				if cz >= mpw.ChunkCountZ { cz = mpw.ChunkCountZ - 1 }
 				if p, ok := ms.Positions[sid]; ok {
-					p.CX = cx; p.CZ = cz; p.X = pos.X; p.Z = pos.Z
+					p.CX = cx; p.CZ = cz; p.X = pos.X; p.Z = pos.Z; p.CamTurn = pos.Cam
 				} else {
-					ms.Positions[sid] = &playerPos{CX: cx, CZ: cz, X: pos.X, Z: pos.Z}
+					ms.Positions[sid] = &playerPos{CX: cx, CZ: cz, X: pos.X, Z: pos.Z, CamTurn: pos.Cam}
 				}
 				// チャンクが変わった場合、新しいチャンクのAOIに入っている他プレイヤーに通知
 				// Enter/Leave対象を先に収集し、Marshal 1回 + BroadcastMessage 1回にバッチ化

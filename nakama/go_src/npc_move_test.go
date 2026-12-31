@@ -85,41 +85,56 @@ func TestNpcMove_OnlyShiroGreetsAtSpawn(t *testing.T) {
 	}
 }
 
-// 同じ人のそばに 2 匹いても、姿と名前が重ならない
-func TestNpcMove_DoesNotOverlap(t *testing.T) {
-	for _, start := range [][4]float64{
-		{0, 5, 0, 5},     // 同じ場所から
-		{0, 5, 0.3, 8},   // 同じ方向から
-		{0, 2, 0, -9},    // 反対側から
-		{-6, 1, -9, 0.5}, // 横から
-	} {
-		p := npcPlayer(-2, -13)
-		ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
-		ms.Npcs = newNpcActorsForTest()
-		for i, npc := range ms.Npcs {
-			npc.walk.x, npc.walk.z = p.X+start[2*i], p.Z+start[2*i+1]
-			npc.lastUID, npc.lastAt = "u1", npcT0
-		}
-		check := func(when string) {
-			t.Helper()
-			a, b := ms.Npcs[0], ms.Npcs[1]
-			if gap := math.Hypot(a.walk.x-b.walk.x, a.walk.z-b.walk.z); gap < npcGap-0.05 {
-				t.Errorf("%v %s: 間隔 %.2f", start, when, gap)
+// npcSide は p の画面で見た横のずれ (左右で符号が変わる)
+func npcSide(npc *npcActor, p *playerPos) float64 {
+	return (npc.walk.x-p.X)*math.Cos(p.CamTurn) + (npc.walk.z-p.Z)*math.Sin(p.CamTurn)
+}
+
+// どの方向から来ても、カメラがどちら向きでも、相手の正面と真後ろには立たず、2 匹は左右に分かれる
+func TestNpcMove_StandsOnBothSidesOfView(t *testing.T) {
+	for _, cam := range []float64{0, 0.7, math.Pi / 2, -2.5, math.Pi} {
+		for _, start := range [][4]float64{
+			{0, 5, 0, 5},     // 同じ場所から
+			{0, 5, 0.3, 8},   // 同じ方向から
+			{0, 2, 0, -9},    // 反対側から
+			{-6, 1, -9, 0.5}, // 横から
+			{0, 0, 0, 0},     // 相手と同じ場所から
+		} {
+			p := npcPlayer(-2, -13)
+			p.CamTurn = cam
+			ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
+			ms.Npcs = newNpcActorsForTest()
+			for i, npc := range ms.Npcs {
+				npc.walk.x, npc.walk.z = p.X+start[2*i], p.Z+start[2*i+1]
+				npc.lastUID, npc.lastAt = "u1", npcT0
 			}
-			for _, npc := range ms.Npcs {
-				if d := npc.distTo(p); d > npcStopDist+npcStopSlack+0.05 {
-					t.Errorf("%v %s: %s が離れている %.2f", start, when, npc.def.Name, d)
+			check := func(when string) {
+				t.Helper()
+				a, b := npcSide(ms.Npcs[0], p), npcSide(ms.Npcs[1], p)
+				if a*b >= 0 || math.Min(math.Abs(a), math.Abs(b)) < npcSideMin-0.05 {
+					t.Errorf("カメラ %.1f 開始 %v %s: 横のずれ %.2f と %.2f", cam, start, when, a, b)
+				}
+				for _, npc := range ms.Npcs {
+					if d := npc.distTo(p); d > npcStopDist+npcStopSlack+0.05 {
+						t.Errorf("カメラ %.1f 開始 %v %s: %s が離れている %.2f", cam, start, when, npc.def.Name, d)
+					}
+					if npc.walk.moving {
+						t.Errorf("カメラ %.1f 開始 %v %s: %s が動き続けている", cam, start, when, npc.def.Name)
+					}
 				}
 			}
-			if a.walk.moving || b.walk.moving {
-				t.Errorf("%v %s: 止まらずに動き続けている", start, when)
+			now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 9*time.Second)
+			check("着いた後")
+			for i := 0; i < 20; i++ { // 2 マス/秒で斜めに歩く
+				p.X, p.Z = p.X+0.16, p.Z+0.12
+				now = npcRun(ms, &npcFakeDispatcher{}, now, 100*time.Millisecond)
 			}
+			now = npcRun(ms, &npcFakeDispatcher{}, now, 7*time.Second)
+			check("相手が動いた後")
+			p.CamTurn += math.Pi / 3
+			npcRun(ms, &npcFakeDispatcher{}, now, 7*time.Second)
+			check("カメラが回った後")
 		}
-		now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 12*time.Second)
-		check("着いた後")
-		p.X, p.Z = p.X+4, p.Z+3
-		npcRun(ms, &npcFakeDispatcher{}, now, 12*time.Second)
-		check("相手が動いた後")
 	}
 }
 
@@ -170,7 +185,7 @@ func TestNpcMove_EachNpcHasOwnPosition(t *testing.T) {
 			t.Errorf("%s の位置: %+v", npc.def.Name, got)
 		}
 	}
-	if d := math.Abs(npcKita.X - 7 + npcStopDist - ms.Npcs[1].walk.x); d > 0.05 {
+	if d := ms.Npcs[1].distTo(ms.Positions["s-u1"]); math.Abs(d-npcStopDist) > 0.05 {
 		t.Errorf("キタちゃんが近くの人に近づかない: %.2f", d)
 	}
 }

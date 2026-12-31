@@ -621,12 +621,13 @@ export class NakamaService {
         } catch (e) { console.warn("NakamaService.sendNpcNotice:", e); return false; }
     }
 
-    async sendMoveTarget(x: number, z: number): Promise<void> {
+    /** camTurn は初期の向きからのカメラの回転 (ラジアン)。AI の NPC が画面で重ならない所に立つために使う */
+    async sendMoveTarget(x: number, z: number, camTurn = 0): Promise<void> {
         const _end = prof("NakamaService.sendMoveTarget");
         try {
         if (!this.socket || !this.matchId) return;
         try {
-            await this.socket.sendMatchState(this.matchId, OP_MOVE_TARGET, JSON.stringify({ x, z }));
+            await this.socket.sendMatchState(this.matchId, OP_MOVE_TARGET, JSON.stringify({ x, z, cam: Math.round(camTurn * 100) / 100 || undefined }));
         } catch (e) { console.warn("NakamaService:", e); }
         } finally { _end(); }
     }
