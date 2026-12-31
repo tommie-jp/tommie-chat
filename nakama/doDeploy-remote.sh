@@ -4,7 +4,7 @@
 #
 # 開発環境（WSL2 Ubuntu 24.04）から実行する。
 # フロントエンドビルド → git clone → dist/ 転送 → doDeploy.sh を一括で行う。
-SCRIPT_VERSION="2026-04-18a"
+SCRIPT_VERSION="2026-12-31a"
 
 # ── .env.deploy 読み込み（任意、git 管理外） ──
 # 形式は docs/40-デプロイ手順.md 参照:
@@ -61,6 +61,8 @@ Google OAuth Client ID はサーバの nakama/.env から動的に取得され�
   -v, --version            バージョンを表示
 
 前提:
+  - main ブランチで、画面のファイルに未コミットの変更がなく、origin/main と一致している
+    （満たさなければビルド前に中断する）
   - VPS に SSH 鍵認証で接続可能
   - Node.js がインストール済み（開発環境）
   - 推奨: nakama/.env.deploy に DEPLOY_SSH_USER / DEPLOY_SSH_HOST /
@@ -190,6 +192,33 @@ show_progress() {
 
 # ── 前提チェック ──
 step "0. 前提チェック"
+
+# サーバー側は VPS が origin/main を git pull するが、画面 (dist/) は手元の作業フォルダーから
+# ビルドされる。手元が origin/main と違うと、開発中の画面が公開されてしまうため中断する。
+FRONTEND_PATHS=(src public index.html package.json package-lock.json 'vite.config.*' 'tsconfig*.json')
+check_deploy_source() {
+    local branch dirty
+    branch=$(git -C "$ROOT_DIR" branch --show-current)
+    if [ "$branch" != "main" ]; then
+        fail "main ブランチではありません（現在: ${branch:-detached HEAD}）。main に切り替えるか、git worktree で main を別フォルダーに出して実行してください"
+    fi
+    dirty=$(git -C "$ROOT_DIR" status --porcelain -- "${FRONTEND_PATHS[@]}")
+    if [ -n "$dirty" ]; then
+        echo "$dirty"
+        fail "画面のファイルに未コミットの変更があります。コミットするか退避してから実行してください"
+    fi
+    git -C "$ROOT_DIR" fetch --quiet origin main || fail "origin/main を取得できませんでした"
+    if [ "$(git -C "$ROOT_DIR" rev-parse HEAD)" != "$(git -C "$ROOT_DIR" rev-parse FETCH_HEAD)" ]; then
+        fail "手元の main が origin/main と一致しません。git pull または git push をしてから実行してください"
+    fi
+    # アバター画像の元は git 管理外なので、git worktree で作ったフォルダーには無い。
+    # 無いまま進むと、rsync --delete で公開中のアバター画像が消える。
+    if [ -z "$(ls -A "$SCRIPT_DIR/avatars/" 2>/dev/null)" ]; then
+        fail "nakama/avatars/ がありません。git worktree の場合は、元のフォルダーの nakama/avatars へシンボリックリンクを張ってください"
+    fi
+    echo "  ✅ main ブランチ・未コミットの変更なし・origin/main と一致・アバター画像あり"
+}
+check_deploy_source
 
 # SSH 接続テスト
 echo "  SSH 接続テスト: ${SSH_TARGET}"
