@@ -98,10 +98,12 @@ func treasureCtx(uid string) context.Context {
 
 const treasureHidden = `{"treasures":[]}`
 
-// treasureList は、部屋にある 3 つの宝の返事。waitMs は chest002 の残り時間
+// treasureList は、部屋にある 6 つの宝の返事。waitMs は chest002 の残り時間
 func treasureList(waitMs int) string {
 	return fmt.Sprintf(`{"treasures":[{"id":"chest001","x":7.5,"z":-22.5,"waitMs":0},`+
-		`{"id":"chest002","x":17.5,"z":-22.5,"waitMs":%d},{"id":"chest003","x":27.5,"z":-22.5,"waitMs":0}]}`, waitMs)
+		`{"id":"chest002","x":17.5,"z":-22.5,"waitMs":%d},{"id":"chest003","x":27.5,"z":-22.5,"waitMs":0},`+
+		`{"id":"chest004","x":7.5,"z":-37.5,"zombie":true,"waitMs":0},{"id":"chest005","x":17.5,"z":-37.5,"zombie":true,"waitMs":0},`+
+		`{"id":"chest006","x":27.5,"z":-37.5,"zombie":true,"waitMs":0}]}`, waitMs)
 }
 
 func mustGetTreasures(t *testing.T, nk runtime.NakamaModule, uid, payload string) string {

@@ -28,7 +28,11 @@ import { NPCSystem } from "./NPCSystem";
 import { AiNpcSystem } from "./AiNpcSystem";
 import { TreasureSystem } from "./TreasureSystem";
 import { TreasureBox } from "./TreasureBox";
-import { besideChest, tapMissPx } from "./TreasureTap";
+import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, tapMissPx } from "./TapTarget";
+import { ZombieSystem } from "./ZombieSystem";
+import { shootMagicBolt } from "./MagicBolt";
+import { playBattleSound } from "./BattleSound";
+import { showVitals, type Vitals } from "./VitalsDisplay";
 import { playTreasureSound } from "./TreasureSound";
 import { showGold } from "./GoldDisplay";
 import { showToast } from "./Toast";
@@ -58,6 +62,11 @@ function loadAvatarUrlFromStorage(): string {
     }
     return isAvatarUrl(raw) ? raw : DEFAULT_AVATAR_URL;
 }
+
+/** 魔法の決まり。判定はサーバー (nakama/go_src/zombie.go, vitals.go) が行う */
+const MAGIC_REACH = 8;
+const MAGIC_COST = 10;
+const MAGIC_INTERVAL_MS = 1000;
 
 export class GameScene {
     engine: Engine;
@@ -182,6 +191,9 @@ export class GameScene {
     npcSystem!: NPCSystem;
     aiNpcSystem!: AiNpcSystem;
     treasureSystem!: TreasureSystem;
+    zombieSystem!: ZombieSystem;
+    private vitals: Vitals | null = null;
+    private lastMagicAt = -Infinity;
     aoiManager!: AOIManager;
     /** デバイダー移動時のコールバック */
     onDividerMove: (() => void)[] = [];
@@ -679,6 +691,57 @@ export class GameScene {
     }
 
     /** ワールド切替時に全ブロックメッシュ・チャンクキャッシュ・リモートアバター・地面をクリア/再作成 */
+    /** 自分の HP と MP が届いた。null ならログアウト */
+    setVitals(vitals: Vitals | null): void {
+        if (vitals && this.vitals && vitals.hp < this.vitals.hp) {
+            playBattleSound("hurt");
+            this.spriteAvatarSystem.flash("__self__");
+        }
+        this.vitals = vitals;
+        showVitals(vitals);
+    }
+
+    /** ゾンビに魔法を撃つ。届かなければ、届く所まで歩く */
+    private attackZombie(id: string): void {
+        const zombie = this.zombieSystem.positionOf(id);
+        if (!zombie) return;
+        const me = this.playerBox.position;
+        if (Math.hypot(zombie.x - me.x, zombie.z - me.z) > MAGIC_REACH) {
+            const goal = approach(zombie, me, MAGIC_REACH - 1);
+            this.walkTo(goal.x, goal.z);
+            return;
+        }
+        const now = performance.now();
+        if (now - this.lastMagicAt < MAGIC_INTERVAL_MS) return;
+        if (this.vitals && this.vitals.mp < MAGIC_COST) {
+            showToast({ text: t("zombie.no_mp"), durationMs: 2000 });
+            return;
+        }
+        this.lastMagicAt = now;
+        this.nakama.sendMagic(id).catch((e) => console.warn("GameScene.attackZombie:", e));
+    }
+
+    /** 誰かが魔法を撃った */
+    showMagic(zombieId: string, sid: string): void {
+        const isMine = sid === this.nakama.selfSessionId;
+        const caster = isMine ? this.playerBox : this.remoteAvatars.get(sid);
+        if (!caster) return;
+        if (isMine) playBattleSound("magic");
+        shootMagicBolt(this.scene, caster.position, () => this.zombieSystem.positionOf(zombieId));
+    }
+
+    /** HP が尽きたので、原点へ戻る */
+    returnToOrigin(): void {
+        playBattleSound("died");
+        const p = this.playerBox.position;
+        p.x = 0;
+        p.z = 0;
+        this.targetPosition = null;
+        this.clickMarker.isVisible = false;
+        this.aoiManager.updateAOI();
+        this.nakama.sendInitPos(p.x, p.z, this.playerBox.rotation.y, this.playerTextureUrl, this.playerCharCol, this.playerCharRow);
+    }
+
     private clearAllBlocks(): void {
         this.blockSlotByKey.clear();
         this.blockFreeSlotsOpaque.length = 0;
@@ -801,6 +864,14 @@ export class GameScene {
                 this.showOwnGold(gold);
             },
             () => playTreasureSound(true),
+        );
+
+        // ゾンビ（位置も HP もサーバーが決める）
+        this.zombieSystem = new ZombieSystem(
+            this.spriteAvatarSystem,
+            () => this.currentWorldId,
+            () => t("zombie.name"),
+            () => showToast({ text: t("zombie.hint") }),
         );
 
         // AOIマネージャー
@@ -951,9 +1022,14 @@ export class GameScene {
                 if (this.buildMode) return; // ビルドモードはネイティブ click で処理
                 // 右クリックはパン操作なので移動しない
                 if (pointerInfo.event && (pointerInfo.event as PointerEvent).button === 2) return;
+                const zombieId = this.zombieSystem.tap((x, z) => tapMissPx(this.scene, ZOMBIE_TARGET, x, z));
+                if (zombieId) {
+                    this.attackZombie(zombieId);
+                    return;
+                }
                 // 指では箱に載せられないので、タップで名前を出し、箱の隣まで歩く
                 const isFinger = (pointerInfo.event as PointerEvent).pointerType !== "mouse";
-                const chest = isFinger ? this.treasureSystem.tap((x, z) => tapMissPx(this.scene, x, z)) : null;
+                const chest = isFinger ? this.treasureSystem.tap((x, z) => tapMissPx(this.scene, CHEST_TARGET, x, z)) : null;
                 if (chest) {
                     const beside = besideChest(chest, this.playerBox.position);
                     this.walkTo(beside.x, beside.z);
@@ -1105,6 +1181,7 @@ export class GameScene {
             // NPC アニメーション
             this.npcSystem.update(deltaTime);
             this.aiNpcSystem.update(deltaTime, camAlpha, this.playerBox.position.x, this.playerBox.position.z);
+            this.zombieSystem.update(deltaTime, camAlpha, this.playerBox.position.x, this.playerBox.position.z);
             this.treasureSystem.update(this.playerBox.position.x, this.playerBox.position.z);
 
             this.camSpecLight.direction = this.camera.getDirection(Vector3.Forward());
@@ -1418,6 +1495,7 @@ export class GameScene {
         if (newWorldId !== this.currentWorldId) {
             this.currentWorldId = newWorldId;
             this.clearAllBlocks();
+            this.zombieSystem.clear();
             // マッチ leave → join（非同期）
             this.nakama.changeWorldMatch(newWorldId).then((info) => {
                 GameScene.WORLD_CHUNK_COUNTS[newWorldId] = info.chunkCountX;
@@ -1451,6 +1529,7 @@ export class GameScene {
         if (prev.worldId !== this.currentWorldId) {
             this.currentWorldId = prev.worldId;
             this.clearAllBlocks();
+            this.zombieSystem.clear();
             this.nakama.changeWorldMatch(prev.worldId).then((info) => {
                 GameScene.WORLD_CHUNK_COUNTS[prev.worldId] = info.chunkCountX;
                 this.aoiManager.chunkCount = info.chunkCountX;

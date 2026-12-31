@@ -1,5 +1,5 @@
 import {
-    Scene, Mesh, MeshBuilder, Vector3, StandardMaterial, Color3,
+    Scene, Mesh, MeshBuilder, Vector3, StandardMaterial, Color3, Color4,
     TransformNode, Texture, DynamicTexture, VertexData
 } from "@babylonjs/core";
 import { SpriteManager, Sprite } from "@babylonjs/core";
@@ -10,6 +10,9 @@ import {
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
 import { prof } from "./Profiler";
 
+const NORMAL_COLOR = new Color4(1, 1, 1, 1);
+const FLASH_COLOR = new Color4(1, 0.25, 0.25, 1);
+const FLASH_MS = 250;
 /** 名札の 1 行分の高さ (画像の px) */
 const NAME_LINE_PX = 26;
 
@@ -390,6 +393,14 @@ export class SpriteAvatarSystem {
         data.root.position.z = z;
         data.sprite.position.x = x;
         data.sprite.position.z = z;
+    }
+
+    /** 攻撃を受けたように、一瞬赤くする */
+    flash(id: string): void {
+        const sprite = this.avatars.get(id)?.sprite;
+        if (!sprite) return;
+        sprite.color = FLASH_COLOR;
+        setTimeout(() => { sprite.color = NORMAL_COLOR; }, FLASH_MS);
     }
 
     /** 名前の下に出すゴールドの所持数。null なら出さない。アバターを作る前に呼んでもよい */

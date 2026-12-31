@@ -376,6 +376,11 @@ const (
 	opNpcMove          int64 = 20 // S→C     AI の NPC の位置（{id,x,z}）
 	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（{id}）
 	opTreasureTaken    int64 = 22 // S→C     誰かが宝を取った（{id,waitMs,amount,uid,gold}、部屋の全員へ）
+	opZombies          int64 = 23 // S→C     ゾンビの状態（{worldId,zombies:[{id,x,z,hp}]}、hp 0 は倒れている）
+	opMagic            int64 = 24 // C→S→C   ゾンビに魔法を撃つ（C→S {id}、S→C {id,sid} を見えている人へ）
+	opVitals           int64 = 25 // S→C     自分の HP と MP（{hp,mp}、本人の全画面へ）
+	opDied             int64 = 26 // S→C     HP が尽きた（{}、本人の全画面へ）
+	opGoldLost         int64 = 27 // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -1461,6 +1466,8 @@ type matchState struct {
 	PlayerListCountSub  map[string]int                      // sessionID -> 前回送信した部屋人数（count用、スロット分散対応）
 	ChunkViewers        map[[2]int]map[string]bool          // (cx,cz) → AOI内にこのチャンクを含むセッションID群
 	OthelloSubs         map[string]bool                     // sessionID → オセロ更新を購読中か
+	Zombies             []*zombie                           // ゾンビ（いない部屋は空）
+	VitalsSent          map[string]vitalsView               // sessionID → 最後に知らせた HP と MP
 }
 
 // worldMatch は Nakama マッチハンドラの実装
@@ -1490,6 +1497,7 @@ func (m *worldMatch) MatchInit(ctx context.Context, logger runtime.Logger, db *s
 		ChunkViewers:        make(map[[2]int]map[string]bool),
 		OthelloSubs:         make(map[string]bool),
 		Npcs:                newNpcActors(wid),
+		Zombies:             newZombies(wid),
 	}, 10, label
 }
 
@@ -1726,6 +1734,7 @@ func (m *worldMatch) MatchLeave(ctx context.Context, logger runtime.Logger, db *
 	for _, p := range presences {
 		sid := p.GetSessionId()
 		npcLeave(ms, sid)
+		delete(ms.VitalsSent, sid)
 		delete(ms.Joining, sid)
 		// 退出プレイヤーの位置を取得し、そのチャンクをAOIに含む他プレイヤーへAOI_LEAVEを通知
 		if pos, ok := ms.Positions[sid]; ok {
@@ -2154,6 +2163,11 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 					dispatcher.BroadcastMessage(op, initData, targets, msg, true)
 				}
 			}
+			continue
+		}
+
+		if op == opMagic {
+			castMagic(ms, dispatcher, sid, msg.GetData(), time.Now())
 			continue
 		}
 
@@ -2625,6 +2639,8 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 	}
 
 	npcTick(ms, dispatcher, tick, time.Now())
+	zombieTick(nk, ms, dispatcher, tick, time.Now())
+	vitalsTick(ms, dispatcher, tick, time.Now())
 
 	// 今の人数を知らせる（1秒ごと）。記録と保存は ccu_recorder.go
 	if tick%ccuSampleTicks == 0 {
@@ -2699,6 +2715,8 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 			if err := dispatcher.BroadcastMessage(opTreasureTaken, sig.Payload, nil, nil, true); err != nil {
 				logf("treasure: 部屋に配信できません: %v\n", err)
 			}
+		case "goldLost":
+			sendJSON(dispatcher, opGoldLost, sig.Payload, nil)
 		case "othelloUpdate":
 			// オセロ購読者のみに配信
 			var targets []runtime.Presence

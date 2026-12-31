@@ -196,6 +196,11 @@ export const ja = {
     "treasure.found": "{gold} ゴールドを手に入れた！",
     "treasure.foundByOther": "{gold} ゴールド",
     "treasure.rest": "あと {sec} 秒待ってね",
+    "zombie.name": "ゾンビ",
+    "zombie.hint": "ゾンビに触れると HP が減ります。ゾンビをタップすると、魔法で攻撃できます (MP 10)。",
+    "zombie.no_mp": "MP が足りません",
+    "zombie.died": "力尽きた… {gold} ゴールドを失った",
+    "zombie.died_no_gold": "力尽きた…",
 
     // --- 言語 ---
     "lang.label": "言語",

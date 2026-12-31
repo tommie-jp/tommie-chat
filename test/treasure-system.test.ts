@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TreasureSystem, parseTreasureClaim, parseTreasures, type Treasure, type TreasureClaim } from "../src/TreasureSystem";
 
-const first: Treasure = { id: "chest002", x: 17.5, z: -22.5, waitMs: 0 };
+const first: Treasure = { id: "chest002", x: 17.5, z: -22.5, waitMs: 0, zombie: false };
 const taken: TreasureClaim = { claimed: true, waitMs: 30000, restMs: 0, amount: 70, gold: 300 };
 
 /** 自分が取った額と、ほかの人が取った額 */
@@ -31,7 +31,7 @@ describe("TreasureSystem", () => {
     test("部屋の宝を、閉じた箱で表示する", async () => {
         const { sys, box } = setup(first);
         await sys.load(0);
-        expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, false);
+        expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, false, false);
     });
 
     test("タップに当たった箱のうち、いちばん近い箱だけ名前を出し、位置を返す", async () => {
@@ -99,7 +99,7 @@ describe("TreasureSystem", () => {
     test("空の間に入室したら、空の箱を出し、残り時間がたつと金貨を戻す", async () => {
         const { sys, box, claim } = setup({ ...first, waitMs: 12000 });
         await sys.load(0);
-        expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, true);
+        expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, true, false);
         sys.update(17.5, -22.5);
         expect(claim).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(12000);
@@ -297,12 +297,12 @@ describe("TreasureSystem", () => {
     });
 
     describe("宝が 3 つある部屋", () => {
-        const three: Treasure[] = [first, { ...first, id: "chest001", x: 7.5 }, { ...first, id: "chest003", x: 27.5, waitMs: 5000 }];
+        const three: Treasure[] = [first, { ...first, id: "chest001", x: 7.5 }, { ...first, id: "chest003", x: 27.5, waitMs: 5000, zombie: true }];
 
         test("それぞれの場所と状態で出し、近づいた箱だけを取る", async () => {
             const { sys, boxes, claim } = setup(async () => three);
             await sys.load(0);
-            expect(boxes.map((b) => b.show.mock.calls)).toEqual([[["chest002", 17.5, -22.5, false]], [["chest001", 7.5, -22.5, false]], [["chest003", 27.5, -22.5, true]]]);
+            expect(boxes.map((b) => b.show.mock.calls)).toEqual([[["chest002", 17.5, -22.5, false, false]], [["chest001", 7.5, -22.5, false, false]], [["chest003", 27.5, -22.5, true, true]]]);
             sys.update(7.5, -22.5);
             await flush();
             expect(claim.mock.calls).toEqual([["chest001"]]);

@@ -198,6 +198,11 @@ export const en: Record<keyof typeof ja, string> = {
     "treasure.found": "You found {gold} gold!",
     "treasure.foundByOther": "{gold} gold",
     "treasure.rest": "Come back in {sec}s",
+    "zombie.name": "Zombie",
+    "zombie.hint": "Touching a zombie costs HP. Tap a zombie to attack it with magic (10 MP).",
+    "zombie.no_mp": "Not enough MP",
+    "zombie.died": "You died... and lost {gold} gold",
+    "zombie.died_no_gold": "You died...",
 
     // --- Language ---
     "lang.label": "Language",

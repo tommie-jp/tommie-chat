@@ -5,6 +5,8 @@ export interface Treasure {
     z: number;
     /** 次に取れるまでの時間 (ms)。0 なら今取れる */
     waitMs: number;
+    /** そばにゾンビがいて、もらえる額が多い。赤い箱にする */
+    zombie: boolean;
 }
 
 /** 宝を取ろうとした結果 */
@@ -30,8 +32,8 @@ export interface TreasureGain {
 
 /** 宝箱の表示 */
 export interface TreasureBoxView {
-    /** isEmpty なら、ふたが開いた空の箱を出す */
-    show(name: string, x: number, z: number, isEmpty: boolean): void;
+    /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
+    show(name: string, x: number, z: number, isEmpty: boolean, isRed: boolean): void;
     hide(): void;
     /** ふたを開けて金貨を見せ、しばらくしてから箱だけを残す。取った額も札で出す (分からなければ null) */
     open(gain: TreasureGain | null): void;
@@ -80,7 +82,7 @@ export class TreasureChest {
         private readonly onFoundElsewhere: () => void,
     ) {
         const isEmpty = treasure.waitMs > 0;
-        box.show(treasure.id, treasure.x, treasure.z, isEmpty);
+        box.show(treasure.id, treasure.x, treasure.z, isEmpty, treasure.zombie);
         if (isEmpty) this.waitForRefill(treasure.waitMs);
     }
 

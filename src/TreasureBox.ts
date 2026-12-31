@@ -12,7 +12,10 @@ const COINS_NAME = "chest_coins";
 /** 元のモデルは幅 1.7 マス */
 const MODEL_SCALE = 0.5;
 /** 画像の色に足す明るさ。影の側が暗く沈まないようにする */
-const GLOW = 0.1;
+const NORMAL_GLOW = new Color3(0.1, 0.1, 0.1);
+/** 赤い箱の色。画像に掛ける色と、足す色 */
+const RED_TINT = new Color3(1, 0.35, 0.35);
+const RED_GLOW = new Color3(0.45, 0.02, 0.05);
 const FALLBACK_SIZE = 0.8;
 
 const LID_OPEN_ANGLE = -1.8;
@@ -46,6 +49,9 @@ export class TreasureBox {
     private readonly parts = new Set<AbstractMesh>();
     private isLidOpen = false;
     private hasCoins = true;
+    private isRed = false;
+    /** モデルを読めないときの立方体は、色を変えないので null のまま */
+    private material: StandardMaterial | null = null;
     private isLoadStarted = false;
     private name = "";
     private isHovered = false;
@@ -70,12 +76,13 @@ export class TreasureBox {
         scene.getEngine().onCanvasPointerOutObservable.add(() => this.setHovered(false));
     }
 
-    /** isEmpty なら、ふたが開いた空の箱を出す */
-    show(name: string, x: number, z: number, isEmpty: boolean): void {
+    /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
+    show(name: string, x: number, z: number, isEmpty: boolean, isRed: boolean): void {
         this.resetLabel();
         this.name = name;
         this.isLidOpen = isEmpty;
         this.hasCoins = !isEmpty;
+        this.isRed = isRed;
         this.applyState();
         this.root.position.set(x, 0, z);
         this.root.setEnabled(true);
@@ -195,8 +202,12 @@ export class TreasureBox {
         );
     }
 
-    /** ふたと金貨を、動きなしで今の状態に合わせる */
+    /** 色とふたと金貨を、動きなしで今の状態に合わせる */
     private applyState(): void {
+        if (this.material) {
+            this.material.diffuseColor = this.isRed ? RED_TINT : Color3.White();
+            this.material.emissiveColor = this.isRed ? RED_GLOW : NORMAL_GLOW;
+        }
         this.coins?.setEnabled(this.hasCoins);
         if (!this.lid) return;
         this.scene.stopAnimation(this.lid);
@@ -216,9 +227,11 @@ export class TreasureBox {
         }
         const pbr = lid.material as PBRMaterial;
         const material = this.createMaterial(pbr);
+        this.material = material;
+        const coinMaterial = this.createMaterial(pbr); // 箱を赤くしても、金貨は金色のまま
         for (const mesh of meshes) {
             if (mesh.material) {
-                mesh.material = material;
+                mesh.material = mesh === coins ? coinMaterial : material;
                 this.parts.add(mesh);
             }
             mesh.isPickable = false; // 箱をクリックしても、下の地面へ歩けるようにする
@@ -236,7 +249,7 @@ export class TreasureBox {
     private createMaterial(pbr: PBRMaterial): StandardMaterial {
         const material = new StandardMaterial("treasureBoxMat", this.scene);
         material.diffuseTexture = pbr.albedoTexture;
-        material.emissiveColor = new Color3(GLOW, GLOW, GLOW);
+        material.emissiveColor = NORMAL_GLOW;
         material.specularColor = Color3.Black();
         material.sideOrientation = pbr.sideOrientation;
         return material;

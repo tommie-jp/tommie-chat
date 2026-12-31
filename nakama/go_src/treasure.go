@@ -39,7 +39,11 @@ type treasureDef struct {
 	X       float64 `json:"x"`
 	Z       float64 `json:"z"`
 	worldID int
+	// そばにゾンビがいる。代わりに、もらえる額が zombieChestBonus 倍になる。画面では赤い箱にする
+	Zombie bool `json:"zombie,omitempty"`
 }
+
+const zombieChestBonus = 3
 
 // treasureRecord は storage に置く、最後に取った時刻 (Unix ミリ秒)。
 // 全員で共通の記録 (持ち主なし) と、本人の記録 (持ち主は本人) の 2 つがある
@@ -48,11 +52,15 @@ type treasureRecord struct {
 }
 
 // treasures は宝の置き場所。10 マスおきに並べる。ID は画面に出す名前にもなる。
-// 画面の座標表示では、順に (520, 490)、(530, 490)、(540, 490)
+// 画面の座標表示では、順に (520, 490)、(530, 490)、(540, 490)。
+// 後の 3 つはゾンビのいる箱で、その 15 マス奥の (520, 475)、(530, 475)、(540, 475)
 var treasures = []treasureDef{
 	{ID: "chest001", X: 7.5, Z: -22.5},
 	{ID: "chest002", X: 17.5, Z: -22.5},
 	{ID: "chest003", X: 27.5, Z: -22.5},
+	{ID: "chest004", X: 7.5, Z: -37.5, Zombie: true},
+	{ID: "chest005", X: 17.5, Z: -37.5, Zombie: true},
+	{ID: "chest006", X: 27.5, Z: -37.5, Zombie: true},
 }
 
 func findTreasure(id string) (treasureDef, bool) {
@@ -229,6 +237,9 @@ func rpcClaimTreasure(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runti
 		return "", fmt.Errorf("marshal treasure record: %w", err)
 	}
 	amount, bag := drawGold(status.bag)
+	if def.Zombie {
+		amount *= zombieChestBonus
+	}
 	bagValue, err := json.Marshal(goldBagRecord{Bag: bag})
 	if err != nil {
 		return "", fmt.Errorf("marshal gold bag: %w", err)
@@ -266,13 +277,13 @@ func rpcClaimTreasure(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runti
 	return fmt.Sprintf(`{"claimed":true,"waitMs":%d,"restMs":0,"amount":%d,"gold":%d}`, treasureRefill.Milliseconds(), amount, gold), nil
 }
 
-// signalTreasureRoom は、宝のある部屋の match loop に頼み、その返事を返す
-func signalTreasureRoom(ctx context.Context, nk runtime.NakamaModule, def treasureDef, kind string, payload any) (string, error) {
+// signalRoom は、部屋の match loop に頼み、その返事を返す
+func signalRoom(ctx context.Context, nk runtime.NakamaModule, worldID int, kind string, payload any) (string, error) {
 	worldMatchMu.Lock()
-	matchID := worldMatchIDs[def.worldID]
+	matchID := worldMatchIDs[worldID]
 	worldMatchMu.Unlock()
 	if matchID == "" {
-		return "", errors.New("宝のある部屋が動いていません")
+		return "", fmt.Errorf("部屋 %d が動いていません", worldID)
 	}
 	data, err := json.Marshal(struct {
 		Type    string `json:"type"`
@@ -287,7 +298,7 @@ func signalTreasureRoom(ctx context.Context, nk runtime.NakamaModule, def treasu
 // tellTreasureTaken は、宝のある部屋の全員の画面で箱が開くように知らせる。
 // 失敗しても取得は取り消さない (知らせが届かない人の画面では、近づいたときに空だと分かる)
 func tellTreasureTaken(ctx context.Context, nk runtime.NakamaModule, def treasureDef, taken treasureTaken) {
-	if _, err := signalTreasureRoom(ctx, nk, def, "treasureTaken", taken); err != nil {
+	if _, err := signalRoom(ctx, nk, def.worldID, "treasureTaken", taken); err != nil {
 		logf("treasure: 部屋に知らせられません: %v\n", err)
 	}
 }
@@ -300,7 +311,7 @@ type treasureNearQuery struct {
 // isNearTreasure は、その接続の人が宝の部屋にいて、箱のそばにいるかを確かめる。
 // 位置は match loop だけが持つので、signal で尋ねる
 func isNearTreasure(ctx context.Context, nk runtime.NakamaModule, def treasureDef, sid string) (bool, error) {
-	answer, err := signalTreasureRoom(ctx, nk, def, "treasureNear", treasureNearQuery{sid, def.ID})
+	answer, err := signalRoom(ctx, nk, def.worldID, "treasureNear", treasureNearQuery{sid, def.ID})
 	return answer == "true", err
 }
 

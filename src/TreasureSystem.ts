@@ -6,9 +6,9 @@ export type { Treasure, TreasureClaim };
 const isWaitMs = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 function parseTreasure(data: unknown): Treasure | null {
-    const { id, x, z, waitMs } = (data ?? {}) as Partial<Treasure>;
+    const { id, x, z, waitMs, zombie } = (data ?? {}) as Partial<Treasure>;
     if (typeof id !== "string" || typeof x !== "number" || typeof z !== "number") return null;
-    return Number.isFinite(x) && Number.isFinite(z) && isWaitMs(waitMs) ? { id, x, z, waitMs } : null;
+    return Number.isFinite(x) && Number.isFinite(z) && isWaitMs(waitMs) ? { id, x, z, waitMs, zombie: zombie === true } : null;
 }
 
 /** getTreasures RPC の応答から宝を取り出す。形が違う宝は除く */

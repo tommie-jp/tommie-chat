@@ -2425,12 +2425,24 @@ export function setupHtmlUI(game: GameScene): void {
         if (game.remoteAvatars.has(sessionId)) game.remoteTargets.set(sessionId, { x, z });
     };
     game.nakama.onNpcMove = (npcId, x, z) => game.aiNpcSystem.moveTo(npcId, x, z);
-    game.nakama.onTreasureTaken = ({ id, waitMs, amount, uid, gold }) => {
-        if (isGold(gold)) {
-            for (const [sid, user] of userMap) {
-                if (user.uuid === uid && sid !== game.nakama.selfSessionId) game.spriteAvatarSystem.setGold(sid, gold);
-            }
+    /** uid の人の名札の所持数を直す。自分の分は通知で届く */
+    const showGoldOf = (uid: string, gold: number) => {
+        for (const [sid, user] of userMap) {
+            if (user.uuid === uid && sid !== game.nakama.selfSessionId) game.spriteAvatarSystem.setGold(sid, gold);
         }
+    };
+    game.nakama.onZombies = (worldId, zombies) => game.zombieSystem.onStates(worldId, zombies);
+    game.nakama.onMagic = (zombieId, sid) => game.showMagic(zombieId, sid);
+    game.nakama.onVitals = (vitals) => game.setVitals(vitals);
+    game.nakama.onDied = () => game.returnToOrigin();
+    game.nakama.onGoldLost = (uid, gold, lost) => {
+        if (!isGold(gold)) return;
+        showGoldOf(uid, gold);
+        if (uid !== game.currentUserId) return;
+        showToast({ text: t(lost > 0 ? "zombie.died" : "zombie.died_no_gold").replaceAll("{gold}", String(lost)) });
+    };
+    game.nakama.onTreasureTaken = ({ id, waitMs, amount, uid, gold }) => {
+        if (isGold(gold)) showGoldOf(uid, gold);
         game.treasureSystem.onTaken(id, waitMs, isGold(amount) ? { amount, isMine: uid === game.currentUserId } : null);
     };
     game.nakama.onAvatarChange = (sessionId: string, textureUrl: string, charCol: number, charRow: number) => {
@@ -3970,6 +3982,8 @@ export function setupHtmlUI(game: GameScene): void {
         game.remoteAvatars.clear();
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         game.treasureSystem.clear();
+        game.zombieSystem.clear();
+        game.setVitals(null);
         game.showOwnGold(null);
         if (loginStatus) { loginStatus.style.color = "#00dd55"; loginStatus.style.fontWeight = "bold"; loginStatus.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)"; loginStatus.textContent = t("logout.done"); setTimeout(() => { loginStatus.textContent = ""; loginStatus.style.fontWeight = ""; loginStatus.style.textShadow = ""; }, 3000); }
         if (loginBtn) { loginBtn.style.background = "#28a74580"; loginBtn.style.display = ""; }

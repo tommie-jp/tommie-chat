@@ -1,3 +1,4 @@
+import { headTo, standAt, stepWalk, type Walk } from "./ServerWalk";
 import { resolveAvatarUrl } from "./utils";
 
 /** サーバーが置く AI の NPC (nakama/go_src/npc_defs.go の npcDef) */
@@ -18,20 +19,8 @@ export interface AiNpc {
 /** 名前の後ろに付ける、AI だと分かる印 */
 export const AI_NPC_SUFFIX = ".AI";
 
-/** サーバーが位置を送る間隔 (秒)。npc_move.go の npcMoveStep より少し長くし、次が届く前に止まらないようにする */
-const MOVE_INTERVAL_SEC = 0.35;
 /** 案内を表示したことを伝えられなかったとき、次に試すまでの時間 (ms) */
 const NOTICE_RETRY_MS = 1000;
-/** これより離れていたら、歩かせずに移す */
-const SNAP_DISTANCE = 6;
-
-interface Walk {
-    x: number;
-    z: number;
-    toX: number;
-    toZ: number;
-    speed: number;
-}
 
 /** SpriteAvatarSystem のうち、ここで使う部分 */
 interface AvatarRenderer {
@@ -94,7 +83,7 @@ export class AiNpcSystem {
             const { x, z } = this.latest.get(n.id) ?? n;
             await this.avatars.createAvatar(n.id, n.textureUrl, n.charCol, n.charRow, x, z, n.name + AI_NPC_SUFFIX);
             if (seq !== this.loadSeq) return;
-            this.walks.set(n.id, { x, z, toX: x, toZ: z, speed: 0 });
+            this.walks.set(n.id, standAt(x, z));
             const at = this.latest.get(n.id); // 作成中に届いた位置
             if (at) this.moveTo(n.id, at.x, at.z);
             const speech = this.avatars.getSpeechUpdate(n.id);
@@ -135,21 +124,9 @@ export class AiNpcSystem {
         this.latest.set(id, { x, z });
         const w = this.walks.get(id);
         if (!w) return;
-        const dist = Math.hypot(x - w.x, z - w.z);
-        this.walks.set(id, dist > SNAP_DISTANCE
-            ? { x, z, toX: x, toZ: z, speed: 0 }
-            : { ...w, toX: x, toZ: z, speed: dist / MOVE_INTERVAL_SEC });
-        if (dist > SNAP_DISTANCE) this.avatars.syncPosition(id, x, z);
-    }
-
-    private step(id: string, w: Walk, deltaTime: number): Walk {
-        const dx = w.toX - w.x, dz = w.toZ - w.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist === 0) return w;
-        const ratio = Math.min(1, (w.speed * deltaTime) / dist);
-        const next = { ...w, x: w.x + dx * ratio, z: w.z + dz * ratio };
-        this.avatars.syncPosition(id, next.x, next.z);
-        return ratio === 1 ? { ...next, x: w.toX, z: w.toZ } : next;
+        const next = headTo(w, x, z);
+        this.walks.set(id, next);
+        if (next.x !== w.x || next.z !== w.z) this.avatars.syncPosition(id, next.x, next.z); // 離れていて、移した
     }
 
     /** 毎フレーム呼ぶ。位置と向きを直し、初めて近づいたら知らせる */
@@ -157,8 +134,9 @@ export class AiNpcSystem {
         for (const n of this.npcs) {
             const walk = this.walks.get(n.id);
             if (!walk) continue; // 作成中
-            const at = this.step(n.id, walk, deltaTime);
+            const at = stepWalk(walk, deltaTime);
             this.walks.set(n.id, at);
+            if (at !== walk) this.avatars.syncPosition(n.id, at.x, at.z);
             if (this.avatars.has(n.id)) this.avatars.updateAnimation(n.id, camAlpha);
             if (Math.hypot(playerX - at.x, playerZ - at.z) > n.radius) continue;
             if (!this.notified.has(n.id)) {

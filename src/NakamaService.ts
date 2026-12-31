@@ -3,6 +3,8 @@ import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
+import { parseVitals, type Vitals } from "./VitalsDisplay";
+import { parseZombies, type ZombieState } from "./ZombieSystem";
 import { unescapeHtml, unescapeNames } from "./utils";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
@@ -30,6 +32,11 @@ const OP_OTHELLO_SUB       = 19; // C→S     オセロ購読/解除（{subscrib
 const OP_NPC_MOVE          = 20; // S→C     AI の NPC の位置（{id,x,z}）
 const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（{id}）
 const OP_TREASURE_TAKEN    = 22; // S→C     誰かが宝を取った（{id,waitMs,amount,uid,gold}、部屋の全員へ）
+const OP_ZOMBIES           = 23; // S→C     ゾンビの状態（{worldId,zombies:[{id,x,z,hp}]}、hp 0 は倒れている）
+const OP_MAGIC             = 24; // C→S→C   ゾンビに魔法を撃つ（C→S {id}、S→C {id,sid} を見えている人へ）
+const OP_VITALS            = 25; // S→C     自分の HP と MP（{hp,mp}、本人の全画面へ）
+const OP_DIED              = 26; // S→C     HP が尽きた（{}、本人の全画面へ）
+const OP_GOLD_LOST         = 27; // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -168,6 +175,14 @@ export class NakamaService {
     onAvatarMoveTarget?: (sessionId: string, x: number, z: number) => void;
     onNpcMove?: (npcId: string, x: number, z: number) => void;
     onTreasureTaken?: (taken: TreasureTaken) => void;
+    onZombies?: (worldId: number, zombies: ZombieState[]) => void;
+    /** sid の人がゾンビに魔法を撃った */
+    onMagic?: (zombieId: string, sid: string) => void;
+    onVitals?: (vitals: Vitals) => void;
+    /** 自分の HP が尽きた */
+    onDied?: () => void;
+    /** 死んだ人がゴールドを失った。gold は失った後の所持数 */
+    onGoldLost?: (uid: string, gold: number, lost: number) => void;
     onAvatarChange?:     (sessionId: string, textureUrl: string, charCol: number, charRow: number) => void;
     onAvatarJump?:       (sessionId: string) => void;
     onBlockUpdate?:      (gx: number, gz: number, blockId: number, r: number, g: number, b: number, a: number) => void;
@@ -277,6 +292,23 @@ export class NakamaService {
         }},
         [OP_TREASURE_TAKEN]: { name: "TREASURE_TAKEN", silent: true, fn: (p) => {
             this.onTreasureTaken?.(p as TreasureTaken);
+        }},
+        [OP_ZOMBIES]: { name: "ZOMBIES", silent: true, fn: (p) => {
+            const msg = p as { worldId: number; zombies: unknown };
+            this.onZombies?.(msg.worldId, parseZombies(msg.zombies));
+        }},
+        [OP_MAGIC]: { name: "MAGIC", silent: true, fn: (p) => {
+            const msg = p as { id: string; sid: string };
+            this.onMagic?.(msg.id, msg.sid);
+        }},
+        [OP_VITALS]: { name: "VITALS", silent: true, fn: (p) => {
+            const vitals = parseVitals(p);
+            if (vitals) this.onVitals?.(vitals);
+        }},
+        [OP_DIED]: { name: "DIED", silent: true, fn: () => this.onDied?.() },
+        [OP_GOLD_LOST]: { name: "GOLD_LOST", silent: true, fn: (p) => {
+            const msg = p as { uid: string; gold: number; lost: number };
+            this.onGoldLost?.(msg.uid, msg.gold, msg.lost);
         }},
         [OP_AVATAR_CHANGE]: { name: "AVATAR_CHANGE", silent: true, fn: (p, sid) => {
             if (!sid) return;
@@ -638,6 +670,14 @@ export class NakamaService {
             await this.socket.sendMatchState(this.matchId, OP_NPC_NOTICE, JSON.stringify({ id: npcId }));
             return true;
         } catch (e) { console.warn("NakamaService.sendNpcNotice:", e); return false; }
+    }
+
+    /** ゾンビに魔法を撃つ。当たるかどうかと MP の残りはサーバーが決める */
+    async sendMagic(zombieId: string): Promise<void> {
+        if (!this.socket || !this.matchId) return;
+        try {
+            await this.socket.sendMatchState(this.matchId, OP_MAGIC, JSON.stringify({ id: zombieId }));
+        } catch (e) { console.warn("NakamaService.sendMagic:", e); }
     }
 
     /** camTurn は初期の向きからのカメラの回転 (ラジアン)。AI の NPC が画面で重ならない所に立つために使う */
