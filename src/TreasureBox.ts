@@ -63,12 +63,14 @@ export class TreasureBox {
         this.root.setEnabled(false);
     }
 
-    /** ふたを開けて金貨と札を見せ、しばらくしてから箱だけを残す */
-    open(): void {
+    /** ふたを開けて金貨を見せ、しばらくしてから箱だけを残す。自分が取ったときは札も出す */
+    open(isMine: boolean): void {
         this.endFound();
         this.moveLid(true);
-        this.label ??= new TreasureLabel(this.scene, this.root);
-        this.label.show(this.foundText());
+        if (isMine) {
+            this.label ??= new TreasureLabel(this.scene, this.root);
+            this.label.show(this.foundText());
+        }
         this.foundTimer = setTimeout(() => {
             this.endFound();
             this.setCoins(false);

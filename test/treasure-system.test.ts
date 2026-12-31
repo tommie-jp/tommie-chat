@@ -43,6 +43,7 @@ describe("TreasureSystem", () => {
         expect(claim).toHaveBeenCalledTimes(1);
         expect(claim).toHaveBeenCalledWith("first");
         expect(box.open).toHaveBeenCalledTimes(1);
+        expect(box.open).toHaveBeenCalledWith(true);
         expect(box.hide).not.toHaveBeenCalled();
         expect(onFound).toHaveBeenCalledTimes(1);
     });
@@ -86,16 +87,78 @@ describe("TreasureSystem", () => {
         expect(box.refill).toHaveBeenCalledTimes(1);
     });
 
-    test("別のタブで取ったばかりなら、知らせずに空の箱にし、残り時間がたつと金貨を戻す", async () => {
+    test("取ろうとしたら空だったときは、知らせずに箱を開け、残り時間がたつと金貨を戻す", async () => {
         const { sys, box, onFound } = setup(first, { claimed: false, waitMs: 8000 });
         await sys.load(0);
         sys.update(17.5, -22.5);
         await flush();
-        expect(box.show).toHaveBeenLastCalledWith(17.5, -22.5, true);
-        expect(box.open).not.toHaveBeenCalled();
+        expect(box.open).toHaveBeenCalledWith(false);
         expect(onFound).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(8000);
         expect(box.refill).toHaveBeenCalledTimes(1);
+    });
+
+    test("離れた所でほかの人が取ったら、箱が開き、30 秒後に戻るまで自分も取れない", async () => {
+        const { sys, box, claim, onFound } = setup(first);
+        await sys.load(0);
+        sys.update(0, 0);
+        sys.onTaken("first", 30000);
+        expect(box.open).toHaveBeenCalledTimes(1);
+        expect(box.open).toHaveBeenCalledWith(false);
+        expect(onFound).not.toHaveBeenCalled();
+        sys.update(17.5, -22.5);
+        expect(claim).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(30000);
+        expect(box.refill).toHaveBeenCalledTimes(1);
+        sys.update(0, 0);
+        sys.update(17.5, -22.5);
+        await flush();
+        expect(claim).toHaveBeenCalledTimes(1);
+    });
+
+    test("自分が取った知らせが、取得の返事より後に届いても、開け直さない", async () => {
+        const { sys, box } = setup(first);
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        await flush();
+        sys.onTaken("first", 30000);
+        expect(box.open.mock.calls).toEqual([[true]]);
+    });
+
+    test("自分が取った知らせが、取得の返事より先に届いても、札を出し、金貨は 1 度だけ戻す", async () => {
+        let reply: (v: TreasureClaim) => void = () => {};
+        const { sys, box, claim, onFound } = setup(first);
+        claim.mockImplementation(() => new Promise(r => { reply = r; }));
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        sys.onTaken("first", 30000);
+        reply(taken);
+        await flush();
+        expect(box.open).toHaveBeenLastCalledWith(true);
+        expect(onFound).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(box.refill).toHaveBeenCalledTimes(1);
+    });
+
+    test("同時に近づいてほかの人に先を越されたら、箱は 1 度だけ開く", async () => {
+        let reply: (v: TreasureClaim) => void = () => {};
+        const { sys, box, claim, onFound } = setup(first);
+        claim.mockImplementation(() => new Promise(r => { reply = r; }));
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        sys.onTaken("first", 30000);
+        reply({ claimed: false, waitMs: 29990 });
+        await flush();
+        expect(box.open.mock.calls).toEqual([[false]]);
+        expect(onFound).not.toHaveBeenCalled();
+    });
+
+    test("この部屋にない宝の知らせは無視する", async () => {
+        const { sys, box } = setup(first);
+        sys.onTaken("first", 30000);
+        await sys.load(0);
+        sys.onTaken("other", 30000);
+        expect(box.open).not.toHaveBeenCalled();
     });
 
     test("空の間に部屋を移ったら、箱をすぐ消し、前の部屋の金貨は戻さない", async () => {

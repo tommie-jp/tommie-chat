@@ -375,6 +375,7 @@ const (
 	opOthelloSub       int64 = 19 // C→S     オセロ購読/解除（{subscribe:true/false}）
 	opNpcMove          int64 = 20 // S→C     AI の NPC の位置（{id,x,z}）
 	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（{id}）
+	opTreasureTaken    int64 = 22 // S→C     誰かが宝を取った（{id,waitMs}、部屋の全員へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -2683,6 +2684,10 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 				break
 			}
 			npcDeliver(ms, dispatcher, npc.NpcID, npc.UID, npc.Text, time.Now())
+		case "treasureTaken":
+			if err := dispatcher.BroadcastMessage(opTreasureTaken, sig.Payload, nil, nil, true); err != nil {
+				logf("treasure: 部屋に配信できません: %v\n", err)
+			}
 		case "othelloUpdate":
 			// オセロ購読者のみに配信
 			var targets []runtime.Presence

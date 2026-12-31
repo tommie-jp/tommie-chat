@@ -28,6 +28,7 @@ const OP_OTHELLO_UPDATE    = 18; // S→C     オセロ盤面更新（購読者�
 const OP_OTHELLO_SUB       = 19; // C→S     オセロ購読/解除（{subscribe:true/false}）
 const OP_NPC_MOVE          = 20; // S→C     AI の NPC の位置（{id,x,z}）
 const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（{id}）
+const OP_TREASURE_TAKEN    = 22; // S→C     誰かが宝を取った（{id,waitMs}、部屋の全員へ）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -153,6 +154,7 @@ export class NakamaService {
     onAvatarInitPos?:    (sessionId: string, x: number, z: number, ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string) => void;
     onAvatarMoveTarget?: (sessionId: string, x: number, z: number) => void;
     onNpcMove?: (npcId: string, x: number, z: number) => void;
+    onTreasureTaken?: (id: string, waitMs: number) => void;
     onAvatarChange?:     (sessionId: string, textureUrl: string, charCol: number, charRow: number) => void;
     onAvatarJump?:       (sessionId: string) => void;
     onBlockUpdate?:      (gx: number, gz: number, blockId: number, r: number, g: number, b: number, a: number) => void;
@@ -259,6 +261,10 @@ export class NakamaService {
         [OP_NPC_MOVE]: { name: "NPC_MOVE", silent: true, fn: (p) => {
             const pos = p as { id: string; x: number; z: number };
             this.onNpcMove?.(pos.id, pos.x, pos.z);
+        }},
+        [OP_TREASURE_TAKEN]: { name: "TREASURE_TAKEN", silent: true, fn: (p) => {
+            const taken = p as { id: string; waitMs: number };
+            this.onTreasureTaken?.(taken.id, taken.waitMs);
         }},
         [OP_AVATAR_CHANGE]: { name: "AVATAR_CHANGE", silent: true, fn: (p, sid) => {
             if (!sid) return;

@@ -48,7 +48,7 @@ describe("TreasureBox", () => {
         box.show(0, 0, false);
         await loaded();
         vi.useFakeTimers();
-        box.open();
+        box.open(true);
         expect(mocks.label.show).toHaveBeenCalledWith("見つけた");
         mocks.label.hide.mockClear();
         vi.advanceTimersByTime(2999);
@@ -61,6 +61,18 @@ describe("TreasureBox", () => {
         expect(scene.getMeshByName("chest_body")!.isEnabled()).toBe(true);
         box.refill();
         expect(coins()!.isEnabled()).toBe(true);
+    });
+
+    test("ほかの人が開けたときは、札を出さずに同じ動きをする", async () => {
+        const box = new TreasureBox(scene, () => "見つけた");
+        box.show(0, 0, false);
+        await loaded();
+        vi.useFakeTimers();
+        mocks.label.show.mockClear();
+        box.open(false);
+        expect(mocks.label.show).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(3000);
+        expect(coins()!.isEnabled()).toBe(false);
     });
 
     test("空で表示すると、ふたが開いて金貨がない。読み込みが後から終わっても同じ", async () => {
@@ -79,7 +91,7 @@ describe("TreasureBox", () => {
         box.show(0, 0, false);
         await loaded();
         vi.useFakeTimers();
-        box.open();
+        box.open(true);
         box.show(5, 5, false);
         vi.advanceTimersByTime(5000);
         expect(coins()!.isEnabled()).toBe(true);

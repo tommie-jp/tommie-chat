@@ -20,8 +20,8 @@ interface TreasureBox {
     /** isEmpty なら、ふたが開いた空の箱を出す */
     show(x: number, z: number, isEmpty: boolean): void;
     hide(): void;
-    /** ふたを開けて金貨と「見つけた」の札を見せ、しばらくしてから箱だけを残す */
-    open(): void;
+    /** ふたを開けて金貨を見せ、しばらくしてから箱だけを残す。自分が取ったときは「見つけた」の札も出す */
+    open(isMine: boolean): void;
     /** 金貨を戻して、ふたを閉める */
     refill(): void;
 }
@@ -49,12 +49,12 @@ export function parseTreasureClaim(data: unknown): TreasureClaim | null {
 }
 
 /**
- * ready: 近づけば取れる / waiting: 返事待ち、または空で金貨が戻るのを待っている /
+ * ready: 近づけば取れる / claiming: 取得の返事待ち / empty: 空で、金貨が戻るのを待っている /
  * leaving: 金貨は戻ったが、そばに立ったままなので、一度離れるのを待っている
  */
-type TreasureState = "ready" | "waiting" | "leaving";
+type TreasureState = "ready" | "claiming" | "empty" | "leaving";
 
-/** 宝物の表示と取得。近づくと自動で取る。取れるかどうかはサーバーが決める */
+/** 宝物の表示と取得。箱は部屋の全員で共通。近づくと自動で取る。取れるかどうかはサーバーが決める */
 export class TreasureSystem {
     private treasure: Treasure | null = null;
     private loadSeq = 0;
@@ -89,37 +89,45 @@ export class TreasureSystem {
         this.box.hide();
     }
 
+    /** 誰かが宝を取った知らせ。取った本人にも届く (取得の返事との前後は決まっていない) */
+    onTaken(id: string, waitMs: number): void {
+        if (this.treasure?.id !== id || this.state === "empty") return;
+        this.box.open(false);
+        this.waitForRefill(waitMs);
+    }
+
     /** 毎フレーム呼ぶ。宝に近づいたら取る */
     update(playerX: number, playerZ: number): void {
         const treasure = this.treasure;
-        if (!treasure || this.state === "waiting") return;
+        if (!treasure || this.state === "claiming" || this.state === "empty") return;
         const isNear = Math.hypot(playerX - treasure.x, playerZ - treasure.z) <= PICKUP_RADIUS;
         if (!isNear) {
             this.state = "ready";
             return;
         }
         if (this.state === "leaving") return;
-        this.state = "waiting";
-        this.pickUp(treasure).catch((e) => console.warn("TreasureSystem.pickUp:", e));
+        this.state = "claiming";
+        this.pickUp(treasure.id).catch((e) => console.warn("TreasureSystem.pickUp:", e));
     }
 
-    private async pickUp({ id, x, z }: Treasure): Promise<void> {
+    private async pickUp(id: string): Promise<void> {
         const seq = this.loadSeq;
         const result = await this.claim(id);
         if (seq === this.loadSeq) {
-            if (!result) {
-                this.timer = setTimeout(() => { this.state = "ready"; }, CLAIM_RETRY_MS);
-            } else {
-                if (result.claimed) this.box.open();
-                else this.box.show(x, z, true);
+            if (result?.claimed) {
+                this.box.open(true);
                 this.waitForRefill(result.waitMs);
+            } else if (this.state === "claiming") { // empty なら、先を越した人の知らせが届いて、もう開いている
+                if (result) this.onTaken(id, result.waitMs);
+                else this.timer = setTimeout(() => { this.state = "ready"; }, CLAIM_RETRY_MS);
             }
         }
         if (result?.claimed) this.onFound(); // 返事を待つ間に部屋を移っていても、取れたことは知らせる
     }
 
     private waitForRefill(waitMs: number): void {
-        this.state = "waiting";
+        this.state = "empty";
+        clearTimeout(this.timer);
         this.timer = setTimeout(() => {
             this.state = "leaving";
             this.box.refill();

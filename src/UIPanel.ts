@@ -2401,6 +2401,7 @@ export function setupHtmlUI(game: GameScene): void {
         if (game.remoteAvatars.has(sessionId)) game.remoteTargets.set(sessionId, { x, z });
     };
     game.nakama.onNpcMove = (npcId, x, z) => game.aiNpcSystem.moveTo(npcId, x, z);
+    game.nakama.onTreasureTaken = (id, waitMs) => game.treasureSystem.onTaken(id, waitMs);
     game.nakama.onAvatarChange = (sessionId: string, textureUrl: string, charCol: number, charRow: number) => {
         console.log(`rcv avatarChange sid=${sessionId.slice(0, 8)} textureUrl=${textureUrl} cc=${charCol} cr=${charRow}`);
         if (sessionId === game.nakama.selfSessionId) return;
