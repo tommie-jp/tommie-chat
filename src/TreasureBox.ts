@@ -1,10 +1,11 @@
 import {
-    Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode,
+    AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode,
 } from "@babylonjs/core";
 
-/** 素材の入手元とライセンスは public/models/treasure/chest_gold.LICENSE.txt */
-const MODEL_URL = "/models/treasure/chest_gold.glb";
-const LID_NAME = "chest_gold_lid";
+/** 素材の入手元とライセンスは public/models/treasure/treasure_chest.LICENSE.txt */
+const MODEL_URL = "/models/treasure/treasure_chest.glb";
+const LID_NAME = "chest_lid";
+const COINS_NAME = "chest_coins";
 /** 元のモデルは幅 1.7 マス */
 const MODEL_SCALE = 0.5;
 /** 画像の色に足す明るさ。影の側が暗く沈まないようにする */
@@ -13,57 +14,86 @@ const FALLBACK_SIZE = 0.8;
 
 const LID_OPEN_ANGLE = -1.8;
 const FPS = 60;
-const LID_OPEN_FRAMES = 36; // 0.6 秒
-/** ふたを開けてから箱を消すまでの時間 (ms)。「見つけた」の表示時間と同じ */
-const HIDE_AFTER_OPEN_MS = 3000;
+const LID_FRAMES = 36; // 0.6 秒
+/** ふたを開けてから金貨を消すまでの時間 (ms)。「見つけた」の表示時間と同じ */
+const COINS_VISIBLE_MS = 3000;
 
 /** 宝箱。モデルは初めて表示するときに読み込み、読めなければ黄色い立方体で代える */
 export class TreasureBox {
     private readonly root: TransformNode;
-    private lid: TransformNode | null = null;
+    private lid: AbstractMesh | null = null;
+    /** モデルを読めないときは、金貨の代わりに黄色い立方体が入る */
+    private coins: AbstractMesh | null = null;
+    private isLidOpen = false;
+    private hasCoins = true;
     private isLoadStarted = false;
-    private hideTimer: ReturnType<typeof setTimeout> | undefined;
+    private coinsTimer: ReturnType<typeof setTimeout> | undefined;
 
     constructor(private readonly scene: Scene) {
         this.root = new TransformNode("treasureBox", scene);
         this.root.setEnabled(false);
     }
 
-    show(x: number, z: number): void {
-        this.close();
+    /** isEmpty なら、ふたが開いた空の箱を出す */
+    show(x: number, z: number, isEmpty: boolean): void {
+        clearTimeout(this.coinsTimer);
+        this.isLidOpen = isEmpty;
+        this.hasCoins = !isEmpty;
+        this.applyState();
         this.root.position.set(x, 0, z);
         this.root.setEnabled(true);
         if (this.isLoadStarted) return;
         this.isLoadStarted = true;
-        this.loadModel().catch((e) => {
-            console.warn("TreasureBox: 宝箱のモデルを読み込めないため、立方体で代えます:", e);
-            this.createFallback();
-        });
+        this.loadModel()
+            .catch((e) => {
+                console.warn("TreasureBox: 宝箱のモデルを読み込めないため、立方体で代えます:", e);
+                this.createFallback();
+            })
+            .finally(() => this.applyState()); // 読み込みを待つ間に変わった状態を映す
     }
 
     hide(): void {
-        this.close();
+        clearTimeout(this.coinsTimer);
         this.root.setEnabled(false);
     }
 
-    /** ふたを開け、しばらく見せてから消す */
+    /** ふたを開けて金貨を見せ、しばらくしてから金貨だけを消す */
     open(): void {
-        this.close();
-        this.hideTimer = setTimeout(() => this.hide(), HIDE_AFTER_OPEN_MS);
+        this.moveLid(true);
+        clearTimeout(this.coinsTimer);
+        this.coinsTimer = setTimeout(() => this.setCoins(false), COINS_VISIBLE_MS);
+    }
+
+    /** 金貨を戻して、ふたを閉める */
+    refill(): void {
+        clearTimeout(this.coinsTimer);
+        this.setCoins(true);
+        this.moveLid(false);
+    }
+
+    private setCoins(hasCoins: boolean): void {
+        this.hasCoins = hasCoins;
+        this.coins?.setEnabled(hasCoins);
+    }
+
+    private moveLid(isOpen: boolean): void {
+        this.isLidOpen = isOpen;
         if (!this.lid) return;
+        this.scene.stopAnimation(this.lid);
         const easing = new CubicEase();
         easing.setEasingMode(EasingFunction.EASINGMODE_EASEOUT);
         Animation.CreateAndStartAnimation(
-            "treasureLidOpen", this.lid, "rotation.x", FPS, LID_OPEN_FRAMES,
-            0, LID_OPEN_ANGLE, Animation.ANIMATIONLOOPMODE_CONSTANT, easing,
+            "treasureLid", this.lid, "rotation.x", FPS, LID_FRAMES,
+            this.lid.rotation.x, isOpen ? LID_OPEN_ANGLE : 0, Animation.ANIMATIONLOOPMODE_CONSTANT, easing,
         );
     }
 
-    private close(): void {
-        clearTimeout(this.hideTimer);
+    /** ふたと金貨を、動きなしで今の状態に合わせる */
+    private applyState(): void {
+        this.coins?.setEnabled(this.hasCoins);
         if (!this.lid) return;
         this.scene.stopAnimation(this.lid);
-        this.lid.rotation.x = 0;
+        this.lid.rotation.x = this.isLidOpen ? LID_OPEN_ANGLE : 0;
     }
 
     private async loadModel(): Promise<void> {
@@ -72,9 +102,10 @@ export class TreasureBox {
             pluginOptions: { gltf: { useSRGBBuffers: false } },
         });
         const lid = meshes.find((m) => m.name === LID_NAME);
-        if (!lid) {
+        const coins = meshes.find((m) => m.name === COINS_NAME);
+        if (!lid || !coins) {
             meshes[0]?.dispose(false, true);
-            throw new Error(`${LID_NAME} がありません`);
+            throw new Error(`${LID_NAME} か ${COINS_NAME} がありません`);
         }
         const pbr = lid.material as PBRMaterial;
         const material = this.createMaterial(pbr);
@@ -88,6 +119,7 @@ export class TreasureBox {
         lid.rotationQuaternion = null; // rotation.x で開閉するため
         lid.rotation.setAll(0);
         this.lid = lid;
+        this.coins = coins;
     }
 
     /** GLB の PBR 材質を、ほかの物と同じ軽い材質に替える */
@@ -109,5 +141,6 @@ export class TreasureBox {
         material.emissiveColor = new Color3(0.4, 0.3, 0.0);
         box.material = material;
         box.parent = this.root;
+        this.coins = box;
     }
 }

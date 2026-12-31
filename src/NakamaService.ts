@@ -1,7 +1,7 @@
 import { Client, Session, Socket, MatchData, MatchPresenceEvent, Notification } from "@heroiclabs/nakama-js";
 import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
-import { parseTreasure, type Treasure } from "./TreasureSystem";
+import { parseTreasure, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
 import { unescapeHtml, unescapeNames } from "./utils";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
@@ -1043,7 +1043,7 @@ export class NakamaService {
         } finally { _end(); }
     }
 
-    /** 部屋にある、まだ取っていない宝物を取得する。なければ null (取得できないときも null にし、宝なしで続ける) */
+    /** 部屋にある宝物を取得する。なければ null (取得できないときも null にし、宝なしで続ける) */
     async getTreasure(worldId: number): Promise<Treasure | null> {
         const _end = prof("NakamaService.getTreasure");
         try {
@@ -1056,14 +1056,13 @@ export class NakamaService {
         } finally { _end(); }
     }
 
-    /** 宝物を取る。初めて取れたら true、取得済みなら false、失敗したら null */
-    async claimTreasure(id: string): Promise<boolean | null> {
+    /** 宝物を取る。失敗したら null */
+    async claimTreasure(id: string): Promise<TreasureClaim | null> {
         const _end = prof("NakamaService.claimTreasure");
         try {
             if (!this.socket) return null;
             const result = await this.socket.rpc("claimTreasure", JSON.stringify({ id }));
-            const claimed = result?.payload ? (JSON.parse(result.payload) as { claimed?: unknown }).claimed : null;
-            return typeof claimed === "boolean" ? claimed : null;
+            return result?.payload ? parseTreasureClaim(JSON.parse(result.payload)) : null;
         } catch (e) {
             console.warn("NakamaService.claimTreasure:", e);
             return null;

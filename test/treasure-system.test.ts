@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { TreasureSystem, parseTreasure, type Treasure } from "../src/TreasureSystem";
+import { TreasureSystem, parseTreasure, parseTreasureClaim, type Treasure, type TreasureClaim } from "../src/TreasureSystem";
 
-const first: Treasure = { id: "first", x: 17.5, z: -22.5 };
+const first: Treasure = { id: "first", x: 17.5, z: -22.5, waitMs: 0 };
+const taken: TreasureClaim = { claimed: true, waitMs: 30000 };
 
-function setup(fetched: Treasure | null | (() => Promise<Treasure | null>), claimed: boolean | null = true) {
-    const box = { show: vi.fn(), hide: vi.fn(), open: vi.fn() };
+function setup(fetched: Treasure | null | (() => Promise<Treasure | null>), result: TreasureClaim | null = taken) {
+    const box = { show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn() };
     const fetchTreasure = typeof fetched === "function" ? fetched : async () => fetched;
-    const claim = vi.fn(async (_id: string): Promise<boolean | null> => claimed);
+    const claim = vi.fn(async (_id: string): Promise<TreasureClaim | null> => result);
     const onFound = vi.fn();
     return { sys: new TreasureSystem(box, fetchTreasure, claim, onFound), box, claim, onFound };
 }
@@ -17,10 +18,10 @@ describe("TreasureSystem", () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    test("部屋の宝を表示する", async () => {
+    test("部屋の宝を、閉じた箱で表示する", async () => {
         const { sys, box } = setup(first);
         await sys.load(0);
-        expect(box.show).toHaveBeenCalledWith(17.5, -22.5);
+        expect(box.show).toHaveBeenCalledWith(17.5, -22.5, false);
     });
 
     test("離れていれば取らない", async () => {
@@ -46,36 +47,77 @@ describe("TreasureSystem", () => {
         expect(onFound).toHaveBeenCalledTimes(1);
     });
 
-    test("別のタブで取得済みなら、ふたを開けずに箱を消し、知らせない", async () => {
-        const { sys, box, onFound } = setup(first, false);
+    test("30 秒後に金貨が戻り、離れてから近づけばまた取れる", async () => {
+        const { sys, box, claim, onFound } = setup(first);
         await sys.load(0);
-        box.hide.mockClear();
+        sys.update(17.5, -22.5);
+        await vi.advanceTimersByTimeAsync(29999);
+        sys.update(0, 0);
+        sys.update(17.5, -22.5);
+        expect(box.refill).not.toHaveBeenCalled();
+        expect(claim).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(box.refill).toHaveBeenCalledTimes(1);
+        sys.update(0, 0);
         sys.update(17.5, -22.5);
         await flush();
-        expect(box.hide).toHaveBeenCalledTimes(1);
-        expect(box.open).not.toHaveBeenCalled();
-        expect(onFound).not.toHaveBeenCalled();
+        expect(claim).toHaveBeenCalledTimes(2);
+        expect(onFound).toHaveBeenCalledTimes(2);
     });
 
-    test("ふたが開いている間に部屋を移ったら、箱をすぐ消す", async () => {
+    test("そばに立ったままなら、金貨が戻っても取り続けない", async () => {
+        const { sys, claim } = setup(first);
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        await vi.advanceTimersByTimeAsync(30000);
+        for (let i = 0; i < 5; i++) sys.update(17.5, -22.5);
+        await flush();
+        expect(claim).toHaveBeenCalledTimes(1);
+    });
+
+    test("空の間に入室したら、空の箱を出し、残り時間がたつと金貨を戻す", async () => {
+        const { sys, box, claim } = setup({ ...first, waitMs: 12000 });
+        await sys.load(0);
+        expect(box.show).toHaveBeenCalledWith(17.5, -22.5, true);
+        sys.update(17.5, -22.5);
+        expect(claim).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(12000);
+        expect(box.refill).toHaveBeenCalledTimes(1);
+    });
+
+    test("別のタブで取ったばかりなら、知らせずに空の箱にし、残り時間がたつと金貨を戻す", async () => {
+        const { sys, box, onFound } = setup(first, { claimed: false, waitMs: 8000 });
+        await sys.load(0);
+        sys.update(17.5, -22.5);
+        await flush();
+        expect(box.show).toHaveBeenLastCalledWith(17.5, -22.5, true);
+        expect(box.open).not.toHaveBeenCalled();
+        expect(onFound).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(8000);
+        expect(box.refill).toHaveBeenCalledTimes(1);
+    });
+
+    test("空の間に部屋を移ったら、箱をすぐ消し、前の部屋の金貨は戻さない", async () => {
         const { sys, box } = setup(first);
         await sys.load(0);
         sys.update(17.5, -22.5);
         await flush();
-        expect(box.open).toHaveBeenCalledTimes(1);
         box.hide.mockClear();
-        void sys.load(1);
+        sys.clear();
         expect(box.hide).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(60000);
+        expect(box.refill).not.toHaveBeenCalled();
     });
 
     test("返事を待つ間に部屋を移ったら、移った先ではふたを開けず、取れたことだけ知らせる", async () => {
-        let reply: (v: boolean) => void = () => {};
+        let reply: (v: TreasureClaim) => void = () => {};
         const { sys, box, claim, onFound } = setup(first);
         claim.mockImplementation(() => new Promise(r => { reply = r; }));
         await sys.load(0);
         sys.update(17.5, -22.5);
         sys.clear();
-        reply(true);
+        reply(taken);
         await flush();
         expect(box.open).not.toHaveBeenCalled();
         expect(onFound).toHaveBeenCalledTimes(1);
@@ -91,7 +133,7 @@ describe("TreasureSystem", () => {
         expect(claim).toHaveBeenCalledTimes(1);
         expect(box.hide).not.toHaveBeenCalled();
 
-        claim.mockResolvedValue(true);
+        claim.mockResolvedValue(taken);
         await vi.advanceTimersByTimeAsync(3000);
         sys.update(17.5, -22.5);
         await flush();
@@ -121,14 +163,24 @@ describe("TreasureSystem", () => {
     });
 });
 
-describe("parseTreasure", () => {
-    test("応答から宝を取り出す", () => {
+describe("サーバーの応答の読み取り", () => {
+    test("宝を取り出す", () => {
         expect(parseTreasure({ treasure: first })).toEqual(first);
     });
 
     test("宝がない、または形が違う応答は null にする", () => {
-        for (const bad of [null, {}, { treasure: null }, { treasure: { id: 1, x: 0, z: 0 } }, { treasure: { id: "a", x: "0", z: 0 } }]) {
+        for (const bad of [
+            null, {}, { treasure: null }, { treasure: { ...first, id: 1 } }, { treasure: { ...first, x: "0" } },
+            { treasure: { ...first, waitMs: undefined } }, { treasure: { ...first, waitMs: -1 } },
+        ]) {
             expect(parseTreasure(bad)).toBeNull();
+        }
+    });
+
+    test("取った結果を読み、形が違えば null にする", () => {
+        expect(parseTreasureClaim(taken)).toEqual(taken);
+        for (const bad of [null, {}, { claimed: true }, { claimed: "true", waitMs: 0 }, { claimed: true, waitMs: "1" }]) {
+            expect(parseTreasureClaim(bad)).toBeNull();
         }
     });
 });

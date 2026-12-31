@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/heroiclabs/nakama-common/api"
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-// treasureFakeStore は、Version "*" (まだないときだけ書く) を本物と同じように扱う保存先
+// treasureFakeStore は、Version の扱い ("*" はまだないときだけ、ほかは一致したときだけ書く) を本物に合わせた保存先
 type treasureFakeStore struct {
 	runtime.NakamaModule
 	objects map[string]*runtime.StorageWrite
 	err     error
+	// beforeWrite は、読んでから書くまでの間に別の取得が割り込む場面を作る
+	beforeWrite func()
 }
 
 func (f *treasureFakeStore) StorageRead(_ context.Context, reads []*runtime.StorageRead) ([]*api.StorageObject, error) {
@@ -23,7 +26,7 @@ func (f *treasureFakeStore) StorageRead(_ context.Context, reads []*runtime.Stor
 	var out []*api.StorageObject
 	for _, r := range reads {
 		if w, ok := f.objects[r.Collection+"/"+r.Key+"/"+r.UserID]; ok {
-			out = append(out, &api.StorageObject{Value: w.Value})
+			out = append(out, &api.StorageObject{Value: w.Value, Version: "v" + w.Value})
 		}
 	}
 	return out, nil
@@ -35,7 +38,11 @@ func (f *treasureFakeStore) StorageWrite(_ context.Context, writes []*runtime.St
 	}
 	for _, w := range writes {
 		key := w.Collection + "/" + w.Key + "/" + w.UserID
-		if _, ok := f.objects[key]; ok && w.Version == "*" {
+		if f.beforeWrite != nil {
+			f.beforeWrite()
+		}
+		old, ok := f.objects[key]
+		if (w.Version == "*" && ok) || (w.Version != "*" && (!ok || w.Version != "v"+old.Value)) {
 			return nil, runtime.ErrStorageRejectedVersion
 		}
 		f.objects[key] = w
@@ -52,7 +59,7 @@ func treasureCtx(uid string) context.Context {
 }
 
 const (
-	treasureShown  = `{"treasure":{"id":"first","x":17.5,"z":-22.5}}`
+	treasureShown  = `{"treasure":{"id":"first","x":17.5,"z":-22.5,"waitMs":0}}`
 	treasureHidden = `{"treasure":null}`
 )
 
@@ -84,19 +91,67 @@ func TestGetTreasure_OnlyInItsRoom(t *testing.T) {
 	}
 }
 
-func TestClaimTreasure_OncePerUser(t *testing.T) {
+// setTreasureClock は時計を止め、進めるための関数を返す
+func setTreasureClock(t *testing.T) func(time.Duration) {
+	t.Helper()
+	now := time.UnixMilli(1_800_000_000_000)
+	treasureNow = func() time.Time { return now }
+	t.Cleanup(func() { treasureNow = time.Now })
+	return func(d time.Duration) { now = now.Add(d) }
+}
+
+func TestClaimTreasure_RefillsAfter30Seconds(t *testing.T) {
+	advance := setTreasureClock(t)
 	nk := newTreasureStore()
-	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":true}` {
+	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":true,"waitMs":30000}` {
 		t.Errorf("1 回目: %s", got)
 	}
-	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":false}` {
-		t.Errorf("2 回目: %s", got)
+	advance(29 * time.Second)
+	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":false,"waitMs":1000}` {
+		t.Errorf("29 秒後: %s", got)
 	}
-	if got := mustGetTreasure(t, nk, "u1", `{"worldId":0}`); got != treasureHidden {
-		t.Errorf("取った人には出さないはず: %s", got)
+	if got := mustGetTreasure(t, nk, "u1", `{"worldId":0}`); got != `{"treasure":{"id":"first","x":17.5,"z":-22.5,"waitMs":1000}}` {
+		t.Errorf("空の間も、箱は残り時間つきで返すはず: %s", got)
 	}
 	if got := mustGetTreasure(t, nk, "u2", `{"worldId":0}`); got != treasureShown {
-		t.Errorf("ほかの人には出すはず: %s", got)
+		t.Errorf("ほかの人はすぐ取れるはず: %s", got)
+	}
+	advance(time.Second)
+	if got := mustGetTreasure(t, nk, "u1", `{"worldId":0}`); got != treasureShown {
+		t.Errorf("30 秒後は取れる状態で返すはず: %s", got)
+	}
+	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":true,"waitMs":30000}` {
+		t.Errorf("30 秒後: %s", got)
+	}
+}
+
+func TestClaimTreasure_OnlyOneOfSimultaneousClaims(t *testing.T) {
+	advance := setTreasureClock(t)
+	nk := newTreasureStore()
+	mustClaimTreasure(t, nk, "u1")
+	advance(treasureRefill)
+	inner := ""
+	nk.beforeWrite = func() {
+		nk.beforeWrite = nil
+		inner = mustClaimTreasure(t, nk, "u1")
+		advance(time.Millisecond)
+	}
+	outer := mustClaimTreasure(t, nk, "u1")
+	if inner != `{"claimed":true,"waitMs":30000}` || outer != `{"claimed":false,"waitMs":30000}` {
+		t.Errorf("成功は 1 回だけのはず: 先 %s 後 %s", inner, outer)
+	}
+}
+
+func TestClaimTreasure_OldRecordAndClockGoingBack(t *testing.T) {
+	advance := setTreasureClock(t)
+	nk := newTreasureStore()
+	nk.objects["treasures/first/u1"] = &runtime.StorageWrite{Value: "{}"}
+	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":true,"waitMs":30000}` {
+		t.Errorf("以前の空の記録があっても取れるはず: %s", got)
+	}
+	advance(-time.Hour)
+	if got := mustClaimTreasure(t, nk, "u1"); got != `{"claimed":false,"waitMs":30000}` {
+		t.Errorf("時計が戻っても、待つのは 30 秒までのはず: %s", got)
 	}
 }
 

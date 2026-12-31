@@ -780,7 +780,7 @@ export class GameScene {
             (npcId) => this.nakama.sendNpcNotice(npcId),
         );
 
-        // 宝物（位置と、取得済みかはサーバーが決める）
+        // 宝物（位置と、取れるかどうかはサーバーが決める）
         this.treasureSystem = new TreasureSystem(
             new TreasureBox(this.scene),
             (worldId) => this.nakama.getTreasure(worldId),
