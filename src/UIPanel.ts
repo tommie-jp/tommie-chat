@@ -3233,6 +3233,13 @@ export function setupHtmlUI(game: GameScene): void {
     const pingHistory: number[] = [];
     let pingTimer: ReturnType<typeof setInterval> | null = null;
 
+    /**
+     * グラフの上に空ける高さ。タブバー (モバイル) の表示中はヘッダーが隠れるので、見えている方を使う。
+     * PC ではタブバーが高さ 0 でパネル内に残り、これを使うとグラフがヘッダーの ✕ を覆ってしまう。
+     */
+    const panelHeaderHeight = (panel: HTMLElement, header: HTMLElement): number =>
+        panel.querySelector<HTMLElement>("#panel-tab-bar")?.offsetHeight || header.offsetHeight;
+
     const drawPingGraph = () => {
         const _end = prof("UIPanel.drawPingGraph");
         try {
@@ -3243,9 +3250,7 @@ export function setupHtmlUI(game: GameScene): void {
         if (ppanel.style.display === "none") return;
         const canvas = document.getElementById("ping-canvas") as HTMLCanvasElement | null;
         if (!canvas) return;
-        // タブバー表示中はヘッダーが非表示なのでタブバー高さを使う
-        const tabBar = ppanel.querySelector<HTMLElement>("#panel-tab-bar");
-        const headerH = tabBar ? tabBar.offsetHeight : pheader.offsetHeight;
+        const headerH = panelHeaderHeight(ppanel, pheader);
         canvas.style.top = headerH + "px";
         const w = ppanel.clientWidth, h = ppanel.clientHeight - headerH;
         if (w <= 0 || h <= 0) return;
@@ -3580,8 +3585,7 @@ export function setupHtmlUI(game: GameScene): void {
         const cpanel  = document.getElementById("ccu-panel");
         const cheader = document.getElementById("ccu-header");
         if (!cpanel || !cheader) return;
-        const tabBar = cpanel.querySelector<HTMLElement>("#panel-tab-bar");
-        const headerH = tabBar ? tabBar.offsetHeight : cheader.offsetHeight;
+        const headerH = panelHeaderHeight(cpanel, cheader);
         canvas.style.top = headerH + "px";
         const w = cpanel.clientWidth, h = cpanel.clientHeight - headerH;
         if (w <= 0 || h <= 0) return;
@@ -6815,6 +6819,9 @@ export function setupHtmlUI(game: GameScene): void {
                     menuBtn?.click();
                 });
             }
+            document.getElementById("settings-close")?.addEventListener("click", () => {
+                document.getElementById("menu-settings")?.click();
+            });
             // 最大化ボタン（タブバー版）: アクティブパネルに .maximized クラスをトグル（全パネル共通）。
             const maxBtn = document.getElementById("panel-tab-max");
             const syncMaxIcon = (isMax: boolean) => {
