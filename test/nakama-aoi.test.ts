@@ -23,6 +23,8 @@ const OP_BLOCK_UPDATE = 4;
 const OP_AOI_UPDATE = 5;
 const OP_AOI_ENTER = 6;
 const OP_AOI_LEAVE = 7;
+const OP_PROFILE_REQUEST = 9;
+const OP_PROFILE_RESPONSE = 10;
 
 interface PlayerConn {
     client: Client;
@@ -67,6 +69,32 @@ async function createPlayer(name: string): Promise<PlayerConn> {
 
 async function sendAOI(p: PlayerConn, minCX: number, minCZ: number, maxCX: number, maxCZ: number): Promise<void> {
     await p.socket.sendMatchState(p.matchId, OP_AOI_UPDATE, JSON.stringify({ minCX, minCZ, maxCX, maxCZ }));
+}
+
+async function sendBlock(p: PlayerConn, block: { gx: number; gz: number; blockId: number; r: number; g: number; b: number; a: number }): Promise<void> {
+    await p.socket.sendMatchState(p.matchId, OP_BLOCK_UPDATE, JSON.stringify(block));
+}
+
+interface AoiEntry { sessionId: string; x: number; z: number; ry: number }
+
+/** AOI_ENTER は複数人分をまとめた配列で届く */
+function parseEnter(md: MatchData): AoiEntry[] {
+    return JSON.parse(new TextDecoder().decode(md.data)) as AoiEntry[];
+}
+
+/** watcher に届く、target についての ENTER / LEAVE を順に記録する */
+function recordEnterLeave(watcher: PlayerConn, target: PlayerConn): { type: 'ENTER' | 'LEAVE' }[] {
+    const events: { type: 'ENTER' | 'LEAVE' }[] = [];
+    watcher.socket.onmatchdata = (md: MatchData) => {
+        if (md.op_code === OP_AOI_ENTER) {
+            for (const e of parseEnter(md)) if (e.sessionId === target.sessionId) events.push({ type: 'ENTER' });
+        }
+        if (md.op_code === OP_AOI_LEAVE) {
+            const e = JSON.parse(new TextDecoder().decode(md.data)) as { sessionId: string };
+            if (e.sessionId === target.sessionId) events.push({ type: 'LEAVE' });
+        }
+    };
+    return events;
 }
 
 async function cleanup(p: PlayerConn): Promise<void> {
@@ -122,7 +150,7 @@ describe('Nakama AOI 統合テスト', () => {
         };
 
         // チャンク(0,0)内のブロックを設置 (gx=1, gz=1)
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx: 1, gz: 1, blockId: 1, r: 255, g: 0, b: 0, a: 255 }));
+        await sendBlock(p1, { gx: 1, gz: 1, blockId: 1, r: 255, g: 0, b: 0, a: 255 });
         await sleep(500);
 
         expect(received.length).toBeGreaterThanOrEqual(1);
@@ -130,7 +158,7 @@ describe('Nakama AOI 統合テスト', () => {
         expect(received[0].gz).toBe(1);
 
         // 後片付け: ブロックを削除
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx: 1, gz: 1, blockId: 0, r: 0, g: 0, b: 0, a: 0 }));
+        await sendBlock(p1, { gx: 1, gz: 1, blockId: 0, r: 0, g: 0, b: 0, a: 0 });
     });
 
     it('AOI外のブロック更新を受信しない', async () => {
@@ -146,13 +174,13 @@ describe('Nakama AOI 統合テスト', () => {
         };
 
         // チャンク(0,0)内のブロックを設置
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx: 2, gz: 2, blockId: 1, r: 0, g: 255, b: 0, a: 255 }));
+        await sendBlock(p1, { gx: 2, gz: 2, blockId: 1, r: 0, g: 255, b: 0, a: 255 });
         await sleep(500);
 
         expect(received.length).toBe(0);
 
         // 後片付け
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx: 2, gz: 2, blockId: 0, r: 0, g: 0, b: 0, a: 0 }));
+        await sendBlock(p1, { gx: 2, gz: 2, blockId: 0, r: 0, g: 0, b: 0, a: 0 });
     });
 
     it('AOI変更後に新しいAOI内のブロック更新を受信する', async () => {
@@ -168,13 +196,13 @@ describe('Nakama AOI 統合テスト', () => {
         };
 
         // チャンク(0,0)内のブロックを設置 → 今度はp2も受信するはず
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx: 3, gz: 3, blockId: 1, r: 0, g: 0, b: 255, a: 255 }));
+        await sendBlock(p1, { gx: 3, gz: 3, blockId: 1, r: 0, g: 0, b: 255, a: 255 });
         await sleep(500);
 
         expect(received.length).toBeGreaterThanOrEqual(1);
 
         // 後片付け
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx: 3, gz: 3, blockId: 0, r: 0, g: 0, b: 0, a: 0 }));
+        await sendBlock(p1, { gx: 3, gz: 3, blockId: 0, r: 0, g: 0, b: 0, a: 0 });
     });
 
     it('syncChunks RPC（AOIベース）が正常に応答する', async () => {
@@ -199,6 +227,16 @@ describe('Nakama AOI 統合テスト', () => {
         }
     });
 
+    it('syncChunks RPC は差分がなければ空の配列を返す', async () => {
+        const range = { minCX: 0, minCZ: 0, maxCX: 1, maxCZ: 1 };
+        const first = await p1.socket.rpc('syncChunks', JSON.stringify({ ...range, hashes: {} }));
+        const { chunks } = JSON.parse(first.payload!) as { chunks: { cx: number; cz: number; hash: string }[] };
+        expect(chunks.length).toBe(4);
+        const hashes = Object.fromEntries(chunks.map(c => [`${c.cx}_${c.cz}`, c.hash]));
+        const second = await p1.socket.rpc('syncChunks', JSON.stringify({ ...range, hashes }));
+        expect(JSON.parse(second.payload!)).toEqual({ chunks: [] });
+    });
+
     it('getGroundChunk RPCが正常に応答する', async () => {
         const result = await p1.socket.rpc('getGroundChunk', JSON.stringify({ cx: 0, cz: 0 }));
         expect(result.payload).toBeTruthy();
@@ -207,6 +245,19 @@ describe('Nakama AOI 統合テスト', () => {
         expect(data.cz).toBe(0);
         expect(Array.isArray(data.table)).toBe(true);
         expect(data.table.length).toBe(CHUNK_SIZE * CHUNK_SIZE * 6);
+    });
+
+    it('サーバー専用の opcode を送っても、ほかの人へ中継されない', async () => {
+        const OP_SYSTEM_MSG = 14, OP_NPC_MOVE = 20;
+        const forged: number[] = [];
+        p2.socket.onmatchdata = (md: MatchData) => {
+            if (new TextDecoder().decode(md.data).includes('__forged')) forged.push(md.op_code);
+        };
+        for (const op of [OP_AOI_ENTER, OP_AOI_LEAVE, OP_SYSTEM_MSG, OP_NPC_MOVE]) {
+            await p1.socket.sendMatchState(p1.matchId, op, JSON.stringify({ id: '__forged', x: 400, z: 400 }));
+        }
+        await sleep(400);
+        expect(forged).toEqual([]);
     });
 
     it('ping RPCが正常に応答する', async () => {
@@ -259,6 +310,30 @@ describe('Nakama AOI 移動フィルタリングテスト', () => {
         expect(received[0].z).toBe(1);
     });
 
+    it('離れた相手の連続移動でも最後の位置が必ず届く', async () => {
+        // p2(チャンク32)から 3 チャンク離れた所で p1 が動く。遠い相手への通知は間引かれるが、
+        // 最後の位置が届かないと、p2 の画面で p1 が古い位置に止まったままになる
+        await p2.socket.sendMatchState(p2.matchId, OP_INIT_POS, JSON.stringify({ x: 0, z: 0, ry: 0 }));
+        await sendAOI(p2, 29, 29, 35, 35);
+        await sleep(200);
+
+        for (let round = 0; round < 5; round++) {
+            const xs: number[] = [];
+            p2.socket.onmatchdata = (md: MatchData) => {
+                if (md.op_code === OP_MOVE_TARGET && md.presence?.session_id === p1.sessionId) {
+                    xs.push((JSON.parse(new TextDecoder().decode(md.data)) as { x: number }).x);
+                }
+            };
+            const last = 50 + round;
+            for (const x of [49, 49.5, last]) {
+                await p1.socket.sendMatchState(p1.matchId, OP_MOVE_TARGET, JSON.stringify({ x, z: 0 }));
+                await sleep(100);
+            }
+            await sleep(400);
+            expect(xs.at(-1)).toBe(last);
+        }
+    });
+
     it('AOI外の移動メッセージを受信しない', async () => {
         // p2のAOIを遠くに設定（チャンク60付近）
         await sendAOI(p2, 58, 58, 63, 63);
@@ -288,10 +363,10 @@ describe('Nakama AOI 移動フィルタリングテスト', () => {
         await sendAOI(p2, 58, 58, 63, 63);
         await sleep(200);
 
-        const enterEvents: { sessionId: string; x: number; z: number }[] = [];
+        const enterEvents: AoiEntry[] = [];
         p2.socket.onmatchdata = (md: MatchData) => {
             if (md.op_code === OP_AOI_ENTER) {
-                enterEvents.push(JSON.parse(new TextDecoder().decode(md.data)));
+                enterEvents.push(...parseEnter(md));
             }
         };
 
@@ -451,10 +526,10 @@ describe('Nakama AOI 表示/非表示テスト', () => {
         await sendAOI(p2, 30, 30, 34, 34);
         await sleep(200);
 
-        const enterEvents: { sessionId: string; x: number; z: number; textureUrl?: string }[] = [];
+        const enterEvents: AoiEntry[] = [];
         p2.socket.onmatchdata = (md: MatchData) => {
             if (md.op_code === OP_AOI_ENTER) {
-                enterEvents.push(JSON.parse(new TextDecoder().decode(md.data)));
+                enterEvents.push(...parseEnter(md));
             }
         };
 
@@ -468,33 +543,31 @@ describe('Nakama AOI 表示/非表示テスト', () => {
         expect(p1Enter!.z).toBe(0);
     });
 
-    it('AOI_ENTERにtextureUrlが含まれる', async () => {
-        // p1にテクスチャ設定してからAOI外へ
-        await p1.socket.sendMatchState(p1.matchId, OP_INIT_POS, JSON.stringify({ x: 0, z: 0, ry: 0 }));
-        await sleep(100);
-        await p1.socket.sendMatchState(p1.matchId, 3, JSON.stringify({ textureUrl: '/textures/test.ktx2' }));
-        await sleep(100);
-        await p1.socket.sendMatchState(p1.matchId, OP_MOVE_TARGET, JSON.stringify({ x: -500, z: -500 }));
-        await sleep(200);
-
-        // p2のAOIはチャンク32
+    it('AOI_ENTERで知った相手のtextureUrlをプロフィール要求で得られる', async () => {
+        // AOI_ENTER は位置だけを運ぶ。見た目と名前は OP_PROFILE_REQUEST で取りに行く
+        await p1.socket.sendMatchState(p1.matchId, OP_INIT_POS, JSON.stringify({ x: -500, z: -500, ry: 0 }));
+        await p1.socket.sendMatchState(p1.matchId, 3, JSON.stringify({ textureUrl: '/avatars/test.png' }));
         await sendAOI(p2, 30, 30, 34, 34);
         await sleep(200);
 
-        const enterEvents: { sessionId: string; textureUrl?: string }[] = [];
+        const profiles: { sessionId: string; textureUrl: string }[] = [];
         p2.socket.onmatchdata = (md: MatchData) => {
             if (md.op_code === OP_AOI_ENTER) {
-                enterEvents.push(JSON.parse(new TextDecoder().decode(md.data)));
+                const sessionIds = parseEnter(md).map(e => e.sessionId);
+                void p2.socket.sendMatchState(p2.matchId, OP_PROFILE_REQUEST, JSON.stringify({ sessionIds }));
+            }
+            if (md.op_code === OP_PROFILE_RESPONSE) {
+                profiles.push(...(JSON.parse(new TextDecoder().decode(md.data)) as { profiles: typeof profiles }).profiles);
             }
         };
 
         // p1がAOI内へ移動
         await p1.socket.sendMatchState(p1.matchId, OP_MOVE_TARGET, JSON.stringify({ x: 0, z: 0 }));
-        await sleep(300);
+        await sleep(500);
 
-        const p1Enter = enterEvents.find(e => e.sessionId === p1.sessionId);
-        expect(p1Enter).toBeDefined();
-        expect(p1Enter!.textureUrl).toBe('/textures/test.ktx2');
+        const p1Profile = profiles.find(e => e.sessionId === p1.sessionId);
+        expect(p1Profile).toBeDefined();
+        expect(p1Profile!.textureUrl).toBe('/avatars/test.png');
     });
 
     it('AOI_LEAVE後にMOVE_TARGETが届かない', async () => {
@@ -559,16 +632,7 @@ describe('Nakama AOI 表示/非表示テスト', () => {
         await p1.socket.sendMatchState(p1.matchId, OP_INIT_POS, JSON.stringify({ x: -500, z: -500, ry: 0 }));
         await sleep(200);
 
-        const events: { type: 'ENTER' | 'LEAVE'; sessionId: string }[] = [];
-        p2.socket.onmatchdata = (md: MatchData) => {
-            const payload = JSON.parse(new TextDecoder().decode(md.data));
-            if (md.op_code === OP_AOI_ENTER && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'ENTER', sessionId: payload.sessionId });
-            }
-            if (md.op_code === OP_AOI_LEAVE && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'LEAVE', sessionId: payload.sessionId });
-            }
-        };
+        const events = recordEnterLeave(p2, p1);
 
         // 往復1: AOI内へ
         await p1.socket.sendMatchState(p1.matchId, OP_MOVE_TARGET, JSON.stringify({ x: 0, z: 0 }));
@@ -587,27 +651,31 @@ describe('Nakama AOI 表示/非表示テスト', () => {
         expect(events[2].type).toBe('ENTER');
     });
 
-    it('AOI未登録のプレイヤーにもINIT_POSが届く', async () => {
-        // p3を新規作成（AOI未登録状態=MatchJoinのデフォルト全域AOI）
+    it('AOI未登録のプレイヤーには位置が届かず、登録した時点でAOI_ENTERが届く', async () => {
+        // 入室しただけでは見える範囲が空。クライアントは入室後に必ず AOI を送る
         const p3 = await createPlayer('__test_vis_p3');
         await sleep(200);
 
-        const received: { x: number; z: number }[] = [];
+        const initPos: unknown[] = [];
+        const enterEvents: AoiEntry[] = [];
         p3.socket.onmatchdata = (md: MatchData) => {
-            if (md.op_code === OP_INIT_POS && md.presence?.session_id === p1.sessionId) {
-                received.push(JSON.parse(new TextDecoder().decode(md.data)));
-            }
+            if (md.op_code === OP_INIT_POS && md.presence?.session_id === p1.sessionId) initPos.push(md);
+            if (md.op_code === OP_AOI_ENTER) enterEvents.push(...parseEnter(md));
         };
 
-        // p1が初期位置送信 → AOI未設定のp3にも届くはず
         await p1.socket.sendMatchState(p1.matchId, OP_INIT_POS, JSON.stringify({ x: 5, z: 5, ry: 0 }));
         await sleep(300);
+        expect(initPos.length).toBe(0);
+        expect(enterEvents.length).toBe(0);
 
-        expect(received.length).toBe(1);
-        expect(received[0].x).toBe(5);
-        expect(received[0].z).toBe(5);
+        await sendAOI(p3, 30, 30, 34, 34);
+        await sleep(300);
+        const p1Enter = enterEvents.find(e => e.sessionId === p1.sessionId);
+        expect(p1Enter).toBeDefined();
+        expect(p1Enter!.x).toBe(5);
+        expect(p1Enter!.z).toBe(5);
 
-        cleanup(p3);
+        await cleanup(p3);
     });
 
     it('双方向: p1のAOI変更でp2のENTER/LEAVEを受信', async () => {
@@ -619,16 +687,7 @@ describe('Nakama AOI 表示/非表示テスト', () => {
         await sendAOI(p1, 58, 58, 63, 63);
         await sleep(200);
 
-        const events: { type: 'ENTER' | 'LEAVE'; sessionId: string }[] = [];
-        p1.socket.onmatchdata = (md: MatchData) => {
-            const payload = JSON.parse(new TextDecoder().decode(md.data));
-            if (md.op_code === OP_AOI_ENTER && payload.sessionId === p2.sessionId) {
-                events.push({ type: 'ENTER', sessionId: payload.sessionId });
-            }
-            if (md.op_code === OP_AOI_LEAVE && payload.sessionId === p2.sessionId) {
-                events.push({ type: 'LEAVE', sessionId: payload.sessionId });
-            }
-        };
+        const events = recordEnterLeave(p1, p2);
 
         // p1のAOIをp2が見える範囲に拡大 → ENTER
         await sendAOI(p1, 30, 30, 34, 34);
@@ -666,16 +725,7 @@ describe('Nakama AOI 連続移動テスト', () => {
         await sendAOI(p2, 31, 31, 33, 33);
         await sleep(200);
 
-        const events: { type: 'ENTER' | 'LEAVE'; sessionId: string }[] = [];
-        p2.socket.onmatchdata = (md: MatchData) => {
-            const payload = JSON.parse(new TextDecoder().decode(md.data));
-            if (md.op_code === OP_AOI_ENTER && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'ENTER', sessionId: payload.sessionId });
-            }
-            if (md.op_code === OP_AOI_LEAVE && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'LEAVE', sessionId: payload.sessionId });
-            }
-        };
+        const events = recordEnterLeave(p2, p1);
 
         // p1がチャンク境界をまたいで少しずつ移動（クリック移動のシミュレーション）
         // チャンク0→16→32 と段階的に移動
@@ -697,16 +747,7 @@ describe('Nakama AOI 連続移動テスト', () => {
         await sendAOI(p2, 31, 31, 33, 33);
         await sleep(200);
 
-        const events: { type: 'ENTER' | 'LEAVE'; sessionId: string }[] = [];
-        p2.socket.onmatchdata = (md: MatchData) => {
-            const payload = JSON.parse(new TextDecoder().decode(md.data));
-            if (md.op_code === OP_AOI_ENTER && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'ENTER', sessionId: payload.sessionId });
-            }
-            if (md.op_code === OP_AOI_LEAVE && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'LEAVE', sessionId: payload.sessionId });
-            }
-        };
+        const events = recordEnterLeave(p2, p1);
 
         // p1がチャンク32からAOI外へ段階的に移動
         const steps = [50, 100, 200, 300, 500];
@@ -728,16 +769,7 @@ describe('Nakama AOI 連続移動テスト', () => {
         await sendAOI(p2, 58, 58, 63, 63);
         await sleep(200);
 
-        const events: { type: 'ENTER' | 'LEAVE'; sessionId: string }[] = [];
-        p2.socket.onmatchdata = (md: MatchData) => {
-            const payload = JSON.parse(new TextDecoder().decode(md.data));
-            if (md.op_code === OP_AOI_ENTER && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'ENTER', sessionId: payload.sessionId });
-            }
-            if (md.op_code === OP_AOI_LEAVE && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'LEAVE', sessionId: payload.sessionId });
-            }
-        };
+        const events = recordEnterLeave(p2, p1);
 
         // p1が移動しながらp2がAOIを変更（移動中のAOI更新シミュレーション）
         await p1.socket.sendMatchState(p1.matchId, OP_MOVE_TARGET, JSON.stringify({ x: 10, z: 10 }));
@@ -769,16 +801,7 @@ describe('Nakama AOI 連続移動テスト', () => {
         await p1.socket.sendMatchState(p1.matchId, OP_INIT_POS, JSON.stringify({ x: -32, z: 0, ry: 0 }));
         await sleep(200);
 
-        const events: { type: 'ENTER' | 'LEAVE'; sessionId: string }[] = [];
-        p2.socket.onmatchdata = (md: MatchData) => {
-            const payload = JSON.parse(new TextDecoder().decode(md.data));
-            if (md.op_code === OP_AOI_ENTER && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'ENTER', sessionId: payload.sessionId });
-            }
-            if (md.op_code === OP_AOI_LEAVE && payload.sessionId === p1.sessionId) {
-                events.push({ type: 'LEAVE', sessionId: payload.sessionId });
-            }
-        };
+        const events = recordEnterLeave(p2, p1);
 
         // p1がチャンク30→31→32→33→34 と1チャンクずつ移動
         // 各ステップでMOVE_TARGET + AOI更新を送信（修正後のクライアント動作を再現）
@@ -847,13 +870,13 @@ describe('Nakama AOI 境界値テスト', () => {
         // 端のチャンク(63,63)内のブロック
         const gx = 63 * CHUNK_SIZE + 1; // = 1009
         const gz = 63 * CHUNK_SIZE + 1;
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx, gz, blockId: 1, r: 128, g: 128, b: 128, a: 255 }));
+        await sendBlock(p1, { gx, gz, blockId: 1, r: 128, g: 128, b: 128, a: 255 });
         await sleep(500);
 
         expect(received.length).toBeGreaterThanOrEqual(1);
 
         // 後片付け
-        await p1.socket.rpc('setBlock', JSON.stringify({ gx, gz, blockId: 0, r: 0, g: 0, b: 0, a: 0 }));
+        await sendBlock(p1, { gx, gz, blockId: 0, r: 0, g: 0, b: 0, a: 0 });
     });
 });
 

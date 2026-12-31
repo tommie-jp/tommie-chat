@@ -212,11 +212,11 @@ describe('オセロ WebSocket 通知テスト', { timeout: 30_000 }, () => {
         expect(data.turn).toBe(1);
 
         // WebSocket 通知を待つ
-        const updateA = await waitForOthelloUpdate(playerA, u => u.status === 'playing');
+        const updateA = await waitForOthelloUpdate(playerA, u => u.gameId === gameId && u.status === 'playing');
         expect(updateA.gameId).toBe(gameId);
         expect(updateA.white).toBe(playerB.userId);
 
-        const updateB = await waitForOthelloUpdate(playerB, u => u.status === 'playing');
+        const updateB = await waitForOthelloUpdate(playerB, u => u.gameId === gameId && u.status === 'playing');
         expect(updateB.gameId).toBe(gameId);
     });
 

@@ -1440,6 +1440,7 @@ type matchState struct {
 	Presences        map[string]runtime.Presence          // sessionID -> Presence
 	Positions        map[string]*playerPos               // sessionID -> 位置
 	PendingAOIEnter  map[string][]map[string]interface{} // recipientSID -> 未送信 AOI_ENTER エントリ
+	PendingFarMoves  map[string]farMove                  // senderSID -> 遠い人へまだ送っていない最後の移動 (far_moves.go)
 	PendingInit      map[string]*playerPos               // sessionID -> joinMatch metadata から取得した初期位置
 	PrevSIDs         map[string]string                   // sessionID -> 前回セッションID（ゴーストキック用）
 	Rates            map[string]*sessionRate              // sessionID -> レートリミッター
@@ -1467,6 +1468,7 @@ func (m *worldMatch) MatchInit(ctx context.Context, logger runtime.Logger, db *s
 		Presences:       make(map[string]runtime.Presence),
 		Positions:       make(map[string]*playerPos),
 		PendingAOIEnter: make(map[string][]map[string]interface{}),
+		PendingFarMoves: make(map[string]farMove),
 		PendingInit:     make(map[string]*playerPos),
 		PrevSIDs:        make(map[string]string),
 		Rates:           make(map[string]*sessionRate),
@@ -2126,15 +2128,12 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 				worldPlayersCache[sid] = &worldPlayerEntry{SessionID: sid, X: p.X, Z: p.Z, RY: p.RY, TextureUrl: p.TextureUrl, DisplayName: p.DisplayName}
 				worldPlayersMu.Unlock()
 			}
-			// 送信者のチャンク位置がAOI内のプレイヤーにだけ送信（距離ベース間引き）
+			// 送信者のチャンク位置がAOI内のプレイヤーにだけ送信。
+			// 1 回しか届かない通知なので間引かない。前の移動が残っていれば、この位置を上書きしないよう捨てる
+			delete(ms.PendingFarMoves, sid)
 			if p, ok := ms.Positions[sid]; ok {
-				near, far := ms.collectAOITargetsNearFar(sid, p.CX, p.CZ)
-				data := msg.GetData()
-				if len(near) > 0 {
-					dispatcher.BroadcastMessage(op, data, near, msg, true)
-				}
-				if len(far) > 0 && tick%3 == 0 {
-					dispatcher.BroadcastMessage(op, data, far, msg, true)
+				if targets := ms.collectAOITargets(sid, p.CX, p.CZ); len(targets) > 0 {
+					dispatcher.BroadcastMessage(op, msg.GetData(), targets, msg, true)
 				}
 			}
 			continue
@@ -2221,7 +2220,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 					}
 				}
 			}
-			// AOIフィルタ + 距離ベース間引き: near=毎tick(10Hz), far=3tickごと(3.3Hz)
+			// AOIフィルタ + 距離ベース間引き: near=毎tick(10Hz), far=最後の位置だけを3tickごと(3.3Hz)
 			if p, ok := ms.Positions[sid]; ok {
 				near, far := ms.collectAOITargetsNearFar(sid, p.CX, p.CZ)
 				data := msg.GetData()
@@ -2229,10 +2228,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 					logf("snd moveTarget sid=%s near=%d\n", shortSID(sid), len(near))
 					dispatcher.BroadcastMessage(op, data, near, msg, true)
 				}
-				if len(far) > 0 && tick%3 == 0 {
-					logf("snd moveTarget sid=%s far=%d\n", shortSID(sid), len(far))
-					dispatcher.BroadcastMessage(op, data, far, msg, true)
-				}
+				ms.holdFarMove(sid, data, far)
 			}
 			continue
 		}
@@ -2518,11 +2514,12 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			continue
 		}
 
-		// その他のメッセージは全員にブロードキャスト
-		if err := dispatcher.BroadcastMessage(op, msg.GetData(), nil, msg, true); err != nil {
-			logger.Warn("BroadcastMessage error: %v", err)
-		}
+		// クライアントが送ってよいものは上ですべて処理した。残りはサーバー専用の opcode (S→C) か未知のもので、
+		// 中継するとシステムメッセージや NPC の位置を偽装できるので捨てる
+		logf("WARN drop opcode=%d sid=%s\n", op, shortSID(sid))
 	}
+
+	ms.flushFarMoves(dispatcher, tick)
 
 	// AOI_ENTER バッファ: 距離順ソート + ドリップ送信（最大 aoiEnterMaxPerTick 件/tick/受信者）
 	if len(ms.PendingAOIEnter) > 0 {
@@ -2937,7 +2934,7 @@ func rpcSyncChunks(ctx context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.N
 		Hash  string `json:"hash"`
 		Table []int  `json:"table"`
 	}
-	var diff []chunkResp
+	diff := []chunkResp{} // nil だと差分なしのとき JSON が null になる
 	total := 0
 
 	for cx := req.MinCX; cx <= req.MaxCX; cx++ {
