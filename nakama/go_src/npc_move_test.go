@@ -138,18 +138,30 @@ func TestNpcMove_StandsOnBothSidesOfView(t *testing.T) {
 	}
 }
 
-// 相手の場所がふさがっていても、散歩の行き先や休む場所は重ねない
+// 休んでいる間は、ほかの NPC と重ならない (歩いて横を通り過ぎるのはよい)
 func TestNpcMove_RestsApart(t *testing.T) {
-	ms := npcMoveRoom(t, map[string]*playerPos{"u1": npcPlayer(200, 200)})
-	ms.Npcs = newNpcActorsForTest()
-	shiro, kita := ms.Npcs[0], ms.Npcs[1]
-	shiro.def = &npcDef{ID: "npc:shiro", X: npcKita.X, Z: npcKita.Z}
-	shiro.walk.x, shiro.walk.z = npcKita.X, npcKita.Z
-	shiro.walk.restUntil = npcT0.Add(time.Hour)
-	kita.walk.restUntil = npcT0.Add(time.Hour)
-	npcRun(ms, &npcFakeDispatcher{}, npcT0, 20*time.Second)
-	if gap := math.Hypot(shiro.walk.x-kita.walk.x, shiro.walk.z-kita.walk.z); gap < npcGap-0.05 {
-		t.Errorf("重なったまま休んでいる: %.2f", gap)
+	for try := 0; try < 50; try++ { // 行き先は乱数で決まる
+		ms := npcMoveRoom(t, map[string]*playerPos{"u1": npcPlayer(200, 200)})
+		ms.Npcs = newNpcActorsForTest()
+		shiro, kita := ms.Npcs[0], ms.Npcs[1]
+		shiro.def = &npcDef{ID: "npc:shiro", X: npcKita.X, Z: npcKita.Z}
+		shiro.walk.x, shiro.walk.z = npcKita.X, npcKita.Z
+		shiro.walk.restUntil = npcT0.Add(time.Hour)
+		kita.walk.restUntil = npcT0.Add(time.Hour)
+		now, rested := npcT0, 0
+		for i := 0; i < 200; i++ {
+			now = npcRun(ms, &npcFakeDispatcher{}, now, npcMoveTicks*100*time.Millisecond)
+			if kita.walk.moving || (kita.walk.x == npcKita.X && kita.walk.z == npcKita.Z) {
+				continue // 歩いている途中か、まだ動き出していない
+			}
+			rested++
+			if gap := math.Hypot(shiro.walk.x-kita.walk.x, shiro.walk.z-kita.walk.z); gap < npcGap-0.05 {
+				t.Fatalf("重なったまま休んでいる: %.2f", gap)
+			}
+		}
+		if rested == 0 {
+			t.Fatal("重なった場所から動かない")
+		}
 	}
 }
 
