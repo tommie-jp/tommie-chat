@@ -13,7 +13,7 @@ case "${1:-}" in
         echo "  VPS に tommieChat をデプロイします"
         echo ""
         echo "実行内容:"
-        echo "  0. PostgreSQL（16 系）と nginx のイメージ更新、既存コンテナの停止"
+        echo "  0. PostgreSQL と nginx のイメージ取得、既存コンテナの停止"
         echo "  1. ファイアウォール設定"
         echo "  2. スワップ設定（2GB 以下の場合）"
         echo "  3. Docker インストール"
@@ -195,18 +195,17 @@ echo "  project name: ${CURRENT_PROJECT}"
 # ── bind mount 衝突検査（destructive な操作の前に実行） ──
 preflight_bind_mount_check "$SCRIPT_DIR" "$CURRENT_PROJECT"
 
-# ── PostgreSQL / nginx イメージの更新 ──
-# postgres:16-alpine と nginx:alpine は最新を指すタグだが、手元にイメージがあると up では更新されない。
-# 毎回取得して脆弱性の修正を取り込む（PostgreSQL は 16 系の中の更新なのでデータ移行は不要）。
-# 停止時間を延ばさないようコンテナを止める前に取得し、失敗しても手元のイメージで続行する。
-# 初回デプロイ（docker や .env が無い）では、後の up が最新を取得するので不要。
+# ── PostgreSQL / nginx イメージの事前取得 ──
+# イメージは docker-compose.yml で digest 固定している。digest を更新したデプロイで
+# 停止時間が延びないよう、コンテナを止める前に取得しておく。
+# 取得できなければ起動もできないので、稼働中のコンテナを止める前にここで中断する。
+# 初回デプロイ（docker や .env が無い）では、後の up が取得するので不要。
 if command -v docker &>/dev/null && [ -f .env ]; then
-    step "PostgreSQL / nginx イメージの更新"
-    if docker compose -f docker-compose.yml -f docker-compose.prod.yml pull --quiet postgres web; then
-        echo "✅ postgres / nginx イメージを確認しました（更新があれば取得済み）"
-    else
-        warn "postgres / nginx イメージの一部を取得できませんでした。手元のイメージで続行します"
+    step "PostgreSQL / nginx イメージの事前取得"
+    if ! docker compose -f docker-compose.yml -f docker-compose.prod.yml pull --quiet --policy missing postgres web; then
+        fail "postgres / nginx イメージを取得できませんでした（稼働中のコンテナは止めていません）"
     fi
+    echo "✅ postgres / nginx イメージは取得済みです"
 fi
 
 if [ -f docker-compose.prod.yml ]; then

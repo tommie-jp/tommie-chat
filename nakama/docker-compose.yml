@@ -17,7 +17,8 @@
 services:
   # --- PostgreSQL データベース ---
   postgres:
-    image: postgres:16-alpine
+    # 確認済みのイメージを本番でも使うため digest で固定する（更新手順: docs/40 §9.7）
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     env_file:
       - .env # POSTGRES_PASSWORD をコンテナ env として注入（argv 露出回避）
     environment:
@@ -120,7 +121,8 @@ services:
   # --- Web フロントエンド配信 ---
   # 開発時: Vite devサーバー (host.docker.internal:3000) へリバースプロキシ
   web:
-    image: nginx:alpine
+    # digest で固定（postgres と同じ理由）
+    image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     restart: "no"
     depends_on:
       nakama:
