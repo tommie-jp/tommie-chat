@@ -191,6 +191,9 @@ export const ja = {
     // --- Ping グラフ ---
     "ping.disconnected": "回線切断中",
 
+    // --- AI の NPC ---
+    "npc.ai_notice": "{name}は AI です。近くでの発言は、返事を作るために外部の AI サービス (Anthropic) へ送られます。",
+
     // --- 言語 ---
     "lang.label": "言語",
 } as const;

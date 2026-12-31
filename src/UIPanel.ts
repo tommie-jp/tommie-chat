@@ -4,6 +4,7 @@ import { fnv1a64, CHUNK_SIZE } from "./WorldConstants";
 import { prof } from "./Profiler";
 import { t, getLang, setLang, applyI18n } from "./i18n";
 import type { Lang } from "./i18n";
+import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList } from "./utils";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
@@ -1799,7 +1800,8 @@ export function setupHtmlUI(game: GameScene): void {
     };
 
     /** 表示名が空なら @username（@だけ色付き）、あればそのまま（白色）を返す */
-    const resolveDisplayLabel = (displayName: string, username: string, sessionId?: string, flagsOverride?: { hasGoogle?: boolean; isAdmin?: boolean }): { text: string; color: string; suffix: string } => {
+    const resolveDisplayLabel = (displayName: string, username: string, sessionId?: string, flagsOverride?: { hasGoogle?: boolean; isAdmin?: boolean; isAi?: boolean }): { text: string; color: string; suffix: string } => {
+        if (flagsOverride?.isAi) return { text: displayName || username, color: "white", suffix: AI_NPC_SUFFIX };
         const uidColorInput = document.getElementById("uidColorInput") as HTMLInputElement | null;
         const color = uidColorInput?.value ?? "#00bbfa";
         // 同一UUIDが複数セッションあればサフィックスを付与
@@ -1865,7 +1867,7 @@ export function setupHtmlUI(game: GameScene): void {
                     if (pc) { pc.hasGoogle = m.hasGoogle ?? pc.hasGoogle; pc.isAdmin = m.isAdmin ?? pc.isAdmin; }
                     if (entry) userMap.set(m.sessionId, { ...entry, hasGoogle: m.hasGoogle ?? entry.hasGoogle, isAdmin: m.isAdmin ?? entry.isAdmin });
                 }
-                const lbl = resolveDisplayLabel(effDn, effUname, m.sessionId, { hasGoogle: m.hasGoogle, isAdmin: m.isAdmin });
+                const lbl = resolveDisplayLabel(effDn, effUname, m.sessionId, { hasGoogle: m.hasGoogle, isAdmin: m.isAdmin, isAi: m.isAi });
                 const chatName = lbl.text + lbl.suffix;
                 const chatNameColor = m.nameColor ?? entry?.nameColor;
                 addChatHistory(chatName, m.text, chatNameColor, m.userId, m.ts, /*prepend=*/true);
@@ -1879,8 +1881,13 @@ export function setupHtmlUI(game: GameScene): void {
         });
     };
 
+    const loadAiNpcs = () => {
+        game.aiNpcSystem.load(game.currentWorldId).catch((e) => console.warn("aiNpcSystem.load:", e));
+    };
+
     // 部屋切替時は履歴をクリアし、パネル表示中なら再フェッチ
     game.onWorldChanged.push(() => {
+        loadAiNpcs();
         const list = document.getElementById("chat-history-list");
         if (list) while (list.firstChild) list.removeChild(list.firstChild);
         seenChatKeys.clear();
@@ -2292,7 +2299,7 @@ export function setupHtmlUI(game: GameScene): void {
         }
     });
 
-    game.nakama.onChatMessage = (username, text, userId, senderSid, ts, hasGoogle, isAdmin, displayName, nameColor) => {
+    game.nakama.onChatMessage = (username, text, userId, senderSid, ts, hasGoogle, isAdmin, displayName, nameColor, isAi) => {
         // 認証フラグ・表示名を userMap / profileCache に反映（チャットが profileResponse より早く届く場合のレース回避）
         if (senderSid) {
             const pc = profileCache.get(senderSid);
@@ -2317,7 +2324,7 @@ export function setupHtmlUI(game: GameScene): void {
         const effDn = (displayName && displayName !== "") ? displayName : (entry?.displayName ?? "");
         const effUname = entry?.username ?? username;
         // resolveDisplayLabel に flags オーバーライドを渡す（userMap 未反映でもアイコンが出る）
-        const lbl = resolveDisplayLabel(effDn, effUname, senderSid, { hasGoogle, isAdmin });
+        const lbl = resolveDisplayLabel(effDn, effUname, senderSid, { hasGoogle, isAdmin, isAi });
         const chatName = lbl.text + lbl.suffix;
         const chatNameColor = nameColor ?? entry?.nameColor;
         addChatHistory(chatName, text, chatNameColor, userId, ts);
@@ -2970,6 +2977,7 @@ export function setupHtmlUI(game: GameScene): void {
             addServerLog(t("log.login_success"), srvInfo);
             // 部屋のチャット履歴を遅延フェッチ（パネル表示中のみ実行）
             chatLoader.fn?.();
+            loadAiNpcs();
             // getServerInfo で取得した Google Client ID をクライアント OAuth に設定
             {
                 const cid = game.nakama.googleClientId;
@@ -3910,6 +3918,7 @@ export function setupHtmlUI(game: GameScene): void {
         scheduleRenderUserList();
         game.remoteAvatars.forEach(av => av.dispose());
         game.remoteAvatars.clear();
+        game.aiNpcSystem.clear();
         if (loginStatus) { loginStatus.style.color = "#00dd55"; loginStatus.style.fontWeight = "bold"; loginStatus.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)"; loginStatus.textContent = t("logout.done"); setTimeout(() => { loginStatus.textContent = ""; loginStatus.style.fontWeight = ""; loginStatus.style.textShadow = ""; }, 3000); }
         if (loginBtn) { loginBtn.style.background = "#28a74580"; loginBtn.style.display = ""; }
         { const di = document.getElementById("displayNameInput") as HTMLInputElement | null; if (di) { di.disabled = true; di.value = ""; di.placeholder = t("displayname.placeholder.disabled"); } }

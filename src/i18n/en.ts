@@ -193,6 +193,9 @@ export const en: Record<keyof typeof ja, string> = {
     // --- Ping Graph ---
     "ping.disconnected": "Disconnected",
 
+    // --- AI NPC ---
+    "npc.ai_notice": "{name} is an AI. What you say nearby is sent to an external AI service (Anthropic) to create replies.",
+
     // --- Language ---
     "lang.label": "Language",
 } as const;

@@ -93,12 +93,19 @@ services:
             --runtime.env MAX_DISPLAY_NAME_LEN=30 `# 表示名文字数上限` \
             --runtime.env MAX_TEXTURE_URL_LEN=128 `# テクスチャURL長上限[bytes]` \
             --runtime.env MAX_ARRAY_SIZE=100 `# 配列リクエスト要素数上限` \
+            --runtime.env NPC_AI_WORLDS=0 `# AI の NPC を置く部屋番号（カンマ区切り、空で無効）` \
+            --runtime.env NPC_AI_USER_INTERVAL_SEC=5 `# NPC: 1人が次に返事をもらえるまで[秒]` \
+            --runtime.env NPC_AI_USER_DAILY=100 `# NPC: 1人の1日の回数` \
+            --runtime.env NPC_AI_ROOM_PER_MIN=10 `# NPC: 部屋の1分の回数` \
+            --runtime.env NPC_AI_CONCURRENCY=4 `# NPC: API の同時呼び出し数` \
+            --runtime.env NPC_AI_DAILY_USD=0.5 `# NPC: 1日の費用の上限[ドル]` \
+            --runtime.env NPC_AI_TIMEOUT_SEC=10 `# NPC: API を待つ時間[秒]` \
             --runtime.env ENABLE_TEST_RPC=true `# dev専用: テスト用RPC有効（本番はprod.ymlでfalse）` \
             --runtime.env MINIO_ENDPOINT=minio:9000 `# MinIO S3 API` \
             --runtime.env MINIO_USE_SSL=false \
             --socket.server_key tommie-chat
             # 以下は env_file 経由で Go plugin が os.Getenv() から取得（argv 露出回避）:
-            #   ADMIN_UIDS / ADMIN_EMAILS / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+            #   ADMIN_UIDS / ADMIN_EMAILS / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / ANTHROPIC_API_KEY
     restart: "no"
     stop_grace_period: 10s # SIGTERM後の猶予時間
     depends_on:

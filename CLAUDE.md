@@ -44,6 +44,7 @@ bash nakama/doVersionUp.sh [X.Y.Z]   # public/js/app-init.js と package.json �
 | `SpriteAvatarSystem.ts` | 2D sprite avatar rendering (32x32 spritesheet)                          |
 | `AvatarSystem.ts`       | 3D mesh avatar (legacy)                                                 |
 | `NPCSystem.ts`          | NPC アバター（自動歩行・自動チャット）                                  |
+| `AiNpcSystem.ts`        | AI の NPC の表示（位置はサーバーが決める）                              |
 | `CloudSystem.ts`        | 空の雲メッシュ                                                          |
 | `Minimap.ts`            | 2Dミニマップ（DynamicTextureでチャンク表示）                            |
 | `ChunkDB.ts`            | IndexedDB chunk cache                                                   |

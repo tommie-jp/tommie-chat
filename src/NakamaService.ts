@@ -1,5 +1,6 @@
 import { Client, Session, Socket, MatchData, MatchPresenceEvent, Notification } from "@heroiclabs/nakama-js";
 import { prof } from "./Profiler";
+import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
 // MatchLoop のメッセージキューで処理。同一接続内で送信順が保証される。
@@ -132,7 +133,7 @@ export class NakamaService {
 
     get selfMatchId(): string | null { return this.matchId; }
 
-    onChatMessage?: (username: string, text: string, userId: string, sessionId: string, ts: number, hasGoogle?: boolean, isAdmin?: boolean, displayName?: string, nameColor?: string) => void;
+    onChatMessage?: (username: string, text: string, userId: string, sessionId: string, ts: number, hasGoogle?: boolean, isAdmin?: boolean, displayName?: string, nameColor?: string, isAi?: boolean) => void;
     onSystemMessage?: (type: string, username: string, userId: string, sessionId: string, uidCount: number, nameColor: string, ts: number, displayName?: string, hasGoogle?: boolean, isAdmin?: boolean) => void;
     onMatchPresenceJoin?: (sessionId: string, userId: string, username: string) => void;
     onMatchPresenceLeave?: (sessionId: string, userId: string, username: string) => void;
@@ -211,8 +212,8 @@ export class NakamaService {
             this.onPlayersAOIResponse?.(players);
         }},
         [OP_CHAT]: { name: "CHAT", fn: (p) => {
-            const chat = p as { text: string; username: string; userId: string; sessionId: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string };
-            this.onChatMessage?.(chat.username ?? "", chat.text ?? "", chat.userId ?? "", chat.sessionId ?? "", chat.ts ?? 0, chat.hg, chat.ad, chat.dn, chat.nc);
+            const chat = p as { text: string; username: string; userId: string; sessionId: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string; ai?: boolean };
+            this.onChatMessage?.(chat.username ?? "", chat.text ?? "", chat.userId ?? "", chat.sessionId ?? "", chat.ts ?? 0, chat.hg, chat.ad, chat.dn, chat.nc, chat.ai);
         }},
         [OP_SYSTEM_MSG]: { name: "SYS_MSG", fn: (p) => {
             const sys = p as { type: string; username: string; userId: string; sessionId?: string; uidCount?: number; nameColor?: string; ts?: number; displayName?: string; hg?: boolean; ad?: boolean };
@@ -1001,15 +1002,28 @@ export class NakamaService {
         } finally { _end(); }
     }
 
+    /** 部屋にいる AI の NPC を取得する。取得できなければ空 (NPC なしで続ける) */
+    async getNpcs(worldId: number): Promise<AiNpc[]> {
+        const _end = prof("NakamaService.getNpcs");
+        try {
+            if (!this.socket) return [];
+            const result = await this.socket.rpc("getNpcs", JSON.stringify({ worldId }));
+            return result?.payload ? parseNpcList(JSON.parse(result.payload)) : [];
+        } catch (e) {
+            console.warn("NakamaService.getNpcs:", e);
+            return [];
+        } finally { _end(); }
+    }
+
     // 指定ワールドの最新チャット履歴（最大 20 件）を取得
-    async getRecentChat(worldId: number): Promise<{ username: string; text: string; userId: string; sessionId: string; ts: number; hasGoogle?: boolean; isAdmin?: boolean; displayName?: string; nameColor?: string }[]> {
+    async getRecentChat(worldId: number): Promise<{ username: string; text: string; userId: string; sessionId: string; ts: number; hasGoogle?: boolean; isAdmin?: boolean; displayName?: string; nameColor?: string; isAi?: boolean }[]> {
         const _end = prof("NakamaService.getRecentChat");
         try {
             if (!this.socket) return [];
             try {
                 const result = await this.socket.rpc("getRecentChat", JSON.stringify({ worldId }));
                 if (!result?.payload) return [];
-                const data = JSON.parse(result.payload) as { messages?: { username?: string; text?: string; userId?: string; sessionId?: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string }[] };
+                const data = JSON.parse(result.payload) as { messages?: { username?: string; text?: string; userId?: string; sessionId?: string; ts?: number; hg?: boolean; ad?: boolean; dn?: string; nc?: string; ai?: boolean }[] };
                 return (data.messages ?? []).map(m => ({
                     username: m.username ?? "",
                     text: m.text ?? "",
@@ -1020,6 +1034,7 @@ export class NakamaService {
                     isAdmin: m.ad,
                     displayName: m.dn,
                     nameColor: m.nc,
+                    isAi: m.ai,
                 }));
             } catch (e) {
                 console.warn("NakamaService.getRecentChat:", e);

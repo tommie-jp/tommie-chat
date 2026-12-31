@@ -1435,6 +1435,7 @@ func (r *chatHistoryRing) snapshot() [][]byte {
 // matchState はマッチの状態（プレイヤーごとのAOI管理）
 type matchState struct {
 	WorldID          int                                  // このマッチのワールドID
+	Npc              *npcRoom                             // AI の NPC の状態（NPC のいない部屋は nil）
 	AOIs             map[string]*playerAOI               // sessionID -> AOI
 	Presences        map[string]runtime.Presence          // sessionID -> Presence
 	Positions        map[string]*playerPos               // sessionID -> 位置
@@ -1476,6 +1477,7 @@ func (m *worldMatch) MatchInit(ctx context.Context, logger runtime.Logger, db *s
 		PlayerListCountSub:  make(map[string]int),
 		ChunkViewers:        make(map[[2]int]map[string]bool),
 		OthelloSubs:         make(map[string]bool),
+		Npc:                 newNpcRoom(wid),
 	}, 10, label
 }
 
@@ -1505,7 +1507,7 @@ func (m *worldMatch) MatchJoinAttempt(ctx context.Context, logger runtime.Logger
 		ms.PendingInit[newSID] = &playerPos{
 			X: x, Z: z, RY: ry,
 			TextureUrl:  sanitizeTextureUrl(metadata["tx"]),
-			DisplayName: sanitizeText(metadata["dn"]),
+			DisplayName: sanitizeText(truncateRunes(metadata["dn"], maxDisplayNameLen)),
 			LoginTime:   metadata["lt"],
 			CharCol:     cc,
 			CharRow:     cr,
@@ -2441,41 +2443,29 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			rate.chatCount++
 			if rate.chatCount > rateLimitChat { rate.chatDrop++; continue }
 			// チャットメッセージ: 全員にブロードキャスト（AOIフィルタなし）
-			// クライアントは {"text":"..."} を送信。サーバーは username/userId を付与して転送
+			// クライアントは {"text":"..."} を送信。本文以外の項目は受け取らない (chat_message.go)
 			raw := msg.GetData()
-			var chatMsg map[string]interface{}
-			if err := json.Unmarshal(raw, &chatMsg); err != nil {
+			text, err := parseChatText(raw)
+			if err != nil {
 				logger.Warn("opChat json.Unmarshal error: %v, raw=%s", err, string(raw))
 				continue
 			}
-			// テキストのバリデーション: 長さ制限 → 制御文字除去 → HTMLエスケープ
-			if text, ok := chatMsg["text"].(string); ok {
-				runes := []rune(text)
-				if len(runes) > maxChatLen { runes = runes[:maxChatLen] }
-				cleaned := strings.Map(func(r rune) rune {
-					if unicode.IsControl(r) && r != '\n' { return -1 }
-					return r
-				}, string(runes))
-				chatMsg["text"] = html.EscapeString(cleaned)
+			p, ok := ms.Presences[sid]
+			if !ok { continue }
+			now := time.Now()
+			cleaned := cleanChatText(text, maxChatLen)
+			chatMsg := newPlayerChatMessage(cleaned, p.GetUsername(), p.GetUserId(), sid, ms.Positions[sid], now)
+			enriched, err := json.Marshal(chatMsg)
+			if err != nil {
+				logger.Warn("opChat json.Marshal error: %v", err)
+				continue
 			}
-			if p, ok := ms.Presences[sid]; ok {
-				chatMsg["username"] = p.GetUsername()
-				chatMsg["userId"] = p.GetUserId()
-				chatMsg["sessionId"] = sid
-				chatMsg["ts"] = time.Now().UnixMilli()
-				if pos, ok := ms.Positions[sid]; ok {
-					if pos.DisplayName != "" { chatMsg["dn"] = pos.DisplayName }
-					if pos.NameColor != "" { chatMsg["nc"] = pos.NameColor }
-					if pos.HasGoogle { chatMsg["hg"] = true }
-					if pos.IsAdmin { chatMsg["ad"] = true }
-				}
-				enriched, _ := json.Marshal(chatMsg)
-				logger.Info("opChat broadcast sid=%s len=%d text=%v", sid, len(enriched), chatMsg["text"])
-				if err := dispatcher.BroadcastMessage(opChat, enriched, nil, nil, true); err != nil {
-					logger.Warn("opChat BroadcastMessage error: %v", err)
-				}
-				chatHistoryGet(ms.WorldID).append(enriched)
+			logger.Info("opChat broadcast sid=%s len=%d text=%v", sid, len(enriched), chatMsg.Text)
+			if err := dispatcher.BroadcastMessage(opChat, enriched, nil, nil, true); err != nil {
+				logger.Warn("opChat BroadcastMessage error: %v", err)
 			}
+			chatHistoryGet(ms.WorldID).append(enriched)
+			npcOnChat(nk, dispatcher, ms, sid, cleaned, now)
 			continue
 		}
 
@@ -2672,6 +2662,14 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 	}
 	if err := json.Unmarshal([]byte(data), &sig); err == nil {
 		switch sig.Type {
+		case "npcChat":
+			// AI の NPC の返事（npc_ai.go の goroutine から届く）
+			var npc npcChatPayload
+			if err := json.Unmarshal(sig.Payload, &npc); err != nil {
+				logf("npcChat json.Unmarshal error: %v\n", err)
+				break
+			}
+			npcDeliver(ms, dispatcher, npc.UID, npc.Text, time.Now())
 		case "othelloUpdate":
 			// オセロ購読者のみに配信
 			var targets []runtime.Presence
@@ -5216,6 +5214,9 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	// 累計ログインカウンターをDBから復元
 	loadLoginCounter(ctx, nk, logger)
 
+	// AI の NPC（部屋の match を作る前に設定する）
+	initNpcAI(ctx, nk)
+
 	if err := initializer.RegisterMatch("world", func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule) (runtime.Match, error) {
 		return &worldMatch{}, nil
 	}); err != nil {
@@ -5253,6 +5254,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getAccountStatus", rpcGetAccountStatus},
 		{"getInitialAvatarIndex", rpcGetInitialAvatarIndex},
 		{"getRecentChat", rpcGetRecentChat},
+		{"getNpcs", rpcGetNpcs},
 		{"othelloCreate", rpcOthelloCreate},
 		{"othelloJoin", rpcOthelloJoin},
 		{"othelloMove", rpcOthelloMove},

@@ -25,6 +25,8 @@ import { CloudSystem } from "./CloudSystem";
 import { AvatarSystem } from "./AvatarSystem";
 import { SpriteAvatarSystem } from "./SpriteAvatarSystem";
 import { NPCSystem } from "./NPCSystem";
+import { AiNpcSystem } from "./AiNpcSystem";
+import { showToast } from "./Toast";
 import { AOIManager } from "./AOIManager";
 import { setupHtmlUI } from "./UIPanel";
 import { setupDebugOverlay } from "./DebugOverlay";
@@ -165,6 +167,7 @@ export class GameScene {
     spriteAvatarSystem!: SpriteAvatarSystem;
     cloudSystem!: CloudSystem;
     npcSystem!: NPCSystem;
+    aiNpcSystem!: AiNpcSystem;
     aoiManager!: AOIManager;
     /** デバイダー移動時のコールバック */
     onDividerMove: (() => void)[] = [];
@@ -756,6 +759,14 @@ export class GameScene {
         this.npcSystem.setAvatarDepth(this.avatarDepth);
         // NPC メッシュ・タイマーは setEnabled(true) で遅延生成
 
+        // AI の NPC（位置はサーバーが決める）
+        this.aiNpcSystem = new AiNpcSystem(
+            this.spriteAvatarSystem,
+            this.remoteSpeeches,
+            (worldId) => this.nakama.getNpcs(worldId),
+            (npc) => showToast({ text: t("npc.ai_notice").replace("{name}", npc.name) }),
+        );
+
         // AOIマネージャー
         this.aoiManager = new AOIManager(
             this.scene, this.nakama,
@@ -1059,6 +1070,7 @@ export class GameScene {
             const _t2 = performance.now();
             // NPC アニメーション
             this.npcSystem.update(deltaTime);
+            this.aiNpcSystem.update(camAlpha, this.playerBox.position.x, this.playerBox.position.z);
 
             this.camSpecLight.direction = this.camera.getDirection(Vector3.Forward());
 

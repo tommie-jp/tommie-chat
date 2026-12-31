@@ -101,9 +101,17 @@ services:
             --runtime.env MAX_DISPLAY_NAME_LEN=30 \
             --runtime.env MAX_TEXTURE_URL_LEN=128 \
             --runtime.env MAX_ARRAY_SIZE=100 \
+            --runtime.env NPC_AI_WORLDS=${NPC_AI_WORLDS:-} \
+            --runtime.env NPC_AI_USER_INTERVAL_SEC=5 \
+            --runtime.env NPC_AI_USER_DAILY=100 \
+            --runtime.env NPC_AI_ROOM_PER_MIN=10 \
+            --runtime.env NPC_AI_CONCURRENCY=4 \
+            --runtime.env NPC_AI_DAILY_USD=${NPC_AI_DAILY_USD:-0.5} \
+            --runtime.env NPC_AI_TIMEOUT_SEC=10 \
             --runtime.env ENABLE_TEST_RPC=false
+            # NPC_AI_WORLDS は .env に書いたサーバーだけで有効になる（空なら AI の NPC は出ない）
             # 以下は env_file 経由で Go plugin が os.Getenv() から取得（argv 露出回避）:
-            #   ADMIN_UIDS / ADMIN_EMAILS / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+            #   ADMIN_UIDS / ADMIN_EMAILS / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / ANTHROPIC_API_KEY
 
   web:
     restart: unless-stopped
