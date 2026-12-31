@@ -281,8 +281,9 @@
             color: #ffe14d;
             text-shadow: 1px 0 #3a2500, -1px 0 #3a2500, 0 1px #3a2500, 0 -1px #3a2500, 1px 1px 2px #3a2500;
         }
-        /* パネルの最大化中は、上端のタブバーに重なるので隠す */
-        body.panel-maximized #gold-display { display: none; }
+        /* 最大化したパネルが開いている間は、上端のタブバーに重なるので隠す。
+           panel-maximized だけでは、パネルを閉じても (次に開いたときも) 付いたままなので足りない */
+        body.panel-maximized.tab-panel-active #gold-display { display: none; }
 
         /* ===== ミニマップ ===== */
         #minimap-container {
