@@ -8,6 +8,7 @@ import {
     cellIndex, animRange, worldDirToSpriteDir,
     buildTransparentPNG, sampleBgColor, type SheetInfo
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
+import { isWalking, stillTime } from "./ServerWalk";
 import { prof } from "./Profiler";
 
 const NORMAL_COLOR = new Color4(1, 1, 1, 1);
@@ -32,6 +33,8 @@ interface SpriteAvatarData {
     charRow: number;
     currentDir: number;
     isMoving: boolean;
+    /** 動きが止まってからの時間 (ms) */
+    stillMs: number;
     prevX: number;
     prevZ: number;
     spriteBaseY: number;  // sprite.position.y の基準値（ジャンプ演出用）
@@ -248,7 +251,7 @@ export class SpriteAvatarSystem {
         const data: SpriteAvatarData = {
             sprite: s, root, standBase, namePlane, nameUpdate, goldUpdate, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
             sheetInfo: info, charCol, charRow,
-            currentDir: 0, isMoving: false,
+            currentDir: 0, isMoving: false, stillMs: 0,
             prevX: x, prevZ: z,
             spriteBaseY: s.height / 2, jumpStart: 0, jumpDuration: 0, jumpHeight: 0,
         };
@@ -300,9 +303,10 @@ export class SpriteAvatarSystem {
             }
         }
 
-        const moving = dx * dx + dz * dz > 0.0001;
+        data.stillMs = stillTime(data.stillMs, Math.hypot(dx, dz), this.scene.getEngine().getDeltaTime());
 
-        if (moving) {
+        if (data.isMoving && data.stillMs > 0 && isWalking(data.stillMs)) return; // 一瞬の途切れ。向きも足もそのまま
+        if (data.stillMs === 0) {
             // スタンドベースを移動方向に向ける
             const targetAngle = Math.atan2(dx, dz) + Math.PI;
             root.rotation.y = targetAngle;
