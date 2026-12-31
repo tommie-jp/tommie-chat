@@ -43,14 +43,14 @@ type npcDef struct {
 	TextureURL string   `json:"textureUrl"`
 	CharCol    int      `json:"charCol"`
 	CharRow    int      `json:"charRow"`
-	calledBy   []string // この文字列が発言にあれば、名前を呼ばれたとみなす
+	calledBy   []string // この文字列 (英字は小文字で書く) が発言にあれば、名前を呼ばれたとみなす
 }
 
 // 初期位置 (0,0) からは 5 マスより離し、入室しただけの人の発言には反応しないようにする
 var npcKita = npcDef{
 	ID: "npc:kita", Name: "キタちゃん", X: 8, Z: 8, Radius: 5,
 	TextureURL: "/avatars/001-pipo-nekonin001.png",
-	calledBy:   []string{"キタちゃん", "きたちゃん"},
+	calledBy:   []string{"キタちゃん", "きたちゃん", "kita"},
 }
 
 func (d *npcDef) isNear(p *playerPos) bool {
@@ -59,6 +59,7 @@ func (d *npcDef) isNear(p *playerPos) bool {
 }
 
 func (d *npcDef) isCalled(text string) bool {
+	text = strings.ToLower(text)
 	for _, name := range d.calledBy {
 		if strings.Contains(text, name) {
 			return true

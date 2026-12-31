@@ -194,7 +194,7 @@ export const en: Record<keyof typeof ja, string> = {
     "ping.disconnected": "Disconnected",
 
     // --- AI NPC ---
-    "npc.ai_notice": "{name} is an AI. What you say nearby is sent to an external AI service (Anthropic) to create replies.",
+    "npc.ai_notice": "{name} (Kita) is an AI. What you say nearby is sent to an external AI service (Anthropic) to create replies. When other people are nearby, say \"Kita\" to get a reply.",
 
     // --- Language ---
     "lang.label": "Language",

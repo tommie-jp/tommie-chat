@@ -37,6 +37,7 @@ func TestNpcShouldReply(t *testing.T) {
 		{"近くに 1 人だけなら名前なしで返す", npcRoom{}, "こんにちは", "u1", 1, npcT0, true},
 		{"2 人いて名前なしなら返さない", npcRoom{}, "こんにちは", "u1", 2, npcT0, false},
 		{"2 人いても名前を呼べば返す", npcRoom{}, "ねえキタちゃん", "u1", 2, npcT0, true},
+		{"英字の名前は大文字と小文字を区別しない", npcRoom{}, "Hey KITA, how are you?", "u1", 2, npcT0, true},
 		{"直前に返事した相手には続けて返す", replied, "それで？", "u1", 2, npcT0.Add(30 * time.Second), true},
 		{"30 秒を過ぎたら返さない", replied, "それで？", "u1", 2, npcT0.Add(31 * time.Second), false},
 		{"別の人の会話には割り込まない", replied, "それで？", "u2", 2, npcT0.Add(time.Second), false},

@@ -764,7 +764,7 @@ export class GameScene {
             this.spriteAvatarSystem,
             this.remoteSpeeches,
             (worldId) => this.nakama.getNpcs(worldId),
-            (npc) => showToast({ text: t("npc.ai_notice").replace("{name}", npc.name) }),
+            (npc) => showToast({ text: t("npc.ai_notice").replaceAll("{name}", npc.name) }),
         );
 
         // AOIマネージャー
