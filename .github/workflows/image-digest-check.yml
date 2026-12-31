@@ -1,0 +1,42 @@
+name: Image digest check
+
+# 固定した PostgreSQL / nginx のイメージが古くなったら Issue で知らせる。
+# 自動では更新しない。更新手順は docs/40-デプロイ手順.md §9.7。
+on:
+  schedule:
+    - cron: "17 0 * * 1" # 毎週月曜 9:17 (日本時間)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: image-digest-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_TITLE: "PostgreSQL / nginx のイメージに更新があります"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare pinned digests with the latest images
+        run: .github/scripts/check-image-digests.sh > report.md
+      - name: Open, update or close the issue
+        run: |
+          number=$(gh issue list --state open --limit 200 --json number,title \
+            --jq 'map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty')
+          if [ -s report.md ]; then
+            printf '\n更新手順: docs/40-デプロイ手順.md の「PostgreSQL / nginx イメージの更新」\n' >> report.md
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file report.md
+            else
+              gh issue create --title "$ISSUE_TITLE" --body-file report.md
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "固定したイメージが最新になったため閉じます。"
+          fi
