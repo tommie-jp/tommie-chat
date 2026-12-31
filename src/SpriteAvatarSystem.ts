@@ -8,7 +8,6 @@ import {
     cellIndex, animRange, worldDirToSpriteDir,
     buildTransparentPNG, sampleBgColor, type SheetInfo
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
-import { formatGold } from "./GoldDisplay";
 import { prof } from "./Profiler";
 
 /** 名札の 1 行分の高さ (画像の px) */
@@ -656,7 +655,7 @@ export class SpriteAvatarSystem {
         tbGold.topInPixels = NAME_LINE_PX;
         adt.addControl(tbGold);
         const updateGold = (gold: number | null) => {
-            tbGold.text = gold === null ? "" : formatGold(gold);
+            tbGold.text = gold === null ? "" : String(gold);
             // 頭に重ならないよう、増えた 1 行分だけ名札ごと上げる (吹き出しも一緒に上がる)
             namePlane.position.y = baseY + (gold === null ? 0 : NAME_LINE_PX * (nameH / nameTexH));
         };
