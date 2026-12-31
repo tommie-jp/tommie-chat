@@ -39,7 +39,7 @@ export class TreasureSystem {
         private readonly claim: (id: string) => Promise<TreasureClaim | null>,
         /** 自分が取れた。gold は増えた後の所持数 */
         private readonly onFound: (gold: number | null) => void,
-        /** ほかの人か、自分のほかの画面が取れた */
+        /** 近くで、ほかの人か、自分のほかの画面が取れた */
         private readonly onFoundElsewhere: () => void,
     ) {}
 

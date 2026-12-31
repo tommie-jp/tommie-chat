@@ -47,6 +47,8 @@ export interface TreasureBoxView {
 const PICKUP_RADIUS = 1.5;
 /** この距離 (マス) まで近づいたら名前が読める */
 const NAME_RADIUS = 5;
+/** ほかの人が取った音は、この距離 (マス) までの人にだけ聞こえる */
+const HEARING_RADIUS = 10;
 /** 取得に失敗したとき、次に試すまでの時間 (ms) */
 const CLAIM_RETRY_MS = 3000;
 
@@ -62,6 +64,8 @@ export class TreasureChest {
     private timer: ReturnType<typeof setTimeout> | undefined;
     private isRemoved = false;
     private isNameNear = false;
+    /** プレイヤーまでの距離 (マス)。まだ分からない間は遠いとみなす */
+    private distance = Infinity;
 
     constructor(
         private readonly treasure: Treasure,
@@ -70,7 +74,7 @@ export class TreasureChest {
         private readonly claim: (id: string) => Promise<TreasureClaim | null>,
         /** 自分が取れた。gold は増えた後の所持数 */
         private readonly onFound: (gold: number | null) => void,
-        /** ほかの人か、自分のほかの画面が取れた */
+        /** 近くで、ほかの人か、自分のほかの画面が取れた */
         private readonly onFoundElsewhere: () => void,
     ) {
         const isEmpty = treasure.waitMs > 0;
@@ -94,20 +98,20 @@ export class TreasureChest {
         if (this.state === "empty") return;
         const isMyClaim = gain?.isMine && this.state === "claiming"; // 取得の返事が後から届き、そこで onFound を呼ぶ
         this.box.open(gain);
-        if (gain && !isMyClaim) this.onFoundElsewhere();
+        if (gain && !isMyClaim && this.distance <= HEARING_RADIUS) this.onFoundElsewhere();
         this.waitForRefill(waitMs);
     }
 
     /** 毎フレーム呼ぶ。宝に近づいたら取る */
     update(playerX: number, playerZ: number): void {
-        const distance = Math.hypot(playerX - this.treasure.x, playerZ - this.treasure.z);
-        const isNameNear = distance <= NAME_RADIUS;
+        this.distance = Math.hypot(playerX - this.treasure.x, playerZ - this.treasure.z);
+        const isNameNear = this.distance <= NAME_RADIUS;
         if (isNameNear !== this.isNameNear) {
             this.isNameNear = isNameNear;
             this.box.setNear(isNameNear);
         }
         if (this.state === "claiming" || this.state === "empty") return;
-        if (distance > PICKUP_RADIUS) {
+        if (this.distance > PICKUP_RADIUS) {
             this.state = "ready";
             return;
         }

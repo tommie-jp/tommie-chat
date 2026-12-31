@@ -146,7 +146,7 @@ describe("TreasureSystem", () => {
         sys.onTaken("chest002", 30000, others);
         expect(box.open).toHaveBeenCalledTimes(1);
         expect(box.open).toHaveBeenCalledWith(others);
-        expect(onFoundElsewhere).toHaveBeenCalledTimes(1);
+        expect(onFoundElsewhere).not.toHaveBeenCalled(); // 遠いので音は鳴らさない
         expect(onFound).not.toHaveBeenCalled();
         sys.update(17.5, -22.5);
         expect(claim).not.toHaveBeenCalled();
@@ -201,10 +201,22 @@ describe("TreasureSystem", () => {
     test("自分がほかの画面で取ったときは、自分の色で額を出し、小さい音を鳴らす", async () => {
         const { sys, box, onFound, onFoundElsewhere } = setup(first);
         await sys.load(0);
+        sys.update(17.5, -20);
         sys.onTaken("chest002", 30000, mine);
         expect(box.open.mock.calls).toEqual([[mine]]);
         expect(onFoundElsewhere).toHaveBeenCalledTimes(1);
         expect(onFound).not.toHaveBeenCalled();
+    });
+
+    test("ほかの人が取った音は、箱から 10 マス以内にいるときだけ鳴らす。額はどこでも出す", async () => {
+        for (const [z, times] of [[-12.5, 1], [-12.4, 0]]) {
+            const { sys, box, onFoundElsewhere } = setup(first);
+            await sys.load(0);
+            sys.update(17.5, z);
+            sys.onTaken("chest002", 30000, others);
+            expect(onFoundElsewhere).toHaveBeenCalledTimes(times);
+            expect(box.open.mock.calls).toEqual([[others]]);
+        }
     });
 
     test("この部屋にない宝の知らせは無視する", async () => {
