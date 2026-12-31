@@ -32,3 +32,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    ignore:
+      # PostgreSQL のメジャー更新は既存データを読めなくなり、ダンプと復元が必要。
+      # 版の書き換えだけでは本番の DB が起動しなくなるため、手作業で計画して行う。
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
