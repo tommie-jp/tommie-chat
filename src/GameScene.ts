@@ -26,7 +26,10 @@ import { AvatarSystem } from "./AvatarSystem";
 import { SpriteAvatarSystem } from "./SpriteAvatarSystem";
 import { NPCSystem } from "./NPCSystem";
 import { AiNpcSystem } from "./AiNpcSystem";
-import { showToast } from "./Toast";
+import { TreasureSystem } from "./TreasureSystem";
+import { TreasureBox } from "./TreasureBox";
+import { playTreasureSound } from "./TreasureSound";
+import { showCenterDialog, showToast } from "./Toast";
 import { AOIManager } from "./AOIManager";
 import { setupHtmlUI } from "./UIPanel";
 import { setupDebugOverlay } from "./DebugOverlay";
@@ -171,6 +174,7 @@ export class GameScene {
     cloudSystem!: CloudSystem;
     npcSystem!: NPCSystem;
     aiNpcSystem!: AiNpcSystem;
+    treasureSystem!: TreasureSystem;
     aoiManager!: AOIManager;
     /** デバイダー移動時のコールバック */
     onDividerMove: (() => void)[] = [];
@@ -776,6 +780,14 @@ export class GameScene {
             (npcId) => this.nakama.sendNpcNotice(npcId),
         );
 
+        // 宝物（位置と、取得済みかはサーバーが決める）
+        this.treasureSystem = new TreasureSystem(
+            new TreasureBox(this.scene),
+            (worldId) => this.nakama.getTreasure(worldId),
+            (id) => this.nakama.claimTreasure(id),
+            () => { playTreasureSound(); showCenterDialog(t("treasure.found"), 3000); },
+        );
+
         // AOIマネージャー
         this.aoiManager = new AOIManager(
             this.scene, this.nakama,
@@ -1080,6 +1092,7 @@ export class GameScene {
             // NPC アニメーション
             this.npcSystem.update(deltaTime);
             this.aiNpcSystem.update(deltaTime, camAlpha, this.playerBox.position.x, this.playerBox.position.z);
+            this.treasureSystem.update(this.playerBox.position.x, this.playerBox.position.z);
 
             this.camSpecLight.direction = this.camera.getDirection(Vector3.Forward());
 

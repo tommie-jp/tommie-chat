@@ -37,13 +37,14 @@ let notifLoadPromise: Promise<void> | null = null;
 // フォールバック（WebAudio 不可の環境）
 let notifAudioEl: HTMLAudioElement | null = null;
 
-function isNotifSoundEnabled(): boolean {
+export function isNotifSoundEnabled(): boolean {
     const m = document.cookie.match(/(?:^|; )notifSound=([^;]*)/);
     const v = m ? decodeURIComponent(m[1]) : "on";
     return v !== "off";
 }
 
-function ensureNotifCtx(): AudioContext | null {
+/** 通知音と共用の AudioContext。使えないブラウザでは null */
+export function ensureNotifCtx(): AudioContext | null {
     if (notifAudioCtx) return notifAudioCtx;
     try {
         const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

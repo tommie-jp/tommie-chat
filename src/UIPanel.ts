@@ -1880,13 +1880,15 @@ export function setupHtmlUI(game: GameScene): void {
         });
     };
 
-    const loadAiNpcs = () => {
+    /** 部屋にサーバーが置いた物 (AI の NPC と宝物) を読み込む */
+    const loadRoomObjects = () => {
         game.aiNpcSystem.load(game.currentWorldId).catch((e) => console.warn("aiNpcSystem.load:", e));
+        game.treasureSystem.load(game.currentWorldId).catch((e) => console.warn("treasureSystem.load:", e));
     };
 
     // 部屋切替時は履歴をクリアし、パネル表示中なら再フェッチ
     game.onWorldChanged.push(() => {
-        loadAiNpcs();
+        loadRoomObjects();
         const list = document.getElementById("chat-history-list");
         if (list) while (list.firstChild) list.removeChild(list.firstChild);
         seenChatKeys.clear();
@@ -2979,7 +2981,7 @@ export function setupHtmlUI(game: GameScene): void {
             addServerLog(t("log.login_success"), srvInfo);
             // 部屋のチャット履歴を遅延フェッチ（パネル表示中のみ実行）
             chatLoader.fn?.();
-            loadAiNpcs();
+            loadRoomObjects();
             // getServerInfo で取得した Google Client ID をクライアント OAuth に設定
             {
                 const cid = game.nakama.googleClientId;
@@ -3069,7 +3071,7 @@ export function setupHtmlUI(game: GameScene): void {
             game.nakama.onMatchReconnect = () => {
                 console.log("UIPanel match reconnected");
                 game.connectionState = "connected";
-                loadAiNpcs();
+                loadRoomObjects();
                 addServerLog(t("log.match_reconnect"), t("log.match_reconnect.detail"));
                 // 自分自身をプレイヤーリストに displayName 付きで再登録
                 {
@@ -3926,6 +3928,7 @@ export function setupHtmlUI(game: GameScene): void {
         game.remoteAvatars.forEach(av => av.dispose());
         game.remoteAvatars.clear();
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
+        game.treasureSystem.clear();
         if (loginStatus) { loginStatus.style.color = "#00dd55"; loginStatus.style.fontWeight = "bold"; loginStatus.style.textShadow = "0 1px 2px rgba(0,0,0,0.4)"; loginStatus.textContent = t("logout.done"); setTimeout(() => { loginStatus.textContent = ""; loginStatus.style.fontWeight = ""; loginStatus.style.textShadow = ""; }, 3000); }
         if (loginBtn) { loginBtn.style.background = "#28a74580"; loginBtn.style.display = ""; }
         { const di = document.getElementById("displayNameInput") as HTMLInputElement | null; if (di) { di.disabled = true; di.value = ""; di.placeholder = t("displayname.placeholder.disabled"); } }
