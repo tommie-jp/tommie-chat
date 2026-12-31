@@ -1442,6 +1442,8 @@ type matchState struct {
 	Presences        map[string]runtime.Presence          // sessionID -> Presence
 	Positions        map[string]*playerPos               // sessionID -> 位置
 	PendingAOIEnter  map[string][]map[string]interface{} // recipientSID -> 未送信 AOI_ENTER エントリ
+	Joining          map[string]time.Time                // sessionID -> 入室を許可した時刻。MatchJoin がまだの人 (early_messages.go)
+	EarlyMessages    []runtime.MatchData                 // 入室の処理より先に届いたメッセージ (early_messages.go)
 	PendingFarMoves  map[string]farMove                  // senderSID -> 遠い人へまだ送っていない最後の移動 (far_moves.go)
 	PendingInit      map[string]*playerPos               // sessionID -> joinMatch metadata から取得した初期位置
 	PrevSIDs         map[string]string                   // sessionID -> 前回セッションID（ゴーストキック用）
@@ -1535,6 +1537,7 @@ func (m *worldMatch) MatchJoinAttempt(ctx context.Context, logger runtime.Logger
 		}
 	}
 
+	ms.expectJoin(newSID, time.Now())
 	return state, true, ""
 }
 
@@ -1608,6 +1611,7 @@ func (m *worldMatch) MatchJoin(ctx context.Context, logger runtime.Logger, db *s
 
 		ms.AOIs[sid] = &playerAOI{-1, -1, -1, -1}
 		ms.Presences[sid] = p
+		delete(ms.Joining, sid)
 
 		// 認証フラグを算出（クライアントへアイコン表示するため）
 		af := computeAuthFlags(ctx, nk, uid)
@@ -1716,6 +1720,7 @@ func (m *worldMatch) MatchLeave(ctx context.Context, logger runtime.Logger, db *
 	for _, p := range presences {
 		sid := p.GetSessionId()
 		ms.Npc.leave(sid)
+		delete(ms.Joining, sid)
 		// 退出プレイヤーの位置を取得し、そのチャンクをAOIに含む他プレイヤーへAOI_LEAVEを通知
 		if pos, ok := ms.Positions[sid]; ok {
 			cx, cz := pos.CX, pos.CZ
@@ -1951,7 +1956,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 			r.chatDrop = 0; r.blockDrop = 0; r.moveDrop = 0
 		}
 	}
-	for _, msg := range messages {
+	for _, msg := range ms.messagesFromJoined(messages, time.Now()) {
 		sid := msg.GetSessionId()
 		op := msg.GetOpCode()
 

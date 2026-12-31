@@ -89,6 +89,9 @@ services:
             --metrics.prometheus_port 9100 \
             --runtime.env NAKAMA_VERSION=3.43.1 \
             --match.input_queue_size 8192 \
+            --match.call_queue_size 8192 \
+            --match.join_attempt_queue_size 1024 \
+            --tracker.event_queue_size 16384 \
             --socket.outgoing_queue_size 2048 \
             --socket.max_request_size_bytes 131072 \
             --runtime.max_count 8192 \

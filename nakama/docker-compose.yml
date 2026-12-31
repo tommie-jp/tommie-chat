@@ -77,6 +77,9 @@ services:
             --metrics.prometheus_port 9100 `# Prometheusポート[番号]` \
             --runtime.env NAKAMA_VERSION=3.43.1 \
             --match.input_queue_size 8192 `# tick毎メッセージキュー[件](default128)` \
+            --match.call_queue_size 8192 `# 入退室の処理待ち[件](default128)。あふれるとワールドごと閉じる` \
+            --match.join_attempt_queue_size 1024 `# 入室の判定待ち[件](default128)` \
+            --tracker.event_queue_size 16384 `# 入退室の通知待ち[件](default1024)。あふれると退室が伝わらない` \
             --socket.outgoing_queue_size 2048 `# 接続毎送信バッファ[件](default64)` \
             --socket.max_message_size_bytes 65536 `# 送信メッセージ上限[bytes](default4096)` \
             --socket.max_request_size_bytes 131072 `# 受信メッセージ上限[bytes](default131072)` \
