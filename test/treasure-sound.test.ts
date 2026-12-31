@@ -6,6 +6,7 @@ import { playTreasureSound } from "../src/TreasureSound";
 
 function fakeContext(state: string) {
     const oscillators: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] = [];
+    const setValueAtTime = vi.fn();
     const ctx = {
         state,
         currentTime: 10,
@@ -16,9 +17,9 @@ function fakeContext(state: string) {
             oscillators.push(osc);
             return osc;
         }),
-        createGain: vi.fn(() => ({ gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn() })),
+        createGain: vi.fn(() => ({ gain: { setValueAtTime, exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn() })),
     };
-    return { ctx, oscillators };
+    return { ctx, oscillators, volume: () => setValueAtTime.mock.calls[0][0] as number };
 }
 
 describe("playTreasureSound", () => {
@@ -49,6 +50,17 @@ describe("playTreasureSound", () => {
         toast.isNotifSoundEnabled.mockReturnValue(false);
         playTreasureSound();
         expect(ctx.createOscillator).not.toHaveBeenCalled();
+    });
+
+    test("ほかの人が取ったときは、同じ曲を小さく鳴らす", () => {
+        const loud = fakeContext("running");
+        const quiet = fakeContext("running");
+        toast.ensureNotifCtx.mockReturnValueOnce(loud.ctx).mockReturnValueOnce(quiet.ctx);
+        playTreasureSound();
+        playTreasureSound(true);
+        expect(quiet.oscillators.length).toBe(loud.oscillators.length);
+        expect(quiet.volume()).toBeGreaterThan(0.01);
+        expect(quiet.volume()).toBeLessThan(loud.volume() / 2);
     });
 
     test("音を使えないブラウザでもエラーにしない", () => {

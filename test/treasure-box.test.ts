@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { NullEngine, Scene, StandardMaterial, TransformNode, FreeCamera, Vector3 } from "@babylonjs/core";
+import { NullEngine, PickingInfo, PointerEventTypes, PointerInfo, Scene, type IMouseEvent, StandardMaterial, TransformNode, FreeCamera, Vector3 } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TreasureBox } from "../src/TreasureBox";
@@ -14,7 +14,7 @@ vi.mock("@babylonjs/core", async (load) => {
 });
 const modelSource = () => new Uint8Array(readFileSync("public/models/treasure/treasure_chest.glb"));
 
-const texts = { found: () => "見つけた", rest: (sec: number) => `あと ${sec} 秒` };
+const texts = { found: (gold: number) => `${gold} 見つけた`, foundByOther: (gold: number) => `${gold} 取られた`, rest: (sec: number) => `あと ${sec} 秒` };
 
 describe("TreasureBox", () => {
     let scene: Scene;
@@ -33,10 +33,10 @@ describe("TreasureBox", () => {
 
     test("表示するまで読み込まず、2 回表示しても読み込みは 1 回だけ", async () => {
         mocks.importMesh.mockClear();
-        const box = new TreasureBox(scene, texts);
+        const box = new TreasureBox(scene, texts, false);
         expect(mocks.importMesh).not.toHaveBeenCalled();
-        box.show(17.5, -22.5, false);
-        box.show(1, 2, false);
+        box.show("chest001", 17.5, -22.5, false);
+        box.show("chest001", 1, 2, false);
         await loaded();
         expect(mocks.importMesh).toHaveBeenCalledTimes(1);
         expect(root().position.asArray()).toEqual([1, 0, 2]);
@@ -46,12 +46,12 @@ describe("TreasureBox", () => {
     });
 
     test("開けると札が出る。3 秒後に札と金貨が消え、箱は残る。戻すと金貨が見える", async () => {
-        const box = new TreasureBox(scene, texts);
-        box.show(0, 0, false);
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
         await loaded();
         vi.useFakeTimers();
-        box.open(true);
-        expect(mocks.label.show).toHaveBeenCalledWith("見つけた");
+        box.open({ amount: 70, isMine: true });
+        expect(mocks.label.show).toHaveBeenLastCalledWith("70 見つけた", "blue");
         mocks.label.hide.mockClear();
         vi.advanceTimersByTime(2999);
         expect(mocks.label.hide).not.toHaveBeenCalled();
@@ -65,25 +65,30 @@ describe("TreasureBox", () => {
         expect(coins()!.isEnabled()).toBe(true);
     });
 
-    test("ほかの人が開けたときは、札を出さずに同じ動きをする", async () => {
-        const box = new TreasureBox(scene, texts);
-        box.show(0, 0, false);
+    test("ほかの人が開けたときは、額を別の色の札で出す。額が分からなければ札なし。動きは同じ", async () => {
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
         await loaded();
         vi.useFakeTimers();
+        box.open({ amount: 30, isMine: false });
+        expect(mocks.label.show).toHaveBeenLastCalledWith("30 取られた", "green");
+        vi.advanceTimersByTime(3000);
+        expect(coins()!.isEnabled()).toBe(false);
+        box.refill();
         mocks.label.show.mockClear();
-        box.open(false);
+        box.open(null);
         expect(mocks.label.show).not.toHaveBeenCalled();
         vi.advanceTimersByTime(3000);
         expect(coins()!.isEnabled()).toBe(false);
     });
 
     test("残り時間の札を 3 秒だけ出す。秒は切り上げ、箱は閉じたまま", async () => {
-        const box = new TreasureBox(scene, texts);
-        box.show(0, 0, false);
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
         await loaded();
         vi.useFakeTimers();
         box.showRest(44001);
-        expect(mocks.label.show).toHaveBeenLastCalledWith("あと 45 秒");
+        expect(mocks.label.show).toHaveBeenLastCalledWith("あと 45 秒", "blue");
         expect(lid()!.rotation.x).toBe(0);
         mocks.label.hide.mockClear();
         vi.advanceTimersByTime(3000);
@@ -92,32 +97,84 @@ describe("TreasureBox", () => {
     });
 
     test("空で表示すると、ふたが開いて金貨がない。読み込みが後から終わっても同じ", async () => {
-        const box = new TreasureBox(scene, texts);
-        box.show(0, 0, true);
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, true);
         await loaded();
         await vi.waitFor(() => expect(coins()!.isEnabled()).toBe(false));
         expect(lid()!.rotation.x).toBeLessThan(-1);
-        box.show(0, 0, false);
+        box.show("chest001", 0, 0, false);
         expect(coins()!.isEnabled()).toBe(true);
         expect(lid()!.rotation.x).toBe(0);
     });
 
     test("開けた直後に別の部屋の宝を表示したら、前の金貨を消すタイマーは働かない", async () => {
-        const box = new TreasureBox(scene, texts);
-        box.show(0, 0, false);
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
         await loaded();
         vi.useFakeTimers();
-        box.open(true);
-        box.show(5, 5, false);
+        box.open({ amount: 70, isMine: true });
+        box.show("chest001", 5, 5, false);
         vi.advanceTimersByTime(5000);
         expect(coins()!.isEnabled()).toBe(true);
+    });
+
+    /** 箱の上 (isOver) か外へ、マウスを動かす */
+    const movePointer = (isOver: boolean, pointerType = "mouse") => {
+        vi.spyOn(scene, "pick").mockImplementation((_x, _y, filter) => {
+            const pick = new PickingInfo();
+            pick.hit = isOver && scene.meshes.some((m) => filter!(m, 0));
+            return pick;
+        });
+        scene.onPointerObservable.notifyObservers(
+            new PointerInfo(PointerEventTypes.POINTERMOVE, { pointerType } as unknown as IMouseEvent, null), PointerEventTypes.POINTERMOVE,
+        );
+    };
+
+    test("マウスを載せている間だけ、名前を出す", async () => {
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
+        await loaded();
+        mocks.label.show.mockClear();
+        movePointer(true);
+        movePointer(true);
+        expect(mocks.label.show.mock.calls).toEqual([["chest001", "blue"]]);
+        mocks.label.hide.mockClear();
+        movePointer(false);
+        expect(mocks.label.hide).toHaveBeenCalledTimes(1);
+    });
+
+    test("名前を出しているときに取ると、額の札に替わり、3 秒後に名前へ戻る", async () => {
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
+        await loaded();
+        vi.useFakeTimers();
+        movePointer(true);
+        box.open({ amount: 70, isMine: true });
+        expect(mocks.label.show).toHaveBeenLastCalledWith("70 見つけた", "blue");
+        vi.advanceTimersByTime(3000);
+        expect(mocks.label.show).toHaveBeenLastCalledWith("chest001", "blue");
+    });
+
+    test("近づいて名前を出すのは、マウスのない端末だけ", () => {
+        mocks.label.show.mockClear();
+        const pc = new TreasureBox(scene, texts, false);
+        pc.show("chest001", 0, 0, false);
+        pc.setNear(true);
+        expect(mocks.label.show).not.toHaveBeenCalled();
+        const phone = new TreasureBox(scene, texts, true);
+        phone.show("chest002", 0, 0, false);
+        phone.setNear(true);
+        expect(mocks.label.show.mock.calls).toEqual([["chest002", "blue"]]);
+        mocks.label.hide.mockClear();
+        phone.setNear(false);
+        expect(mocks.label.hide).toHaveBeenCalled();
     });
 
     test("モデルを読み込めなければ、警告を出して黄色い立方体で代える", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         mocks.importMesh.mockRejectedValueOnce(new Error("404"));
-        const box = new TreasureBox(scene, texts);
-        box.show(0, 0, false);
+        const box = new TreasureBox(scene, texts, false);
+        box.show("chest001", 0, 0, false);
         await vi.waitFor(() => expect(scene.getMeshByName("treasureBoxFallback")?.parent).toBe(root()));
         expect(warn).toHaveBeenCalledTimes(1);
         box.hide();

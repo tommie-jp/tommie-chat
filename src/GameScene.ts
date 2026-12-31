@@ -783,16 +783,18 @@ export class GameScene {
 
         // 宝物（位置と、取れるかどうかはサーバーが決める）
         this.treasureSystem = new TreasureSystem(
-            new TreasureBox(this.scene, {
-                found: () => t("treasure.found"),
+            () => new TreasureBox(this.scene, {
+                found: (gold) => t("treasure.found").replaceAll("{gold}", String(gold)),
+                foundByOther: (gold) => t("treasure.foundByOther").replaceAll("{gold}", String(gold)),
                 rest: (sec) => t("treasure.rest").replaceAll("{sec}", String(sec)),
-            }),
-            (worldId) => this.nakama.getTreasure(worldId),
+            }, matchMedia("(hover: none)").matches),
+            (worldId) => this.nakama.getTreasures(worldId),
             (id) => this.nakama.claimTreasure(id),
             (gold) => {
                 playTreasureSound();
                 showGold(gold);
             },
+            () => playTreasureSound(true),
         );
 
         // AOIマネージャー

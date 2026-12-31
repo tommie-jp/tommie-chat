@@ -1,6 +1,6 @@
 import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode } from "@babylonjs/core";
 
-const TEX_WIDTH = 384;
+const TEX_WIDTH = 480;
 const TEX_HEIGHT = 72;
 /** 画像の 1px のワールド単位。文字の高さは約 0.2 マスになる */
 const PX_TO_WORLD = 1 / 150;
@@ -12,8 +12,13 @@ const FRAME_LAYERS = [
     { inset: 4, radius: 10, color: "#ffffff" },
     { inset: 8, radius: 6, color: "#0a0f2c" },
 ];
+const BODY = { inset: 10, radius: 4 };
 /** 地の色 (上から下へ) */
-const BODY = { inset: 10, radius: 4, top: "#2f49a8", bottom: "#101a55" };
+const BODY_COLORS = {
+    blue: { top: "#2f49a8", bottom: "#101a55" },
+    green: { top: "#2f8a4a", bottom: "#0d4020" },
+};
+export type LabelColor = keyof typeof BODY_COLORS;
 const TEXT_SHADOW_PX = 2;
 /** 地面からの高さ。開いたふたの上 */
 const LABEL_Y = 1.35;
@@ -65,8 +70,8 @@ export class TreasureLabel {
         this.plane.setEnabled(false);
     }
 
-    show(text: string): void {
-        this.draw(text);
+    show(text: string, color: LabelColor): void {
+        this.draw(text, color);
         this.plane.setEnabled(true);
     }
 
@@ -74,15 +79,15 @@ export class TreasureLabel {
         this.plane.setEnabled(false);
     }
 
-    private draw(text: string): void {
+    private draw(text: string, color: LabelColor): void {
         const ctx = this.texture.getContext() as unknown as CanvasRenderingContext2D;
         ctx.clearRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
         ctx.font = FONT;
         const width = Math.min(TEX_WIDTH, ctx.measureText(text).width + PADDING_X * 2);
-        for (const { inset, radius, color } of FRAME_LAYERS) fillRoundedRect(ctx, width, inset, radius, color);
+        for (const layer of FRAME_LAYERS) fillRoundedRect(ctx, width, layer.inset, layer.radius, layer.color);
         const body = ctx.createLinearGradient(0, BODY.inset, 0, TEX_HEIGHT - BODY.inset);
-        body.addColorStop(0, BODY.top);
-        body.addColorStop(1, BODY.bottom);
+        body.addColorStop(0, BODY_COLORS[color].top);
+        body.addColorStop(1, BODY_COLORS[color].bottom);
         fillRoundedRect(ctx, width, BODY.inset, BODY.radius, body);
 
         ctx.textAlign = "center";

@@ -6,7 +6,7 @@ import { t, getLang, setLang, applyI18n } from "./i18n";
 import type { Lang } from "./i18n";
 import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList } from "./utils";
-import { parseGold, showGold } from "./GoldDisplay";
+import { isGold, parseGold, showGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import type { Notification } from "@heroiclabs/nakama-js";
@@ -2424,7 +2424,9 @@ export function setupHtmlUI(game: GameScene): void {
         if (game.remoteAvatars.has(sessionId)) game.remoteTargets.set(sessionId, { x, z });
     };
     game.nakama.onNpcMove = (npcId, x, z) => game.aiNpcSystem.moveTo(npcId, x, z);
-    game.nakama.onTreasureTaken = (id, waitMs) => game.treasureSystem.onTaken(id, waitMs);
+    game.nakama.onTreasureTaken = (id, waitMs, amount, uid) => {
+        game.treasureSystem.onTaken(id, waitMs, isGold(amount) ? { amount, isMine: uid === game.currentUserId } : null);
+    };
     game.nakama.onAvatarChange = (sessionId: string, textureUrl: string, charCol: number, charRow: number) => {
         console.log(`rcv avatarChange sid=${sessionId.slice(0, 8)} textureUrl=${textureUrl} cc=${charCol} cr=${charRow}`);
         if (sessionId === game.nakama.selfSessionId) return;

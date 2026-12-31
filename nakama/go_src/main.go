@@ -375,7 +375,7 @@ const (
 	opOthelloSub       int64 = 19 // C→S     オセロ購読/解除（{subscribe:true/false}）
 	opNpcMove          int64 = 20 // S→C     AI の NPC の位置（{id,x,z}）
 	opNpcNotice        int64 = 21 // C→S     AI の NPC の案内を表示した（{id}）
-	opTreasureTaken    int64 = 22 // S→C     誰かが宝を取った（{id,waitMs}、部屋の全員へ）
+	opTreasureTaken    int64 = 22 // S→C     誰かが宝を取った（{id,waitMs,amount,uid}、部屋の全員へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -5275,7 +5275,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getInitialAvatarIndex", rpcGetInitialAvatarIndex},
 		{"getRecentChat", rpcGetRecentChat},
 		{"getNpcs", rpcGetNpcs},
-		{"getTreasure", rpcGetTreasure},
+		{"getTreasures", rpcGetTreasures},
 		{"claimTreasure", rpcClaimTreasure},
 		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},

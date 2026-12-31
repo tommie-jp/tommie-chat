@@ -1,7 +1,9 @@
 import {
-    AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode,
+    AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, PointerEventTypes, Scene,
+    StandardMaterial, TransformNode, type PointerInfo,
 } from "@babylonjs/core";
-import { TreasureLabel } from "./TreasureLabel";
+import type { TreasureGain } from "./TreasureChest";
+import { TreasureLabel, type LabelColor } from "./TreasureLabel";
 
 /** 素材の入手元とライセンスは public/models/treasure/treasure_chest.LICENSE.txt */
 const MODEL_URL = "/models/treasure/treasure_chest.glb";
@@ -21,10 +23,17 @@ const LABEL_VISIBLE_MS = 3000;
 
 /** 札の文。言語の切り替えに合わせるため、出すたびに呼ぶ */
 interface TreasureTexts {
-    /** 自分が取ったとき */
-    found(): string;
+    /** 自分が取ったとき。gold は増えた額 */
+    found(gold: number): string;
+    /** ほかの人が取ったとき。gold はその人が手に入れた額 */
+    foundByOther(gold: number): string;
     /** 取ったばかりで、まだ取れないとき。sec は残りの秒 */
     rest(sec: number): string;
+}
+
+interface Message {
+    text: string;
+    color: LabelColor;
 }
 
 /** 宝箱。モデルは初めて表示するときに読み込み、読めなければ黄色い立方体で代える */
@@ -33,23 +42,36 @@ export class TreasureBox {
     private lid: AbstractMesh | null = null;
     /** モデルを読めないときは、金貨の代わりに黄色い立方体が入る */
     private coins: AbstractMesh | null = null;
+    /** マウスを載せる対象 */
+    private readonly parts = new Set<AbstractMesh>();
     private isLidOpen = false;
     private hasCoins = true;
     private isLoadStarted = false;
+    private name = "";
+    private isHovered = false;
+    private isNear = false;
+    /** 名前より優先して出す知らせ */
+    private message: Message | null = null;
     private labelTimer: ReturnType<typeof setTimeout> | undefined;
     private label: TreasureLabel | null = null;
 
     constructor(
         private readonly scene: Scene,
         private readonly texts: TreasureTexts,
+        /** マウスのない端末では、載せる代わりに、近づいたら名前を出す */
+        private readonly showsNameWhenNear: boolean,
     ) {
         this.root = new TransformNode("treasureBox", scene);
         this.root.setEnabled(false);
+        scene.onPointerObservable.add((info) => this.onPointerMove(info), PointerEventTypes.POINTERMOVE);
+        // マウスが画面の外やパネルの上へ出たとき
+        scene.getEngine().onCanvasPointerOutObservable.add(() => this.setHovered(false));
     }
 
     /** isEmpty なら、ふたが開いた空の箱を出す */
-    show(x: number, z: number, isEmpty: boolean): void {
-        this.hideLabel();
+    show(name: string, x: number, z: number, isEmpty: boolean): void {
+        this.resetLabel();
+        this.name = name;
         this.isLidOpen = isEmpty;
         this.hasCoins = !isEmpty;
         this.applyState();
@@ -66,43 +88,79 @@ export class TreasureBox {
     }
 
     hide(): void {
-        this.hideLabel();
+        this.resetLabel();
         this.root.setEnabled(false);
     }
 
-    /** ふたを開けて金貨を見せ、しばらくしてから箱だけを残す。自分が取ったときは札も出す */
-    open(isMine: boolean): void {
-        this.hideLabel();
+    /** ふたを開けて金貨を見せ、しばらくしてから箱だけを残す。取った額も、自分とほかの人で色を変えた札で出す */
+    open(gain: TreasureGain | null): void {
+        this.setMessage(null);
         this.moveLid(true);
-        if (isMine) this.showLabel(this.texts.found());
+        if (gain) {
+            this.setMessage(gain.isMine
+                ? { text: this.texts.found(gain.amount), color: "blue" }
+                : { text: this.texts.foundByOther(gain.amount), color: "green" });
+        }
         this.labelTimer = setTimeout(() => {
-            this.hideLabel();
+            this.setMessage(null);
             this.setCoins(false);
         }, LABEL_VISIBLE_MS);
     }
 
     /** 自分がまた取れるまでの残り時間を、札でしばらく出す */
     showRest(restMs: number): void {
-        this.hideLabel();
-        this.showLabel(this.texts.rest(Math.ceil(restMs / 1000)));
-        this.labelTimer = setTimeout(() => this.hideLabel(), LABEL_VISIBLE_MS);
+        this.setMessage({ text: this.texts.rest(Math.ceil(restMs / 1000)), color: "blue" });
+        this.labelTimer = setTimeout(() => this.setMessage(null), LABEL_VISIBLE_MS);
     }
 
-    private showLabel(text: string): void {
+    /** プレイヤーが名前の読める距離に入った、または出た */
+    setNear(isNear: boolean): void {
+        this.isNear = isNear;
+        this.refreshLabel();
+    }
+
+    private onPointerMove(info: PointerInfo): void {
+        if (!this.root.isEnabled() || (info.event as PointerEvent).pointerType !== "mouse") return;
+        // 箱は isPickable を切ってあるので (下の地面へ歩けるように)、自分で選んで調べる
+        const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isEnabled() && this.parts.has(mesh));
+        this.setHovered(pick.hit);
+    }
+
+    private setHovered(isHovered: boolean): void {
+        if (isHovered === this.isHovered) return;
+        this.isHovered = isHovered;
+        this.refreshLabel();
+    }
+
+    /** 知らせを出す。null なら消して、出す条件がそろっていれば名前に戻す */
+    private setMessage(message: Message | null): void {
+        clearTimeout(this.labelTimer);
+        this.message = message;
+        this.refreshLabel();
+    }
+
+    private refreshLabel(): void {
+        const isNameVisible = this.isHovered || (this.showsNameWhenNear && this.isNear);
+        const shown: Message | null = this.message ?? (isNameVisible ? { text: this.name, color: "blue" } : null);
+        if (!shown) {
+            this.label?.hide();
+            return;
+        }
         this.label ??= new TreasureLabel(this.scene, this.root);
-        this.label.show(text);
+        this.label.show(shown.text, shown.color);
+    }
+
+    private resetLabel(): void {
+        this.isHovered = false;
+        this.isNear = false;
+        this.setMessage(null);
     }
 
     /** 金貨を戻して、ふたを閉める */
     refill(): void {
-        this.hideLabel();
+        this.setMessage(null);
         this.setCoins(true);
         this.moveLid(false);
-    }
-
-    private hideLabel(): void {
-        clearTimeout(this.labelTimer);
-        this.label?.hide();
     }
 
     private setCoins(hasCoins: boolean): void {
@@ -144,7 +202,10 @@ export class TreasureBox {
         const pbr = lid.material as PBRMaterial;
         const material = this.createMaterial(pbr);
         for (const mesh of meshes) {
-            if (mesh.material) mesh.material = material;
+            if (mesh.material) {
+                mesh.material = material;
+                this.parts.add(mesh);
+            }
             mesh.isPickable = false; // 箱をクリックしても、下の地面へ歩けるようにする
         }
         pbr.dispose(); // 画像は material が使い続けるので残る
@@ -176,5 +237,6 @@ export class TreasureBox {
         box.material = material;
         box.parent = this.root;
         this.coins = box;
+        this.parts.add(box);
     }
 }

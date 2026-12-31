@@ -2,7 +2,7 @@ import { Client, Session, Socket, MatchData, MatchPresenceEvent, Notification } 
 import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
-import { parseTreasure, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
+import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
 import { unescapeHtml, unescapeNames } from "./utils";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
@@ -29,7 +29,7 @@ const OP_OTHELLO_UPDATE    = 18; // S→C     オセロ盤面更新（購読者�
 const OP_OTHELLO_SUB       = 19; // C→S     オセロ購読/解除（{subscribe:true/false}）
 const OP_NPC_MOVE          = 20; // S→C     AI の NPC の位置（{id,x,z}）
 const OP_NPC_NOTICE        = 21; // C→S     AI の NPC の案内を表示した（{id}）
-const OP_TREASURE_TAKEN    = 22; // S→C     誰かが宝を取った（{id,waitMs}、部屋の全員へ）
+const OP_TREASURE_TAKEN    = 22; // S→C     誰かが宝を取った（{id,waitMs,amount,uid}、部屋の全員へ）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -155,7 +155,7 @@ export class NakamaService {
     onAvatarInitPos?:    (sessionId: string, x: number, z: number, ry: number, loginTimeISO: string, displayName: string, textureUrl: string, charCol: number, charRow: number, nameColor?: string) => void;
     onAvatarMoveTarget?: (sessionId: string, x: number, z: number) => void;
     onNpcMove?: (npcId: string, x: number, z: number) => void;
-    onTreasureTaken?: (id: string, waitMs: number) => void;
+    onTreasureTaken?: (id: string, waitMs: number, amount: unknown, uid: string) => void;
     onAvatarChange?:     (sessionId: string, textureUrl: string, charCol: number, charRow: number) => void;
     onAvatarJump?:       (sessionId: string) => void;
     onBlockUpdate?:      (gx: number, gz: number, blockId: number, r: number, g: number, b: number, a: number) => void;
@@ -264,8 +264,8 @@ export class NakamaService {
             this.onNpcMove?.(pos.id, pos.x, pos.z);
         }},
         [OP_TREASURE_TAKEN]: { name: "TREASURE_TAKEN", silent: true, fn: (p) => {
-            const taken = p as { id: string; waitMs: number };
-            this.onTreasureTaken?.(taken.id, taken.waitMs);
+            const taken = p as { id: string; waitMs: number; amount: unknown; uid: string };
+            this.onTreasureTaken?.(taken.id, taken.waitMs, taken.amount, taken.uid);
         }},
         [OP_AVATAR_CHANGE]: { name: "AVATAR_CHANGE", silent: true, fn: (p, sid) => {
             if (!sid) return;
@@ -1050,16 +1050,16 @@ export class NakamaService {
         } finally { _end(); }
     }
 
-    /** 部屋にある宝物を取得する。なければ null (取得できないときも null にし、宝なしで続ける) */
-    async getTreasure(worldId: number): Promise<Treasure | null> {
-        const _end = prof("NakamaService.getTreasure");
+    /** 部屋にある宝物を取得する (取得できないときは空にし、宝なしで続ける) */
+    async getTreasures(worldId: number): Promise<Treasure[]> {
+        const _end = prof("NakamaService.getTreasures");
         try {
-            if (!this.socket) return null;
-            const result = await this.socket.rpc("getTreasure", JSON.stringify({ worldId }));
-            return result?.payload ? parseTreasure(JSON.parse(result.payload)) : null;
+            if (!this.socket) return [];
+            const result = await this.socket.rpc("getTreasures", JSON.stringify({ worldId }));
+            return result?.payload ? parseTreasures(JSON.parse(result.payload)) : [];
         } catch (e) {
-            console.warn("NakamaService.getTreasure:", e);
-            return null;
+            console.warn("NakamaService.getTreasures:", e);
+            return [];
         } finally { _end(); }
     }
 
