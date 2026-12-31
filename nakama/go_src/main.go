@@ -626,7 +626,6 @@ const (
 	ccu1sMax        = 300   // 5分 × 60秒
 	ccu1mMax        = 14400 // 10日 × 24時間 × 60分
 	ccuSampleTicks  = 10    // 10tick/s × 1s = 10
-	ccuMinuteTicks  = 600   // 10tick/s × 60s = 600
 )
 
 var (
@@ -635,7 +634,7 @@ var (
 	ccuHistory1m   []int   // 1分間隔サンプル（1分間の平均値）
 	ccuHistory1mTs []int64 // 1分間隔サンプルのUnix秒タイムスタンプ
 	ccu1sAccum     []int   // 1分間の1sサンプル蓄積（平均計算用）
-	ccuLiveCount   int64   // MatchJoin/Leaveで増減するリアルタイム同接数
+	ccuLiveCount   int64   // 全部の部屋を合わせた今の同接数 (ccu_recorder.go)
 )
 
 func appendCcu1sSample(count int) {
@@ -815,7 +814,7 @@ func marshalCcuHistory1m() ([]byte, int, error) {
 	return data, n, err
 }
 
-// saveCcuHistory1m は1分間隔の同接履歴をNakama StorageAPIで保存する（通常時用）
+// saveCcuHistory1m は1分間隔の同接履歴をNakama StorageAPIで保存する
 func saveCcuHistory1m(ctx context.Context, nk runtime.NakamaModule, logger runtime.Logger) {
 	data, n, err := marshalCcuHistory1m()
 	if n == 0 || err != nil {
@@ -839,15 +838,18 @@ func saveCcuHistory1m(ctx context.Context, nk runtime.NakamaModule, logger runti
 }
 
 
-// loadCcuHistory1m はDBから1分間隔の同接履歴を復元する（過去10日分のみ）
-func loadCcuHistory1m(ctx context.Context, nk runtime.NakamaModule, logger runtime.Logger) {
+// loadCcuHistory1m はDBから1分間隔の同接履歴を復元する（過去10日分のみ）。DB を読めないときだけエラーを返す
+func loadCcuHistory1m(ctx context.Context, nk runtime.NakamaModule, logger runtime.Logger) error {
 	objs, err := nk.StorageRead(ctx, []*runtime.StorageRead{{
 		Collection: ccuCollection,
 		Key:        ccuStorageKey,
 		UserID:     systemUserID,
 	}})
-	if err != nil || len(objs) == 0 {
-		return
+	if err != nil {
+		return err
+	}
+	if len(objs) == 0 {
+		return nil
 	}
 	var stored struct {
 		Timestamps []int64 `json:"timestamps"`
@@ -855,11 +857,11 @@ func loadCcuHistory1m(ctx context.Context, nk runtime.NakamaModule, logger runti
 	}
 	if err := json.Unmarshal([]byte(objs[0].Value), &stored); err != nil {
 		logger.Warn("loadCcuHistory1m unmarshal: %v", err)
-		return
+		return nil
 	}
 	if len(stored.Timestamps) != len(stored.Values) {
 		logger.Warn("loadCcuHistory1m: length mismatch ts=%d vals=%d", len(stored.Timestamps), len(stored.Values))
-		return
+		return nil
 	}
 	// 過去10日分のみフィルタ＋重複タイムスタンプ除去
 	cutoff := time.Now().Unix() - int64(10*24*60*60)
@@ -876,6 +878,7 @@ func loadCcuHistory1m(ctx context.Context, nk runtime.NakamaModule, logger runti
 	}
 	ccuMu.Unlock()
 	logger.Info("loadCcuHistory1m: restored %d samples (filtered from %d, deduped)", len(ccuHistory1m), len(stored.Values))
+	return nil
 }
 
 func chunkStorageKey(worldId, cx, cz int) string {
@@ -2611,15 +2614,9 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 
 	npcTick(ms, dispatcher, tick, time.Now())
 
-	// 同接数サンプリング（1秒ごと）
+	// 今の人数を知らせる（1秒ごと）。記録と保存は ccu_recorder.go
 	if tick%ccuSampleTicks == 0 {
-		n := len(ms.Presences)
-		appendCcu1sSample(n)
-		atomic.StoreInt64(&ccuLiveCount, int64(n))
-	}
-	// 1分ごとに1m履歴へフラッシュ
-	if tick%ccuMinuteTicks == 0 {
-		flushCcu1mSample()
+		reportRoomCcu(ms.WorldID, len(ms.Presences), time.Now())
 	}
 
 	// ダーティチャンクをDBにバッチ保存（60秒ごと）
@@ -2651,9 +2648,6 @@ func (m *worldMatch) MatchTerminate(ctx context.Context, logger runtime.Logger, 
 	}
 	// シャットダウン時: ダーティチャンクを保存
 	flushDirtyChunks(ctx, nk, logger)
-	// 未フラッシュの1sデータを1mに追加してからDB保存
-	flushCcu1mSample()
-	saveCcuHistory1m(ctx, nk, logger)
 	// グローバルプレイヤーリストからこのマッチの全プレイヤーを除去
 	worldMatchMu.Lock()
 	termMid := worldMatchIDs[ms.WorldID]
@@ -5222,8 +5216,10 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		logger.Info("ground_table loaded: %d chunks", loadedChunks)
 	}
 
-	// 同接履歴をDBから復元（過去10日分）
-	loadCcuHistory1m(ctx, nk, logger)
+	// 同接履歴の復元（過去10日分）と記録
+	if err := startCcuRecorder(ctx, nk, logger, initializer); err != nil {
+		return err
+	}
 
 	// 累計ログインカウンターをDBから復元
 	loadLoginCounter(ctx, nk, logger)

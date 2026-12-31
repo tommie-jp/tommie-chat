@@ -122,7 +122,7 @@ async function newAdmin(): Promise<{ client: Client; session: Session; socket: S
 }
 
 /** 1mフラッシュをポーリングで待つ。既存件数より増えたら成功 */
-async function waitFor1mFlush(socket: Socket, minCount: number, maxWaitMs = 70000): Promise<{ count: number; history: number[] }> {
+async function waitFor1mFlush(socket: Socket, minCount: number, maxWaitMs = 70000): Promise<{ count: number; history: number[]; timestamps?: number[] }> {
     const deadline = Date.now() + maxWaitMs;
     while (Date.now() < deadline) {
         const result = await rpcGetPlayerCount(socket, '1h');
@@ -253,6 +253,21 @@ describe(`同接履歴 DB永続化 [${TEST_LEVEL}]`, () => {
         expect(after1m.history).toContain(savedLast);
 
         console.log(`[5m-3] ✅ 保存${savedLen}件 → 復元${after1m.history.length}件`);
+    }, 180000);
+
+    // ── 5m: 無人になって部屋が閉じた後に再起動しても、履歴が残ること ──
+    it.skipIf(!levelAtLeast('5m'))('無人で部屋が閉じた後の再起動でも履歴が残る', async () => {
+        const p = await createPlayer('__test_ccu_empty_room');
+        const before = await waitFor1mFlush((await newAdmin()).socket, 0);
+        const beforeTs = before.timestamps ?? [];
+        expect(beforeTs.length).toBeGreaterThan(0);
+
+        await cleanup(p);
+        await sleep(40000); // 部屋は無人になって 30 秒 (match.max_empty_sec) で閉じる
+        await restartServer();
+
+        const after = await rpcGetPlayerCount((await newAdmin()).socket, '1h');
+        expect(after.timestamps).toEqual(expect.arrayContaining(beforeTs));
     }, 180000);
 
     // ── 5m: 再起動後にタイムスタンプ重複がないこと ──
