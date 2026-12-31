@@ -8,7 +8,7 @@ import (
 // AI の NPC の一覧。名前・見た目・性格・立ち位置だけを決める (動く仕組みは npc_ai.go と npc_move.go)。
 //
 // 立ち位置 (X, Z) の決まり (npc_move_test.go で確かめている):
-//   - 初期位置 (0,0) に入室しただけの人に、発言の届く距離まで近づかない
+//   - Shiro は初期位置 (0,0) の近くに置き、入室した人を迎える。ほかの NPC は初期位置の人に近づかない
 //   - 2 匹が同じ人に寄っていかないよう、互いに npcGreetRange の 2 倍以上離す
 
 // npcDef は NPC の見た目と元の場所。クライアントへは、X と Z を今の位置に替えて getNpcs で返す
@@ -38,7 +38,7 @@ type npcCannedText struct {
 }
 
 var npcShiro = npcDef{
-	ID: "npc:shiro", Name: "Shiro", CallName: "Shiro", X: 8, Z: 8, Radius: 5,
+	ID: "npc:shiro", Name: "Shiro", CallName: "Shiro", X: -2, Z: -3, Radius: 5,
 	TextureURL: "/avatars/001-pipo-nekonin025.png",
 	// 「シロップ」や「おもしろい」に反応しないよう、英字とカタカナは単語単位、ひらがなは敬称付きだけにする
 	calledBy: regexp.MustCompile(`(?i)\bshiro(chan|san|kun)?\b|(^|[^\p{Katakana}ー])シロ($|[^\p{Katakana}ー])|しろ(ちゃん|さん)`),
@@ -54,7 +54,7 @@ var npcShiro = npcDef{
 }
 
 var npcKita = npcDef{
-	ID: "npc:kita", Name: "キタちゃん", CallName: "Kita", X: -8, Z: 8, Radius: 5,
+	ID: "npc:kita", Name: "キタちゃん", CallName: "Kita", X: -2, Z: -23, Radius: 5,
 	TextureURL: "/avatars/001-pipo-nekonin001.png",
 	calledBy:   regexp.MustCompile(`(?i)\bkita(chan)?\b|(キタ|きた)ちゃん`),
 	look:       "クリーム色の猫",

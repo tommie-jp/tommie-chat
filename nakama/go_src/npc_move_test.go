@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"math"
-	"strings"
 	"testing"
 	"time"
 
@@ -68,24 +67,79 @@ func TestNpcMove_DoesNotKeepChasingStranger(t *testing.T) {
 	}
 }
 
-// 初期位置に入室しただけの人は、発言の届く範囲に入らない
-func TestNpcMove_StaysAwayFromSpawn(t *testing.T) {
-	for _, def := range npcDefs {
-		spawn := npcPlayer(0, 0)
-		toSpawn := npcGreetRange / math.Hypot(def.X, def.Z)
-		near := npcPlayer(def.X*(1-toSpawn), def.Z*(1-toSpawn))
-		ms := npcMoveRoom(t, map[string]*playerPos{"u1": spawn, "u2": near})
-		npc := newNpcActor(def)
-		npc.walk.roll = func() float64 { return 0.5 }
-		ms.Npcs = []*npcActor{npc}
-		now := npcT0
-		for i := 0; i < 600; i++ {
-			now = npcRun(ms, &npcFakeDispatcher{}, now, 300*time.Millisecond)
-			if npc.isNear(spawn) {
-				t.Fatalf("%s が初期位置の人に届く所まで来た: (%.1f, %.1f)", def.Name, npc.walk.x, npc.walk.z)
-			}
+// Shiro は入室した人を迎えに行き、離れた所にいるキタちゃんは行かない
+func TestNpcMove_OnlyShiroGreetsAtSpawn(t *testing.T) {
+	spawn := npcPlayer(0, 0)
+	ms := npcMoveRoom(t, map[string]*playerPos{"u1": spawn})
+	ms.Npcs = newNpcActorsForTest()
+	shiro, kita := ms.Npcs[0], ms.Npcs[1]
+	now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 6*time.Second)
+	if d := shiro.distTo(spawn); math.Abs(d-npcStopDist) > 0.05 {
+		t.Errorf("Shiro が迎えに来ない: %.2f", d)
+	}
+	for i := 0; i < 600; i++ {
+		now = npcRun(ms, &npcFakeDispatcher{}, now, 300*time.Millisecond)
+		if kita.isNear(spawn) {
+			t.Fatal("キタちゃんが初期位置の人に届く所まで来た")
 		}
 	}
+}
+
+// 同じ人のそばに 2 匹いても、姿と名前が重ならない
+func TestNpcMove_DoesNotOverlap(t *testing.T) {
+	for _, start := range [][4]float64{
+		{0, 5, 0, 5},     // 同じ場所から
+		{0, 5, 0.3, 8},   // 同じ方向から
+		{0, 2, 0, -9},    // 反対側から
+		{-6, 1, -9, 0.5}, // 横から
+	} {
+		p := npcPlayer(-2, -13)
+		ms := npcMoveRoom(t, map[string]*playerPos{"u1": p})
+		ms.Npcs = newNpcActorsForTest()
+		for i, npc := range ms.Npcs {
+			npc.walk.x, npc.walk.z = p.X+start[2*i], p.Z+start[2*i+1]
+			npc.lastUID, npc.lastAt = "u1", npcT0
+		}
+		check := func(when string) {
+			t.Helper()
+			a, b := ms.Npcs[0], ms.Npcs[1]
+			if gap := math.Hypot(a.walk.x-b.walk.x, a.walk.z-b.walk.z); gap < npcGap-0.05 {
+				t.Errorf("%v %s: 間隔 %.2f", start, when, gap)
+			}
+			for _, npc := range ms.Npcs {
+				if d := npc.distTo(p); d > npcStopDist+npcStopSlack+0.05 {
+					t.Errorf("%v %s: %s が離れている %.2f", start, when, npc.def.Name, d)
+				}
+			}
+			if a.walk.moving || b.walk.moving {
+				t.Errorf("%v %s: 止まらずに動き続けている", start, when)
+			}
+		}
+		now := npcRun(ms, &npcFakeDispatcher{}, npcT0, 12*time.Second)
+		check("着いた後")
+		p.X, p.Z = p.X+4, p.Z+3
+		npcRun(ms, &npcFakeDispatcher{}, now, 12*time.Second)
+		check("相手が動いた後")
+	}
+}
+
+// 相手の場所がふさがっていても、散歩の行き先や休む場所は重ねない
+func TestNpcMove_RestsApart(t *testing.T) {
+	ms := npcMoveRoom(t, map[string]*playerPos{"u1": npcPlayer(200, 200)})
+	ms.Npcs = newNpcActorsForTest()
+	shiro, kita := ms.Npcs[0], ms.Npcs[1]
+	shiro.def = &npcDef{ID: "npc:shiro", X: npcKita.X, Z: npcKita.Z}
+	shiro.walk.x, shiro.walk.z = npcKita.X, npcKita.Z
+	shiro.walk.restUntil = npcT0.Add(time.Hour)
+	kita.walk.restUntil = npcT0.Add(time.Hour)
+	npcRun(ms, &npcFakeDispatcher{}, npcT0, 20*time.Second)
+	if gap := math.Hypot(shiro.walk.x-kita.walk.x, shiro.walk.z-kita.walk.z); gap < npcGap-0.05 {
+		t.Errorf("重なったまま休んでいる: %.2f", gap)
+	}
+}
+
+func newNpcActorsForTest() []*npcActor {
+	return []*npcActor{newNpcActor(&npcShiro), newNpcActor(&npcKita)}
 }
 
 // 自分から近づく範囲が重なると、2 匹が同じ人に寄ってくる
@@ -195,7 +249,7 @@ func TestNpcMove_PublishesFinalPosition(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &list) != nil || len(list.Npcs) != len(npcDefs) || list.Npcs[0].X != ms.Npcs[0].walk.x {
 		t.Errorf("getNpcs の位置: %s (%v)", out, err)
 	}
-	if strings.Contains(out, `"x":8,`) {
+	if list.Npcs[0].X == npcShiro.X {
 		t.Error("元の場所を返している")
 	}
 }

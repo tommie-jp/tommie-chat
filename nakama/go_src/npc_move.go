@@ -27,10 +27,9 @@ const (
 	npcStopSlack = 1.0  // 止まった後は、これだけ余計に離れるまで動かない (小刻みに動かないように)
 	npcArriveEps = 0.01 // 着いたとみなす誤差
 
-	npcFollowRange = 15.0 // 話し相手について行く範囲 (元の場所からの距離)
-	// 自分から近づく範囲。手前で止まるので NPC は 6 マスまでしか動かず、
-	// 初期位置 (0,0) に入室しただけの人が、発言の届く範囲 (5 マス) に入ることはない
-	npcGreetRange  = 8.0
+	npcFollowRange = 15.0             // 話し相手について行く範囲 (元の場所からの距離)
+	npcGap         = 1.8              // NPC どうしが空ける間隔 (姿と名前が重ならない距離)
+	npcGreetRange  = 8.0              // 自分から近づく範囲 (元の場所からの距離)
 	npcGreetTime   = 30 * time.Second // 1 人のそばにいる時間
 	npcGreetAgain  = 10 * time.Minute // 同じ人にまた近づくまで
 	npcStrollRange = 3.0
@@ -113,6 +112,41 @@ func (r *npcActor) pickGreet(ms *matchState, now time.Time) string {
 	return best
 }
 
+// isFree は、その場所がほかの NPC と重ならないかを返す。
+// 互いに避け合うと動き続けるので、一覧で後ろの NPC だけが前の NPC を避ける
+func (r *npcActor) isFree(ms *matchState, x, z float64) bool {
+	for _, other := range ms.Npcs {
+		if other == r {
+			return true
+		}
+		if math.Hypot(x-other.walk.x, z-other.walk.z) < npcGap {
+			return false
+		}
+	}
+	return true
+}
+
+// beside は p のそばの行き先を決める。まっすぐ近づいた所がふさがっていれば、p の周りの空いた所にずらす
+func (r *npcActor) beside(ms *matchState, p *playerPos, speed float64) npcGoal {
+	straight := npcGoal{p.X, p.Z, npcStopDist, speed}
+	if r.distTo(p) <= npcStopDist+npcStopSlack && r.isFree(ms, r.walk.x, r.walk.z) {
+		return straight
+	}
+	angle := math.Atan2(r.walk.z-p.Z, r.walk.x-p.X)
+	for _, turn := range []float64{0, 1, -1, 2, -2, 3} {
+		a := angle + turn*math.Pi/3
+		x, z := p.X+math.Cos(a)*npcStopDist, p.Z+math.Sin(a)*npcStopDist
+		if !r.isFree(ms, x, z) {
+			continue
+		}
+		if turn == 0 {
+			return straight
+		}
+		return npcGoal{x, z, 0, speed}
+	}
+	return straight
+}
+
 // goal は今の行き先を決める。動く必要がなければ false
 func (r *npcActor) goal(ms *matchState, now time.Time) (npcGoal, bool) {
 	w := &r.walk
@@ -120,7 +154,7 @@ func (r *npcActor) goal(ms *matchState, now time.Time) (npcGoal, bool) {
 		if p := r.findUser(ms, r.lastUID, npcFollowRange); p != nil {
 			w.greeted[r.lastUID] = now
 			w.greetUID, w.strolling, w.restUntil = "", false, now.Add(npcRestMin)
-			return npcGoal{p.X, p.Z, npcStopDist, npcFollowSpeed}, true
+			return r.beside(ms, p, npcFollowSpeed), true
 		}
 	}
 	if w.greetUID == "" {
@@ -132,17 +166,20 @@ func (r *npcActor) goal(ms *matchState, now time.Time) (npcGoal, bool) {
 	if w.greetUID != "" {
 		if p := r.findUser(ms, w.greetUID, npcGreetRange); p != nil && now.Before(w.greetUntil) {
 			w.strolling, w.restUntil = false, now.Add(npcRestMin)
-			return npcGoal{p.X, p.Z, npcStopDist, npcWalkSpeed}, true
+			return r.beside(ms, p, npcWalkSpeed), true
 		}
 		w.greetUID = ""
 	}
 	if !w.strolling {
-		if now.Before(w.restUntil) {
+		if now.Before(w.restUntil) && r.isFree(ms, w.x, w.z) {
 			return npcGoal{}, false
 		}
 		angle, dist := w.roll()*2*math.Pi, w.roll()*npcStrollRange
-		w.strolling = true
-		w.strollX, w.strollZ = r.def.X+math.Cos(angle)*dist, r.def.Z+math.Sin(angle)*dist
+		x, z := r.def.X+math.Cos(angle)*dist, r.def.Z+math.Sin(angle)*dist
+		if !r.isFree(ms, x, z) {
+			return npcGoal{}, false // 次の回に選び直す
+		}
+		w.strolling, w.strollX, w.strollZ = true, x, z
 	}
 	return npcGoal{w.strollX, w.strollZ, 0, npcWalkSpeed}, true
 }
