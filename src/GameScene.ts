@@ -45,6 +45,7 @@ import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
 import { ITEMS_URL, NatureKitView } from "./NatureKitView";
 import { GroundTileSystem } from "./GroundTiles";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
+import { setThinInstanceCount } from "./ThinInstanceCount";
 import { SignView } from "./SignView";
 import { TorchView } from "./TorchView";
 import { TreasureLabel } from "./TreasureLabel";
@@ -548,7 +549,7 @@ export class GameScene {
         this.blockColorBufOpaque = new Float32Array(4 * cap);
         this.blockSrcOpaque.thinInstanceSetBuffer("matrix", this.blockMatrixBufOpaque, 16, false);
         this.blockSrcOpaque.thinInstanceSetBuffer("color", this.blockColorBufOpaque, 4, false);
-        this.blockSrcOpaque.thinInstanceCount = 0;
+        setThinInstanceCount(this.blockSrcOpaque, 0);
 
         // 半透明ソース
         this.blockMatAlpha = new StandardMaterial("blockInstMatAlpha", this.scene);
@@ -570,7 +571,7 @@ export class GameScene {
         this.blockColorBufAlpha = new Float32Array(4 * cap);
         this.blockSrcAlpha.thinInstanceSetBuffer("matrix", this.blockMatrixBufAlpha, 16, false);
         this.blockSrcAlpha.thinInstanceSetBuffer("color", this.blockColorBufAlpha, 4, false);
-        this.blockSrcAlpha.thinInstanceCount = 0;
+        setThinInstanceCount(this.blockSrcAlpha, 0);
 
         // シェーダが INSTANCESCOLOR/VERTEXALPHA を含めてコンパイルされた後に freeze する。
         // 最初のインスタンスが描画されるのを待って実行（2フレーム猶予）。
@@ -657,7 +658,7 @@ export class GameScene {
         }
         src.thinInstanceSetBuffer("matrix", newMat, 16, false);
         src.thinInstanceSetBuffer("color", newCol, 4, false);
-        src.thinInstanceCount = newSlot;
+        setThinInstanceCount(src, newSlot);
     }
 
     placeBlock(gx: number, gz: number, blockId: number, r: number, g: number, b: number, a = 255): void {
@@ -685,7 +686,7 @@ export class GameScene {
                     this.growBlockBuffers(true, cap * 2);
                 }
                 slot = this.blockSlotCountAlpha++;
-                this.blockSrcAlpha!.thinInstanceCount = this.blockSlotCountAlpha;
+                setThinInstanceCount(this.blockSrcAlpha!, this.blockSlotCountAlpha);
             }
         } else {
             if (this.blockFreeSlotsOpaque.length > 0) {
@@ -696,7 +697,7 @@ export class GameScene {
                     this.growBlockBuffers(false, cap * 2);
                 }
                 slot = this.blockSlotCountOpaque++;
-                this.blockSrcOpaque!.thinInstanceCount = this.blockSlotCountOpaque;
+                setThinInstanceCount(this.blockSrcOpaque!, this.blockSlotCountOpaque);
             }
         }
         this.blockSlotByKey.set(key, { alpha: isAlpha, slot });
@@ -787,11 +788,11 @@ export class GameScene {
         this.blockSlotCountOpaque = 0;
         this.blockSlotCountAlpha = 0;
         if (this.blockSrcOpaque) {
-            this.blockSrcOpaque.thinInstanceCount = 0;
+            setThinInstanceCount(this.blockSrcOpaque, 0);
             if (this.blockMatrixBufOpaque) this.blockMatrixBufOpaque.fill(0);
         }
         if (this.blockSrcAlpha) {
-            this.blockSrcAlpha.thinInstanceCount = 0;
+            setThinInstanceCount(this.blockSrcAlpha, 0);
             if (this.blockMatrixBufAlpha) this.blockMatrixBufAlpha.fill(0);
         }
         this.chunks.clear();
