@@ -4577,9 +4577,10 @@ export function setupHtmlUI(game: GameScene): void {
                         const tdDel = document.createElement("td");
                         tdDel.style.cssText = "text-align:center;";
                         if (canDelete(w)) {
+                            tdDel.className = "room-delete";
                             const delBtn = document.createElement("button");
                             delBtn.className = "ui-btn";
-                            delBtn.style.cssText = "width:36px;height:24px;font-size:12px;background:#c04040;opacity:0.7;padding:0;display:flex;align-items:center;justify-content:center;";
+                            delBtn.style.cssText = "box-sizing:border-box;width:36px;min-width:0;height:24px;font-size:12px;background:#d37979;padding:0;display:flex;align-items:center;justify-content:center;";
                             delBtn.textContent = "✕";
                             delBtn.addEventListener("click", async (e) => {
                                 e.stopPropagation();

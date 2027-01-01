@@ -1241,6 +1241,12 @@
         #room-list-table tbody tr:nth-child(odd) td {
             background-color: rgba(180, 220, 255, 0.35);
         }
+        /* 表はパネルより広いので、X だけは横スクロールの位置によらず右端に出す */
+        #room-list-table tbody td.room-delete {
+            position: sticky;
+            right: 0;
+            padding: 2px !important;
+        }
         #room-list-body button {
             background: rgba(0,0,0,0.06);
             color: #000;
