@@ -9,8 +9,8 @@
  *   - Nakama サーバが起動済み
  *   - public/img/default-avatar.png が配置済み
  */
-import { test, expect, type ConsoleMessage } from "@playwright/test";
-import { waitForLogin } from "./helpers";
+import type { ConsoleMessage } from "@playwright/test";
+import { expect, test, waitForLogin } from "./helpers";
 
 const FAKE_AVATAR_URL = "/s3/avatars/DOES_NOT_EXIST_999.png";
 

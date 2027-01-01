@@ -1,17 +1,43 @@
 /**
  * E2E テスト共通ヘルパー
  */
-import type { Page } from "@playwright/test";
+import { test as base, type Page, type Request } from "@playwright/test";
+import { AUTH_PATH, removeTestData, type TestLogin } from "./cleanup";
+
+export { expect } from "@playwright/test";
 
 /** ログイン完了を示すコンソールメッセージ */
 const LOGIN_DONE = /snd initPos/;
 const LOGIN_TIMEOUT_MS = 30_000;
+
+/** いまのテストがログインに使ったデバイス ID と宛先 (デバイス ID ごとに 1 つ) */
+const testLogins = new Map<string, TestLogin>();
+
+/** ログインの要求を見て、後片付けのために控える。途中で失敗したテストの分も残らず拾える */
+function recordLogin(request: Request): void {
+  const url = new URL(request.url());
+  if (url.pathname !== AUTH_PATH) return;
+  const { id } = request.postDataJSON() as { id: string };
+  testLogins.set(id, { origin: url.origin, authorization: request.headers().authorization, deviceId: id });
+}
+
+/** どのテストでも、画面を閉じたあとに、作った部屋とアカウントを消す。spec はこの test を使う */
+export const test = base.extend<{ cleanup: void }>({
+  cleanup: [async ({}, use) => {
+    await use();
+    const logins = [...testLogins.values()];
+    testLogins.clear();
+    await removeTestData(logins);
+  }, { auto: true, timeout: 30_000 }],
+});
 
 /**
  * action を実行し、それによるログインの完了を待つ。
  * 先に待ち受けを始めるので、action の途中で完了しても取り逃がさない。
  */
 export async function waitForLogin(page: Page, action: () => Promise<unknown>): Promise<void> {
+  page.off("request", recordLogin);
+  page.on("request", recordLogin);
   await Promise.all([
     page.waitForEvent("console", {
       predicate: (msg) => LOGIN_DONE.test(msg.text()),

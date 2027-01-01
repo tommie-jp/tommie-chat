@@ -8,8 +8,7 @@
  *
  * 前提: Vite dev サーバ + Nakama サーバが起動済み
  */
-import { test, expect } from "@playwright/test";
-import { callRpc, openAndLogin } from "./helpers";
+import { callRpc, expect, openAndLogin, test } from "./helpers";
 
 test.describe("オセロトーストタップ", () => {
   test("タップ → URL が ?ot={gameNo} に更新 + パネル表示", async ({ browser }) => {

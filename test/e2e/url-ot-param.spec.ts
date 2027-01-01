@@ -12,8 +12,8 @@
  *   - Vite dev サーバが起動済み (webServer で自動起動)
  *   - Nakama サーバが起動済み
  */
-import { test, expect, type ConsoleMessage, type Page } from "@playwright/test";
-import { openAndLogin } from "./helpers";
+import type { ConsoleMessage, Page } from "@playwright/test";
+import { expect, openAndLogin, test } from "./helpers";
 
 /** 存在しないゲーム番号を開いたときの、画面中央の警告 */
 const NOT_FOUND_TEXT = /リバーシゲーム番号.*は存在しないか終了済みです/;

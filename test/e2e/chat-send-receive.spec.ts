@@ -7,8 +7,8 @@
  * 前提:
  *   - Nakama サーバが起動済み
  */
-import { test, expect, type ConsoleMessage } from "@playwright/test";
-import { openAndLogin } from "./helpers";
+import type { ConsoleMessage } from "@playwright/test";
+import { expect, openAndLogin, test } from "./helpers";
 
 const CHAT_MSG = "e2e_test_" + Date.now();
 

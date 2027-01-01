@@ -43,7 +43,8 @@ npx playwright show-trace test/e2e/results/<テスト名>/trace.zip
 ```text
 playwright.config.ts          設定ファイル（ポート 3100、Chromium headless）
 test/e2e/
-  helpers.ts                  共通ヘルパー（ログイン待ち、表示名ダイアログと掲示板を閉じる、RPC）
+  helpers.ts                  共通ヘルパー（ログイン待ち、表示名ダイアログと掲示板を閉じる、RPC、後片付けの呼び出し）
+  cleanup.ts                  テストが作った部屋とアカウントを消す処理
   login-flow.spec.ts          ログインフロー
   logout-relogin.spec.ts      ログアウト → 再ログイン
   chat-send-receive.spec.ts   2 ページ間のチャット送受信
@@ -83,8 +84,7 @@ test/e2e/
 ## テストの書き方
 
 ```typescript
-import { test, expect } from "@playwright/test";
-import { openAndLogin } from "./helpers";
+import { expect, openAndLogin, test } from "./helpers";
 
 test("テスト名", async ({ page }) => {
   // コンソールログ収集
@@ -107,6 +107,15 @@ test("テスト名", async ({ page }) => {
 
 - 初回ログインでは「表示名を設定」ダイアログと、大きく出た掲示板が、順に画面を覆う。`openAndLogin()` は、操作の邪魔になったら「スキップ」と「閉じる」を押すように設定する
 - ボタンなどでログインを始めるときは `waitForLogin(page, () => button.click())` を使う。操作のあとで待ち始めると、ログイン完了のログを取り逃がすことがある
+- `test` と `expect` は `@playwright/test` でなく `./helpers` から読み込む。`helpers` の `test` は、次の後片付けをする
+
+## 後片付け
+
+テストが 1 件終わるたびに（失敗したときも）、そのテストが作った部屋とアカウントを消す。
+
+- `waitForLogin()` がログインの要求を控えておき、画面を閉じたあとで、そのアカウントにログインし直して、自分の部屋、自分のアカウントの順に消す。ほかの人のデータには触れない
+- 消せなかったときはテストを失敗にせず、`E2E の後片付けに失敗` という警告を出す
+- 途中で Ctrl+C を押すと、そのとき実行していたテストの分は残る
 
 ## 設定詳細
 

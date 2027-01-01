@@ -11,8 +11,7 @@
  *
  * 前提: Vite dev サーバ + Nakama サーバが起動済み
  */
-import { test, expect } from "@playwright/test";
-import { callRpc, openAndLogin } from "./helpers";
+import { callRpc, expect, openAndLogin, test } from "./helpers";
 
 test.describe("オセロ参加通知トースト", () => {
   test("相手参加 → オーナーにトースト表示、参加者には表示されない", async ({ browser }) => {

@@ -7,8 +7,8 @@
  * 前提:
  *   - Nakama サーバが起動済み
  */
-import { test, expect, type ConsoleMessage } from "@playwright/test";
-import { openAndLogin, waitForLogin } from "./helpers";
+import type { ConsoleMessage } from "@playwright/test";
+import { expect, openAndLogin, test, waitForLogin } from "./helpers";
 
 test.describe("ログアウト → 再ログイン", () => {
   test("ログアウト後にログインフォームが復帰し、再ログインできる", async ({ page }) => {

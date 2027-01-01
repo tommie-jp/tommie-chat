@@ -11,8 +11,8 @@
  *   - Vite dev サーバが起動済み (npm run dev) ※ config の webServer で自動起動
  *   - Nakama サーバが起動済み (docker compose up -d)
  */
-import { test, expect, type ConsoleMessage } from "@playwright/test";
-import { dismissLoginDialogs, openAndLogin, waitForLogin } from "./helpers";
+import type { ConsoleMessage } from "@playwright/test";
+import { dismissLoginDialogs, expect, openAndLogin, test, waitForLogin } from "./helpers";
 
 /** 許容するコンソール error のパターン（Babylon.js 等サードパーティ由来） */
 const IGNORED_ERRORS = [
