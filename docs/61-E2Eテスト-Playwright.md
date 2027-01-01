@@ -53,6 +53,7 @@ test/e2e/
   othello-join-toast.spec.ts  リバーシの参加通知
   othello-toast-tap.spec.ts   参加通知のタップ
   url-ot-param.spec.ts        URL パラメータ ?ot
+  version-check.spec.ts       古い画面の自動の読み込み直しと、更新のお知らせ
   results/                    スクリーンショット・動画・トレース（.gitignore 済み）
   report/                     HTML レポート（.gitignore 済み）
 ```

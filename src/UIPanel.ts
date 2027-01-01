@@ -8,6 +8,7 @@ import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime, formatNumber } from "./utils";
 import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
+import { recheckVersion } from "./VersionCheck";
 import { GroundEditUI } from "./GroundEditUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import type { Notification } from "@heroiclabs/nakama-js";
@@ -3113,6 +3114,7 @@ export function setupHtmlUI(game: GameScene): void {
             };
             game.nakama.onMatchReconnect = () => {
                 console.log("UIPanel match reconnected");
+                recheckVersion();
                 game.connectionState = "connected";
                 loadRoomObjects();
                 loadGold().catch((e) => console.warn("loadGold:", e));

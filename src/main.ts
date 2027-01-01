@@ -1,6 +1,7 @@
 import { GameScene } from "./GameScene";
 import { setupMinimap } from "./Minimap";
 import { profSetEnabled, profReset, profDump } from "./Profiler";
+import { startVersionCheck } from "./VersionCheck";
 
 declare const APP_VERSION: string;
 declare const APP_DATE: string;
@@ -17,6 +18,7 @@ for (const method of ["log", "warn", "error"] as const) {
 }
 
 console.log(`tommieChat v${APP_VERSION} #${APP_COMMIT_COUNTER} (${APP_DATE})`);
+startVersionCheck(`${APP_VERSION}#${APP_COMMIT_COUNTER}`);
 
 // Android では Web Serial API が使えないのでシリアルテスト関連 UI を非表示にする。
 // body.platform-android クラスを起動時に付与し、CSS 側で該当要素を隠す。
