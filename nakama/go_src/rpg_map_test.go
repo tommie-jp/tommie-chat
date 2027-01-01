@@ -147,11 +147,11 @@ func assertBoardReadable(t *testing.T, board sceneryItem, fromX, fromZ float64) 
 	toX, toZ := board.X-fromX, board.Z-fromZ
 	distance := math.Hypot(toX, toZ)
 	if distance > 15 {
-		t.Errorf("掲示板 %s が遠く、文が読めない: %.1f マス", board.Text, distance)
+		t.Errorf("掲示板 %s が遠く、文が読めない: %.1f マス", board.Name, distance)
 	}
 	frontX, frontZ := -math.Sin(board.Rot), -math.Cos(board.Rot) // 向き 0 で、正面は北 (Z の小さいほう)
 	if cos := -(frontX*toX + frontZ*toZ) / distance; cos < 0.9 {
-		t.Errorf("掲示板 %s が読む人を向いていない: cos = %.2f", board.Text, cos)
+		t.Errorf("掲示板 %s が読む人を向いていない: cos = %.2f", board.Name, cos)
 	}
 	for _, item := range rpgScenery {
 		x, z := item.X-fromX, item.Z-fromZ
@@ -160,7 +160,7 @@ func assertBoardReadable(t *testing.T, board sceneryItem, fromX, fromZ float64) 
 		isBefore := (item.X-board.X)*frontX+(item.Z-board.Z)*frontZ > 0
 		isLow := item.Kind == "campfire" || item.Kind == "stump" // 文より低く、隠さない
 		if item != board && !isLow && isBefore && along > 0 && aside < boardHalfWidth*along/distance {
-			t.Errorf("%s%s (%.1f, %.1f) が掲示板 %s の文を隠す", item.Kind, item.Model, item.X, item.Z, board.Text)
+			t.Errorf("%s%s (%.1f, %.1f) が掲示板 %s の文を隠す", item.Kind, item.Model, item.X, item.Z, board.Name)
 		}
 	}
 }
@@ -169,7 +169,7 @@ func assertBoardReadable(t *testing.T, board sceneryItem, fromX, fromZ float64) 
 // 画面は、並びの先頭から、ログインのたびに 1 枚ずつ大きく出すので、操作の掲示板を先に並べる
 func TestRpgMap_BoardsFaceTheReaders(t *testing.T) {
 	boards := slices.DeleteFunc(slices.Clone(rpgScenery), func(item sceneryItem) bool { return item.Kind != "board" })
-	if len(boards) != 2 || boards[0].Text != "controls" || boards[1].Text != "plaza" {
+	if len(boards) != 2 || boards[0].Name != "controls" || boards[1].Name != "plaza" {
 		t.Fatalf("掲示板 = %+v, want 操作、クエストの順に 2 枚", boards)
 	}
 	assertBoardReadable(t, boards[0], 0, 0)

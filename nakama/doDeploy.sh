@@ -470,6 +470,13 @@ fi
 # Origin/Referer 正規表現用にホスト名のドットをエスケープ
 HOST_REGEX=$(echo "$DEPLOY_HOSTNAME" | sed 's/\./\\./g')
 cat > "$NGINX_CONF" <<'NGINX_EOF'
+# ページ本体と、名前の変わらない .js / .json は、使う前に毎回、新しい版がないかサーバーに確かめさせる
+# (Cache-Control: no-cache)。指定がないと、ブラウザが更新の後も古い画面を使い続ける。変わっていなければ 304 で済む
+map $uri $page_expires {
+    default                 off;
+    "~*\.(html|js|json)$"  -1;
+}
+
 server {
     listen 80;
 
@@ -509,6 +516,7 @@ server {
     # SPA フォールバック
     location / {
         try_files $uri $uri/ /index.html;
+        expires $page_expires; # add_header と違い、上のセキュリティヘッダーの継承を消さない
     }
 
     # Vite ビルド済みアセット — 長期キャッシュ

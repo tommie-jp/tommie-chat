@@ -6,12 +6,12 @@ import type { SceneryItem } from "./ScenerySystem";
 /** 掲示板が 1 枚だけだった頃の、localStorage のキー。見た文をもう一度出さないよう、読むだけ読む */
 const OLD_SEEN_KEY = "seenBoard";
 /** 最後に大きく出した文を、掲示板ごとに覚えておく、localStorage のキー */
-const seenKeyOf = ({ text = "" }: SceneryItem): string => `${OLD_SEEN_KEY}_${text}`;
+const seenKeyOf = ({ name = "" }: SceneryItem): string => `${OLD_SEEN_KEY}_${name}`;
 
 /** 掲示板の文の中身。言語を切り替えただけでは変わらないよう、全部の言語の文をつなぐ */
-function contentOf({ text = "" }: SceneryItem): string {
-    const key = boardKey(text);
-    return [ja, en].map((messages) => (messages as Record<string, string>)[key] ?? text).join("\n\n");
+function contentOf(board: SceneryItem): string {
+    const key = boardKey(board);
+    return [ja, en].map((messages) => (messages as Record<string, string>)[key] ?? board.text).join("\n\n");
 }
 
 /** この掲示板の文を、このブラウザでまだ大きく出していないか */

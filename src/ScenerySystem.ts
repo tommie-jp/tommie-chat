@@ -14,8 +14,10 @@ export interface SceneryItem {
     color: string;
     /** kind が kit なら Nature Kit の、item なら items.glb の、town なら town.glb の、tile なら ground_tiles.glb の、どのモデルか */
     model?: string;
-    /** 近づくと出す文。看板では文の名前、見本市ではモデルの名前 */
+    /** 近づくと出す文。看板では文の名前、見本市ではモデルの名前。掲示板では、name の文を知らないときに書く文 */
     text?: string;
+    /** 掲示板の文の名前 */
+    name?: string;
 }
 
 /** 1 種類の飾りの表示。set は今ある物をすべて置き換える */
@@ -28,10 +30,13 @@ export interface SceneryModelView {
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function parseItem(data: unknown): SceneryItem | null {
-    const { kind, x, z, rot, scale, color, model, text } = (data ?? {}) as Partial<SceneryItem>;
+    const { kind, x, z, rot, scale, color, model, text, name } = (data ?? {}) as Partial<SceneryItem>;
     if (typeof kind !== "string" || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     if (!isFiniteNumber(x) || !isFiniteNumber(z) || !isFiniteNumber(rot) || !isFiniteNumber(scale) || scale <= 0) return null;
-    return { kind, x, z, rot, scale, color, ...(typeof model === "string" && { model }), ...(typeof text === "string" && { text }) };
+    return {
+        kind, x, z, rot, scale, color,
+        ...(typeof model === "string" && { model }), ...(typeof text === "string" && { text }), ...(typeof name === "string" && { name }),
+    };
 }
 
 /** getScenery RPC の応答から飾りを取り出す。形が違う物は除く */

@@ -65,9 +65,10 @@ func signAt(text string, x, z, rot float64) sceneryItem {
 	return sceneryItem{Kind: "sign", X: x, Z: z, Rot: rot, Scale: 2.6, Color: noTint, Text: text}
 }
 
-// boardAt は、大きな掲示板。文はいつも板に書いてあり、画面側の BoardView が描く
-func boardAt(text string, x, z, rot float64) sceneryItem {
-	return sceneryItem{Kind: "board", X: x, Z: z, Rot: round2(rot), Scale: 1, Color: noTint, Text: text}
+// boardAt は、大きな掲示板。文はいつも板に書いてあり、画面側の BoardView が描く。
+// 更新の前から開いている古い画面は、新しい name を知らず text をそのまま板に書く。name ではなく、読める文を渡す
+func boardAt(name, text string, x, z, rot float64) sceneryItem {
+	return sceneryItem{Kind: "board", X: x, Z: z, Rot: round2(rot), Scale: 1, Color: noTint, Text: text, Name: name}
 }
 
 // boardHalfWidth は、掲示板の中心から端まで。画面側の BoardView の幅と合わせる
@@ -86,7 +87,7 @@ const (
 func rpgTown() []sceneryItem {
 	return []sceneryItem{
 		// 北西: 操作の掲示板と井戸。掲示板は、ログインした直後の画面で文が読めるよう、開始地点へ正面を向ける
-		boardAt("controls", 8.8, -11.6, math.Pi-0.3),
+		boardAt("controls", "あそびかた\n地面をクリック: 歩く\n左ドラッグ: 見まわす\nまずは北の宝箱へ！", 8.8, -11.6, math.Pi-0.3),
 		propAt("well", 14.9, -9.4, 0.5, 2.6),
 		propAt("barrel", 12, -7.3, 0.3, 0.5),
 		kitAt("pot_large", 16.9, -7.6, 0.4, rpgKitScale),
@@ -160,8 +161,8 @@ func rpgRoadside() []sceneryItem {
 
 func rpgMeadow() []sceneryItem {
 	return []sceneryItem{
-		// クエストの掲示板。橋の手前の東側で、町から北へ歩いてくる人に正面を向ける
-		boardAt("plaza", -10, -21.8, round2(math.Pi+0.5)),
+		// クエストの掲示板。橋の手前の東側で、町から北へ歩いてくる人に正面を向ける。text は、どの版の画面も知っている名前
+		boardAt("plaza", "plaza", -10, -21.8, round2(math.Pi+0.5)),
 		signAt("treasure", 5.2, -15.4, rpgSignNorth),
 		itemAt("coin", 9.6, -21.3, 0, 0.9),
 		itemAt("coin", 10.3, -21.8, 2, 0.9),

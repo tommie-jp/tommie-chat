@@ -68,20 +68,26 @@ describe("sceneryName", () => {
 
     test("掲示板には、日本語と英語の文と名前がある", () => {
         const places = readFileSync("nakama/go_src/rpg_map_places.go", "utf8");
-        const boards = [...places.matchAll(/boardAt\("(\w+)"/g)].map(([, text]) => text);
+        const boards = [...places.matchAll(/boardAt\("(\w+)"/g)].map(([, name]) => name);
         expect(boards).toEqual(["controls", "plaza"]);
         for (const messages of [ja, en]) {
-            for (const text of boards) expect(messages, text).toHaveProperty([`board.${text}`]);
+            for (const name of boards) expect(messages, name).toHaveProperty([`board.${name}`]);
             expect(messages).toHaveProperty(["scenery.board"]);
         }
         setLang("ja");
-        expect(boardText(item("board", { text: "plaza" }))).toContain("開発中");
-        expect(boardText(item("board", { text: "unknown" }))).toBe("unknown");
+        expect(boardText(item("board", { name: "plaza", text: "plaza" }))).toContain("開発中");
         expect(sceneryName(item("board", { text: "plaza" }))).toContain("掲示板");
     });
 
+    test("知らない名前の掲示板には、サーバーの文を書く。サーバーは、古い画面でも読める文を送る", () => {
+        expect(boardText(item("board", { name: "unknown", text: "お知らせ\n本文" }))).toBe("お知らせ\n本文");
+        const places = readFileSync("nakama/go_src/rpg_map_places.go", "utf8");
+        const texts = Object.fromEntries([...places.matchAll(/boardAt\("(\w+)", ("[^"]*")/g)].map(([, name, text]) => [name, JSON.parse(text) as string]));
+        expect(texts).toEqual({ controls: ja["board.controls"], plaza: "plaza" }); // plaza は、どの版の画面も知っている名前
+    });
+
     test("操作の掲示板は、PC ではマウス、スマホでは指の操作を書く。ほかの掲示板は同じ文", () => {
-        const [controls, plaza] = ["controls", "plaza"].map((text) => item("board", { text }));
+        const [controls, plaza] = ["controls", "plaza"].map((name) => item("board", { name }));
         const plazaText = boardText(plaza);
         expect(boardText(controls)).toContain("クリック");
         touch.matches = true;

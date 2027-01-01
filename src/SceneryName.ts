@@ -15,16 +15,16 @@ export function nearbyText({ kind, text = "" }: SceneryItem): string {
 const touchQuery = typeof matchMedia === "function" ? matchMedia("(pointer: coarse) and (min-resolution: 2dppx)") : null;
 
 /** 掲示板の文の、i18n のキー。指で操作する端末向けの文 (.touch) があれば、そちらを使う */
-export function boardKey(text: string): string {
-    const key = `board.${text}`;
+export function boardKey({ name = "" }: SceneryItem): string {
+    const key = `board.${name}`;
     const touchKey = `${key}.touch`;
     return touchQuery?.matches && touchKey in ja ? touchKey : key;
 }
 
-/** 掲示板に書く文。改行で行を分けてある */
-export function boardText({ text = "" }: SceneryItem): string {
-    const key = boardKey(text);
-    return key in ja ? t(key as MessageKey) : text;
+/** 掲示板に書く文。改行で行を分けてある。名前を知らない掲示板には、サーバーの文を書く */
+export function boardText(board: SceneryItem): string {
+    const key = boardKey(board);
+    return key in ja ? t(key as MessageKey) : board.text ?? "";
 }
 
 /** 飾りの名前を、今の言語で返す。見本市の物 (看板と掲示板のほかで text がある) と、名前を決めていない物は、モデルか種類の名前のまま返す */

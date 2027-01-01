@@ -11,6 +11,11 @@ describe("parseScenery", () => {
         expect(parseScenery({ items: [{ ...sign, text: "zombie" }, { ...sign, text: 3 }] })).toEqual([{ ...sign, text: "zombie" }, sign]);
     });
 
+    test("掲示板の名前は、文字列のときだけ読む", () => {
+        const board = { kind: "board", x: 1, z: 2, rot: 0, scale: 1, color: "#ffffff", text: "文" };
+        expect(parseScenery({ items: [{ ...board, name: "controls" }, { ...board, name: 3 }] })).toEqual([{ ...board, name: "controls" }, board]);
+    });
+
     test("正しい物だけを取り出し、形が違う物は除く", () => {
         const bad = [null, { ...tree, x: "1" }, { ...tree, scale: 0 }, { ...tree, rot: null }, { ...tree, color: "red" }, { ...tree, kind: 3 }];
         expect(parseScenery({ items: [tree, ...bad] })).toEqual([tree]);
