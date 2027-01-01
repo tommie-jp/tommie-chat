@@ -201,6 +201,7 @@ export const en: Record<keyof typeof ja, string> = {
     "sign.treasure": "Treasure ahead!",
     "sign.campfire": "Rest by the campfire",
     "sign.zombie": "Beware of zombies!",
+    "sign.natureKit": "Nature Kit showcase",
     "zombie.name": "Zombie",
     "zombie.hint": "Touching a zombie costs HP. Tap a zombie to attack it with magic (10 MP).",
     "zombie.no_mp": "Not enough MP",

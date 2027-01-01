@@ -1,0 +1,125 @@
+import { readFileSync } from "node:fs";
+import { FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import "@babylonjs/loaders";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { NatureKitView } from "../src/NatureKitView";
+import type { SceneryItem } from "../src/ScenerySystem";
+
+const mocks = vi.hoisted(() => ({ importMesh: vi.fn() }));
+vi.mock("@babylonjs/core", async (load) => {
+    const actual = await load<typeof import("@babylonjs/core")>();
+    mocks.importMesh.mockImplementation(actual.ImportMeshAsync);
+    return {
+        ...actual,
+        ImportMeshAsync: (url: string, scene: Scene) =>
+            mocks.importMesh(new Uint8Array(readFileSync(`public${url}`)), scene, { pluginExtension: ".glb" }),
+    };
+});
+
+/** サーバー側の一覧。1 行に 1 つ、名前と大きさ (倍率 1 のとき) が書いてある */
+const models = [...readFileSync("nakama/go_src/scenery_kit_models.go", "utf8").matchAll(/\{"(\w+)", (.+?)\}/g)]
+    .map(([, name, box]) => ({ name, box: box.split(",").map(Number) }));
+const palm: SceneryItem = { kind: "kit", model: "tree_palm", x: 10, z: 50, rot: 0, scale: 2, color: "#ffffff" };
+
+/** 三角形の巻き方から決まる向きが、法線と同じ側か (1) 反対側か (-1)。混ざっていれば両方を返す */
+function windingOf(mesh: Mesh): number[] {
+    const [p, n, idx] = [mesh.getVerticesData(VertexBuffer.PositionKind)!, mesh.getVerticesData(VertexBuffer.NormalKind)!, mesh.getIndices()!];
+    const at = (data: ArrayLike<number>, i: number) => new Vector3(data[i * 3], data[i * 3 + 1], data[i * 3 + 2]);
+    const sides = new Set<number>();
+    for (let i = 0; i < idx.length; i += 3) {
+        const [a, b, c] = [idx[i], idx[i + 1], idx[i + 2]];
+        const face = Vector3.Cross(at(p, b).subtract(at(p, a)), at(p, c).subtract(at(p, a)));
+        sides.add(Math.sign(Vector3.Dot(face, at(n, a))));
+    }
+    return [...sides];
+}
+
+describe("NatureKitView", () => {
+    let engine: NullEngine;
+    let scene: Scene;
+    beforeEach(() => {
+        mocks.importMesh.mockClear();
+        engine = new NullEngine();
+        scene = new Scene(engine);
+        new FreeCamera("cam", Vector3.Zero(), scene);
+    });
+    afterEach(() => { vi.restoreAllMocks(); engine.dispose(); });
+
+    const view = () => new NatureKitView(scene);
+    const bounds = () => {
+        const boxes = scene.meshes.map((m) => m.getBoundingInfo().boundingBox);
+        const of = (k: "x" | "y" | "z") => [Math.min(...boxes.map((b) => b.minimumWorld[k])), Math.max(...boxes.map((b) => b.maximumWorld[k]))];
+        return { x: of("x"), y: of("y"), z: of("z") };
+    };
+
+    test("サーバーの一覧にある 329 個すべてを、一覧どおりの大きさで描ける", async () => {
+        expect(models).toHaveLength(329);
+        const warn = vi.spyOn(console, "warn");
+        const kit = view();
+        for (const { name, box: [x0, x1, z0, z1, height] } of models) {
+            await kit.set([{ ...palm, model: name, x: 0, z: 0, scale: 1 }]);
+            const { x, y, z } = bounds();
+            expect([...x, ...z, y[1]].map((v, i) => Math.abs(v - [x0, x1, z0, z1, height][i]) < 0.03), name).toEqual(Array(5).fill(true));
+            expect(y[0]).toBeGreaterThan(-0.001);
+        }
+        expect(warn).not.toHaveBeenCalled();
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1);
+    });
+
+    test("近くの物は 1 つのメッシュにまとめ、離れた物は分ける", async () => {
+        await view().set([palm, { ...palm, model: "rock_tallA", x: 13 }, { ...palm, x: -200 }]);
+        expect(scene.meshes).toHaveLength(2);
+        for (const mesh of scene.meshes) {
+            expect(mesh.material).toBeInstanceOf(StandardMaterial);
+            expect(mesh.isPickable).toBe(false);
+        }
+        expect(scene.materials).toHaveLength(1);
+    });
+
+    test("向き・大きさ・場所・色を、1 個ずつ変えられる", async () => {
+        const kit = view();
+        await kit.set([{ ...palm, model: "canoe" }]);
+        const before = bounds();
+        await kit.set([{ ...palm, model: "canoe", rot: Math.PI / 2, scale: 4, color: "#ff0000" }]);
+        const after = bounds();
+        const size = ([low, high]: number[]) => high - low;
+        expect(size(after.z)).toBeCloseTo(size(before.x) * 2, 2);
+        expect(size(after.x)).toBeCloseTo(size(before.z) * 2, 2);
+        const colors = (scene.meshes[0] as Mesh).getVerticesData(VertexBuffer.ColorKind)!;
+        expect(Array.from(colors).filter((_, i) => i % 4 === 1 || i % 4 === 2).every((v) => v === 0)).toBe(true);
+    });
+
+    test("表を外から見える向きに保つ", async () => {
+        await view().set([{ ...palm, model: "statue_block", rot: 1 }]);
+        const [kit, box] = [scene.meshes[0] as Mesh, MeshBuilder.CreateBox("box", {}, scene)];
+        expect(windingOf(kit)).toEqual(windingOf(box)); // Babylon.js が作る箱と同じ巻き方
+    });
+
+    test("知らない名前は警告して飛ばし、空にすると消える", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const kit = view();
+        await kit.set([{ ...palm, model: "nothing" }, palm]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(scene.meshes).toHaveLength(1);
+        await kit.set([]);
+        expect(scene.meshes).toHaveLength(0);
+    });
+
+    test("置く物がなければ読み込まず、読めなければ次にやり直す", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const kit = view();
+        await kit.set([]);
+        expect(mocks.importMesh).not.toHaveBeenCalled();
+        mocks.importMesh.mockRejectedValueOnce(new Error("404"));
+        await kit.set([palm]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        await kit.set([palm]);
+        expect(scene.meshes).toHaveLength(1);
+    });
+
+    test("読み込みを待つ間に空になったら、出さない", async () => {
+        const kit = view();
+        await Promise.all([kit.set([palm]), kit.set([])]);
+        expect(scene.meshes).toHaveLength(0);
+    });
+});

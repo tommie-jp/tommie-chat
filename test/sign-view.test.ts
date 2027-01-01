@@ -21,7 +21,7 @@ describe("SignView", () => {
     });
     afterEach(() => { engine.dispose(); });
 
-    const view = () => new SignView(scene, board, (node) => { anchor = node; return label; }, (name) => `<${name}>`, () => player);
+    const view = () => new SignView(scene, board, (node) => { anchor = node; return label; }, (name) => `<${name}>`, () => player, 3);
     const walkTo = (x: number, z: number) => { Object.assign(player, { x, z }); scene.render(); };
 
     test("近づくと、いちばん近い看板の文を 1 枚だけ、看板の上に出す", () => {
@@ -37,6 +37,12 @@ describe("SignView", () => {
         walkTo(-2, -5);
         expect(label.show.mock.lastCall![0]).toBe("<campfire>");
         expect([anchor.position.x, anchor.position.z]).toEqual([-2, -5]);
+    });
+
+    test("文のない物には札を出さず、計算もしない", () => {
+        view().set([{ ...sign, text: undefined }]);
+        expect(board.set).toHaveBeenCalledTimes(1);
+        expect(scene.onBeforeRenderObservable.hasObservers()).toBe(false);
     });
 
     test("離れると消え、部屋を移ると計算も止める", () => {

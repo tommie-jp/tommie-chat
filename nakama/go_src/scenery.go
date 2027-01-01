@@ -21,10 +21,11 @@ type sceneryItem struct {
 	Kind  string  `json:"kind"` // 画面側の ScenerySystem が知っている種類
 	X     float64 `json:"x"`
 	Z     float64 `json:"z"`
-	Rot   float64 `json:"rot"`            // 縦の軸まわりの向き (ラジアン)
-	Scale float64 `json:"scale"`          // 元のモデルに対する倍率
-	Color string  `json:"color"`          // 木なら葉、花なら花びら、焚き火なら炎の色。色を変えられない物は noTint
-	Text  string  `json:"text,omitempty"` // 看板の文の名前。文そのものは画面側が言語ごとに持つ
+	Rot   float64 `json:"rot"`             // 縦の軸まわりの向き (ラジアン)
+	Scale float64 `json:"scale"`           // 元のモデルに対する倍率
+	Color string  `json:"color"`           // 木なら葉、花なら花びら、焚き火なら炎の色。色を変えられない物は noTint
+	Model string  `json:"model,omitempty"` // Kind が kit のとき、Nature Kit のどのモデルか (kitModels の名前)
+	Text  string  `json:"text,omitempty"`  // 看板の文の名前。文そのものは画面側が言語ごとに持つ
 }
 
 const (
@@ -300,7 +301,7 @@ func round2(v float64) float64 {
 }
 
 // rpcGetScenery は、部屋に置く飾りの一覧を返す。payload: {"worldId": N}
-func rpcGetScenery(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
+func rpcGetScenery(ctx context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
 	defer prof("rpcGetScenery")()
 	var req struct {
 		WorldID int `json:"worldId"`
@@ -311,6 +312,9 @@ func rpcGetScenery(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.Nak
 	items := []sceneryItem{} // ないときも null でなく [] にする
 	if req.WorldID == 0 {
 		items = scenery
+		if env, _ := ctx.Value(runtime.RUNTIME_CTX_ENV).(map[string]string); hasKitFair(env) {
+			items = slices.Concat(scenery, kitFair)
+		}
 	}
 	out, err := json.Marshal(map[string][]sceneryItem{"items": items})
 	if err != nil {

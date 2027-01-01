@@ -14,6 +14,11 @@ describe("parseScenery", () => {
         expect(parseScenery({ items: [tree, ...bad] })).toEqual([tree]);
     });
 
+    test("Nature Kit のモデルの名前は、文字列のときだけ読む", () => {
+        const kit = { kind: "kit", x: 1, z: 2, rot: 0, scale: 1, color: "#ffffff" };
+        expect(parseScenery({ items: [{ ...kit, model: "tent" }, { ...kit, model: 3 }] })).toEqual([{ ...kit, model: "tent" }, kit]);
+    });
+
     test("一覧がなければ空にする", () => {
         expect(parseScenery(null)).toEqual([]);
         expect(parseScenery({ items: 1 })).toEqual([]);

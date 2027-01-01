@@ -482,7 +482,7 @@ server {
     }
 
     gzip on;
-    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml application/octet-stream;
 
     # セキュリティヘッダー
     add_header X-Content-Type-Options "nosniff" always;

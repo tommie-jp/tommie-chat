@@ -13,7 +13,8 @@ import {
     Material,
     PointerEventTypes,
     DefaultRenderingPipeline,
-    Matrix
+    Matrix,
+    type TransformNode
 } from "@babylonjs/core";
 import { GridMaterial } from "@babylonjs/materials";
 import { AdvancedDynamicTexture, TextBlock, Rectangle } from "@babylonjs/gui";
@@ -38,6 +39,7 @@ import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { ScenerySystem } from "./ScenerySystem";
+import { NatureKitView } from "./NatureKitView";
 import { SignView } from "./SignView";
 import { TreasureLabel } from "./TreasureLabel";
 import { showGold } from "./GoldDisplay";
@@ -73,6 +75,10 @@ function loadAvatarUrlFromStorage(): string {
 const MAGIC_REACH = 8;
 const MAGIC_COST = 10;
 const MAGIC_INTERVAL_MS = 1000;
+
+/** 看板の文と、Nature Kit の見本の名前を出す距離 (マス) */
+const SIGN_READ_DISTANCE = 3;
+const KIT_READ_DISTANCE = 2.5;
 
 export class GameScene {
     engine: Engine;
@@ -876,15 +882,16 @@ export class GameScene {
         // 景色（木、焚き火、看板など。置き場所はサーバーが決める）
         const natureModel = (name: string) => new SceneryModel(this.scene, `/models/nature/${name}.glb`);
         const playerPosition = () => this.playerBox.position;
+        const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
         this.scenerySystem = new ScenerySystem(
             {
                 tree: natureModel("tree_oak"),
                 flower: natureModel("flower"),
                 campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
                 sign: new SignView(
-                    this.scene, natureModel("sign"), (anchor) => new TreasureLabel(this.scene, anchor),
-                    (name) => t(`sign.${name}` as MessageKey), playerPosition,
+                    this.scene, natureModel("sign"), createLabel, (name) => t(`sign.${name}` as MessageKey), playerPosition, SIGN_READ_DISTANCE,
                 ),
+                kit: new SignView(this.scene, new NatureKitView(this.scene), createLabel, (name) => name, playerPosition, KIT_READ_DISTANCE),
                 ...Object.fromEntries(
                     ["stump", "rock", "mushroom", "fence", "lantern", "well", "barrel"].map((name) => [name, natureModel(name)]),
                 ),

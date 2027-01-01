@@ -2,10 +2,7 @@ import { TransformNode, type Nullable, type Observer, type Scene } from "@babylo
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 import type { TreasureLabel } from "./TreasureLabel";
 
-/** 看板の文を出す距離 (マス) */
-const READ_DISTANCE = 3;
-
-/** 立て看板。近づくと、いちばん近い看板の文を札で出す。札は全部の看板で 1 枚を使い回す */
+/** 立て看板など、近づくと札で文を出す物。いちばん近い 1 つの文だけを出し、札は 1 枚を使い回す */
 export class SignView implements SceneryModelView {
     private readonly anchor: TransformNode;
     private readonly label: Pick<TreasureLabel, "show" | "hide">;
@@ -20,6 +17,8 @@ export class SignView implements SceneryModelView {
         /** サーバーが決めた文の名前から、今の言語の文を返す */
         private readonly textOf: (name: string) => string,
         private readonly playerPosition: () => { x: number; z: number },
+        /** 文を出す距離 (マス) */
+        private readonly readDistance: number,
     ) {
         this.anchor = new TransformNode("signLabelAnchor", scene);
         this.label = createLabel(this.anchor);
@@ -27,16 +26,16 @@ export class SignView implements SceneryModelView {
 
     set(items: readonly SceneryItem[]): void {
         this.board.set(items);
-        this.items = items;
+        this.items = items.filter((item) => item.text);
         this.read(null);
         this.scene.onBeforeRenderObservable.remove(this.observer);
-        this.observer = items.length > 0 ? this.scene.onBeforeRenderObservable.add(() => this.read(this.nearest())) : null;
+        this.observer = this.items.length > 0 ? this.scene.onBeforeRenderObservable.add(() => this.read(this.nearest())) : null;
     }
 
     private nearest(): SceneryItem | null {
         const { x, z } = this.playerPosition();
         let found: SceneryItem | null = null;
-        let least = READ_DISTANCE;
+        let least = this.readDistance;
         for (const item of this.items) {
             const distance = Math.hypot(item.x - x, item.z - z);
             if (distance > least) continue;

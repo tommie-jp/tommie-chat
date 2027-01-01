@@ -1,0 +1,16 @@
+ファイル   : nature_kit.glb
+元の素材   : Models/GLTF format/ にある 329 個の GLB すべて (Kenney : Nature Kit 2.1)
+作者       : Kenney (https://www.kenney.nl)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kenney.nl/assets/nature-kit
+入手元     : https://opengameart.org/content/nature-kit
+配布ファイル : https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip
+  SHA-256  : fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d
+ライセンス原文 : 配布ファイルの中の License.txt
+入手日     : 2027-01-01
+
+変更点     : 329 個を 1 つのファイルにまとめた。部品の名前は元のファイル名 (拡張子なし)
+             材質の色を頂点の色に移し、tommieChat に合う色に置き換えた (元から画像はない)
+             使わない UV を外し、いちばん低い所が地面より 0.015 マス上に来るようにそろえた

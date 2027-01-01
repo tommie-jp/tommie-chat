@@ -199,6 +199,7 @@ export const ja = {
     "sign.treasure": "この先に宝箱があるよ",
     "sign.campfire": "焚き火でひと休みどうぞ",
     "sign.zombie": "この先 ゾンビに注意！",
+    "sign.natureKit": "Nature Kit 見本市",
     "zombie.name": "ゾンビ",
     "zombie.hint": "ゾンビに触れると HP が減ります。ゾンビをタップすると、魔法で攻撃できます (MP 10)。",
     "zombie.no_mp": "MP が足りません",
