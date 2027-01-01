@@ -19,7 +19,9 @@ describe("sceneryName", () => {
         const models = new Set([...go.matchAll(/Kind: "(?:item|kit)", Model: "(\w+)"/g)].map(([, model]) => model));
         expect(kinds.size).toBeGreaterThanOrEqual(11);
         expect(models.size).toBeGreaterThanOrEqual(11);
-        for (const name of [...kinds, ...models]) {
+        const palms = [...readFileSync("nakama/go_src/scenery_palms.go", "utf8").matchAll(/"(tree_palm\w*)"/g)].map(([, model]) => model);
+        expect(palms).toHaveLength(6);
+        for (const name of [...kinds, ...models, ...palms]) {
             expect(ja, name).toHaveProperty([`scenery.${name}`]);
             expect(en, name).toHaveProperty([`scenery.${name}`]);
         }
@@ -53,7 +55,7 @@ describe("sceneryName", () => {
     });
 
     test("Nature Kit の見本と、名前を決めていない物は、モデルか種類の名前のまま出す", () => {
-        expect(sceneryName(item("kit", { model: "tree_palm" }))).toBe("tree_palm");
+        expect(sceneryName(item("kit", { model: "tree_fat" }))).toBe("tree_fat");
         expect(sceneryName(item("kit", { model: "statue_obelisk", text: "statue_obelisk" }))).toBe("statue_obelisk"); // 見本市
         expect(sceneryName(item("tree", { text: "tree_oak" }))).toBe("tree_oak");
         expect(sceneryName(item("sign", { text: "treasure" }))).toBe("看板"); // 看板の text は、文の名前

@@ -159,8 +159,8 @@ func TestGroundTiles_FirstRoomTilesJoin(t *testing.T) {
 			ends[groundKind(tile)]++
 		}
 	}
-	if ends["path"] != 3 {
-		t.Errorf("道の行き止まり = %d か所, want 3 (南の端、東の端、ゾンビの手前)", ends["path"])
+	if ends["path"] != 5 {
+		t.Errorf("道の行き止まり = %d か所, want 5 (南の端、東の端、ゾンビの手前、並木道の両端)", ends["path"])
 	}
 	if ends["river"] != 1 {
 		t.Errorf("川の端 = %d か所, want 1 (広場の手前。もう一方は湖)", ends["river"])

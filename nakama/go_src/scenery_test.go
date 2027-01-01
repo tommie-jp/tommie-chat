@@ -49,10 +49,10 @@ func TestScenery_GridTreesCoverTheRoom(t *testing.T) {
 			}
 		}
 	}
-	if want := [][2]float64{{0, 0}, {0, 50}, {0, 100}}; !reflect.DeepEqual(empty, want) {
+	if want := [][2]float64{{0, 0}, {0, 50}, {0, 100}, {0, 150}}; !reflect.DeepEqual(empty, want) {
 		t.Errorf("木のない所 = %v, want %v", empty, want)
 	}
-	if want := 21*21 - 3; len(at) != want {
+	if want := 21*21 - 4; len(at) != want {
 		t.Errorf("格子の木 = %d 本, want %d", len(at), want)
 	}
 }
@@ -221,8 +221,8 @@ func TestScenery_ItemsAreNearStart(t *testing.T) {
 
 // 巨大なオベリスクは、開始地点の近くに立つ。開始地点と宝箱への道をふさがず、ほかの物とも重ならない
 func TestScenery_ObeliskTowersNearStart(t *testing.T) {
-	found := sceneryOf("kit")
-	if len(found) != 1 || found[0].Model != "statue_obelisk" {
+	found := slices.DeleteFunc(sceneryOf("kit"), func(item sceneryItem) bool { return item.Model != "statue_obelisk" })
+	if len(found) != 1 {
 		t.Fatalf("オベリスクは 1 本だけのはず: %+v", found)
 	}
 	obelisk := found[0]
