@@ -44,6 +44,7 @@ import { nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
 import { ITEMS_URL, NatureKitView } from "./NatureKitView";
 import { GroundTileSystem } from "./GroundTiles";
+import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
 import { setThinInstanceCount } from "./ThinInstanceCount";
 import { SignView } from "./SignView";
@@ -941,7 +942,11 @@ export class GameScene {
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
         this.groundTileSystem = new GroundTileSystem(
-            new GroundTileView(this.scene, () => this.currentWorldSize, GROUND_COLOR, (isCovered) => this.setGroundCovered(isCovered)),
+            new GroundTileView(
+                this.scene, () => this.currentWorldSize, GROUND_COLOR, (isCovered) => this.setGroundCovered(isCovered), TILES_URL,
+                // 絵を貼らない前の地面と見比べるときは、?ground=kenney を付けて開く
+                new URLSearchParams(location.search).get("ground") === "kenney" ? null : PIPOYA_GROUND_URL,
+            ),
             (worldId) => this.nakama.getGroundTiles(worldId),
         );
 

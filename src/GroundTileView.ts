@@ -1,5 +1,6 @@
-import { Color3, Mesh, VertexData, type Scene, type StandardMaterial } from "@babylonjs/core";
+import { Color3, Mesh, Texture, VertexData, type Scene, type StandardMaterial } from "@babylonjs/core";
 import { DefaultGroundLayer } from "./DefaultGroundLayer";
+import { dirtUv, grassUv, isAtlasPath, pathUv, WHITE_UV, type GroundUv } from "./GroundAtlas";
 import type { GroundTile, GroundTiles, GroundTileViewLike } from "./GroundTiles";
 import { createFlatKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
 import { CHUNK_SIZE } from "./WorldConstants";
@@ -8,8 +9,17 @@ import { CHUNK_SIZE } from "./WorldConstants";
 export const TILES_URL = "/models/nature/ground_tiles.glb";
 /** GLB の中の草の色 (docs/47 の pack.py の COLORS["grass"]) */
 const KIT_GRASS = Color3.FromHexString("#6cbf55");
+/** GLB の中の土の色。川岸の上の面と、暗い側面 */
+const KIT_DIRT = Color3.FromHexString("#a87850");
+const KIT_DIRT_DARK = Color3.FromHexString("#865c3c");
+/** 土の絵を貼るとき、川岸の側面を暗くする割合 */
+const BANK_SHADE = 0.8;
 /** 草を 1 枚おきに暗くする割合。市松模様にして、物のない所でも奥行きと、歩いて進んだ分が分かるようにする */
 const CHECKER_SHADE = 0.96;
+/** 絵を貼るとき、道のタイルに使う平らな形 */
+const FLAT_MODEL = "tile_grass";
+/** 地面を斜めから見ても、遠くの絵がぼやけにくくする度合い */
+const ATLAS_ANISOTROPY = 8;
 /** 向き 0〜3 の cos と sin。90 度刻みなので、隣のタイルと辺がぴったり合う */
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
@@ -18,6 +28,8 @@ const SIN = [0, 1, 0, -1];
 export class GroundTileView implements GroundTileViewLike {
     private loading: Promise<Map<string, KitShape>> | null = null;
     private material: StandardMaterial | null = null;
+    /** 貼る絵。読み込む前と、読み込めなかったときは null で、頂点の色だけで描く */
+    private atlas: Texture | null = null;
     private meshes: Mesh[] = [];
     private setSeq = 0;
     private readonly grass: Color3 | null;
@@ -33,6 +45,8 @@ export class GroundTileView implements GroundTileViewLike {
         private readonly onCover: (isCovered: boolean) => void = () => {},
         /** 色を頂点に持つ GLB。1 マス四方の部品の名前が、タイルの model になる */
         private readonly url: string = TILES_URL,
+        /** 草と道に貼る絵 (GroundAtlas)。省くと、頂点の色だけで描く */
+        private readonly atlasUrl: string | null = null,
     ) {
         this.grass = grassColor === undefined ? null : Color3.FromHexString(grassColor);
         this.defaultLayer = new DefaultGroundLayer(scene);
@@ -47,7 +61,7 @@ export class GroundTileView implements GroundTileViewLike {
         }
         this.loading ??= loadKitShapes(this.scene, this.url);
         try {
-            const shapes = await this.loading;
+            const [shapes] = await Promise.all([this.loading, this.loadAtlas()]);
             if (seq !== this.setSeq) return; // 待つ間に敷き直された
             this.clear();
             const chunks = groupByChunk(ground, shapes);
@@ -73,19 +87,48 @@ export class GroundTileView implements GroundTileViewLike {
             return;
         }
         this.defaultLayer.set({
-            bake: (positions) => mergeTiles(positions.map(({ x, z }) => ({ x, z, model: defaultTile, rot: 0 })), tileSize, shapes, this.grass),
+            bake: (positions) => this.merge(positions.map(({ x, z }) => ({ x, z, model: defaultTile, rot: 0 })), tileSize, shapes),
             material: this.getMaterial(), tileSize, roomSize: this.getRoomSize(), laid,
         });
         this.onCover(true);
     }
 
     private getMaterial(): StandardMaterial {
-        return this.material ??= createFlatKitMaterial(this.scene, "groundTiles");
+        this.material ??= createFlatKitMaterial(this.scene, "groundTiles");
+        this.material.diffuseTexture = this.atlas;
+        return this.material;
+    }
+
+    /** 絵を読み込む。読めなければ今回は絵なしで敷き、次に敷くときにやり直す */
+    private async loadAtlas(): Promise<void> {
+        const url = this.atlasUrl;
+        if (url === null || this.atlas) return;
+        let atlas!: Texture;
+        const isLoaded = await new Promise<boolean>((resolve) => {
+            atlas = new Texture(url, this.scene, {
+                samplingMode: Texture.NEAREST_LINEAR_MIPLINEAR, // 近くではドットをくっきり、遠くではちらつかせない
+                onLoad: () => resolve(true),
+                onError: (message) => {
+                    console.warn(`GroundTileView: ${url} を読み込めないため、絵を貼らずに敷きます:`, message);
+                    resolve(false);
+                },
+            });
+        });
+        if (!isLoaded || this.atlas) { // 待つ間に、別の呼び出しが読み終えていることがある
+            atlas.dispose();
+            return;
+        }
+        atlas.anisotropicFilteringLevel = ATLAS_ANISOTROPY;
+        this.atlas = atlas;
+    }
+
+    private merge(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>): VertexData {
+        return this.atlas === null ? mergeTiles(tiles, tileSize, shapes, this.grass) : mergePictureTiles(tiles, tileSize, shapes);
     }
 
     private createMesh(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>): Mesh {
         const mesh = new Mesh("groundTiles", this.scene);
-        mergeTiles(tiles, tileSize, shapes, this.grass).applyToMesh(mesh);
+        this.merge(tiles, tileSize, shapes).applyToMesh(mesh);
         mesh.material = this.getMaterial();
         mesh.isPickable = false; // クリックすると、下の地面へ歩けるようにする
         mesh.freezeWorldMatrix();
@@ -146,7 +189,44 @@ function mergeTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<
     return data;
 }
 
+/** 草と道に絵を貼る。道は平らな形に置き換える。川と湖は形を残し、草の所に草の絵、岸に土の絵を貼って、水と石は元の色のままにする */
+function mergePictureTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>): VertexData {
+    const flat = shapes.get(FLAT_MODEL);
+    if (!flat) throw new Error(`${FLAT_MODEL} がありません`);
+    const picked = new Map(shapes);
+    for (const { model } of tiles) if (isAtlasPath(model)) picked.set(model, flat);
+    const data = mergeTiles(tiles, tileSize, picked, Color3.White()); // 草は白く塗り、絵の色をそのまま出す
+    const positions = data.positions!;
+    const colors = data.colors as Float32Array;
+    const uvs = new Float32Array(positions.length / 3 * 2);
+    let vertex = 0;
+    for (const tile of tiles) {
+        const { positions: shape, colors: kitColors } = picked.get(tile.model)!;
+        for (let i = 0; i < shape.length / 3; i++, vertex++) {
+            const [x, z] = [positions[vertex * 3] / tileSize - tile.x, positions[vertex * 3 + 2] / tileSize - tile.z];
+            const { uv, shade } = pictureAt(tile, kitColors, i * 4, x, z);
+            if (shade !== null) colors.fill(shade, vertex * 4, vertex * 4 + 3);
+            uvs.set(uv, vertex * 2);
+        }
+    }
+    data.uvs = uvs;
+    return data;
+}
+
+/** 頂点に貼る絵の場所と、絵に掛ける明るさ。shade が null なら、頂点の色をそのまま出す */
+function pictureAt(tile: GroundTile, colors: ArrayLike<number>, at: number, x: number, z: number): { uv: GroundUv; shade: number | null } {
+    if (isAtlasPath(tile.model)) return { uv: pathUv(tile.model, tile.rot, x, z), shade: 1 };
+    if (isKitGrass(colors, at)) return { uv: grassUv(x, z), shade: 1 };
+    if (isKitColor(colors, at, KIT_DIRT)) return { uv: dirtUv(x, z), shade: 1 };
+    if (isKitColor(colors, at, KIT_DIRT_DARK)) return { uv: dirtUv(x, z), shade: BANK_SHADE };
+    return { uv: WHITE_UV, shade: null };
+}
+
 function isKitGrass(colors: ArrayLike<number>, at: number): boolean {
-    const isSame = (value: number, want: number) => Math.abs(value - want) < 1 / 512; // 色は 1/255 刻み
-    return isSame(colors[at], KIT_GRASS.r) && isSame(colors[at + 1], KIT_GRASS.g) && isSame(colors[at + 2], KIT_GRASS.b);
+    return isKitColor(colors, at, KIT_GRASS);
+}
+
+function isKitColor(colors: ArrayLike<number>, at: number, want: Color3): boolean {
+    const isSame = (value: number, wanted: number) => Math.abs(value - wanted) < 1 / 512; // 色は 1/255 刻み
+    return isSame(colors[at], want.r) && isSame(colors[at + 1], want.g) && isSame(colors[at + 2], want.b);
 }
