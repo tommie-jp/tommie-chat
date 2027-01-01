@@ -10,6 +10,7 @@ import {
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
 import { isWalking, stillTime } from "./ServerWalk";
 import { prof } from "./Profiler";
+import { formatNumber } from "./utils";
 
 const NORMAL_COLOR = new Color4(1, 1, 1, 1);
 const FLASH_COLOR = new Color4(1, 0.25, 0.25, 1);
@@ -670,7 +671,7 @@ export class SpriteAvatarSystem {
         tbGold.topInPixels = NAME_LINE_PX;
         adt.addControl(tbGold);
         const updateGold = (gold: number | null) => {
-            tbGold.text = gold === null ? "" : String(gold);
+            tbGold.text = gold === null ? "" : formatNumber(gold);
             // 頭に重ならないよう、増えた 1 行分だけ名札ごと上げる (吹き出しも一緒に上がる)
             namePlane.position.y = baseY + (gold === null ? 0 : NAME_LINE_PX * (nameH / nameTexH));
         };

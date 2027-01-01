@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { escapeHtml, formatBuildDate, formatLoginTime, unescapeHtml, unescapeNames } from "../src/utils";
+import { escapeHtml, formatBuildDate, formatLoginTime, formatNumber, unescapeHtml, unescapeNames } from "../src/utils";
 
 describe("unescapeHtml", () => {
     test("サーバー (Go の html.EscapeString) の変換を戻す", () => {
@@ -59,5 +59,16 @@ describe("formatBuildDate", () => {
     test("時刻として読めない値は、そのまま見せる", () => {
         expect(formatBuildDate("unknown")).toBe("unknown");
         expect(formatBuildDate("2027/01/01_08:29:47")).toBe("2027/01/01 08:29:47"); // 0.1.86 までのサーバー
+    });
+});
+
+describe("formatNumber", () => {
+    test("3 桁ごとに , を付ける", () => {
+        expect([0, 999, 1000, 754866, 1234567].map(n => formatNumber(n))).toEqual(["0", "999", "1,000", "754,866", "1,234,567"]);
+    });
+
+    test("小数点以下の桁数をそろえる", () => {
+        expect(formatNumber(59.9, 2)).toBe("59.90");
+        expect(formatNumber(1234.567, 1)).toBe("1,234.6");
     });
 });

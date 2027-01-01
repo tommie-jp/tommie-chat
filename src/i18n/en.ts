@@ -184,8 +184,6 @@ export const en: Record<keyof typeof ja, string> = {
     "dbg.scale.050": "0.50 Retina/4K crisp",
     "dbg.scale.100": "1.00 Standard",
     "dbg.scale.200": "2.00 Half res",
-    // AOI
-    "dbg.aoi.256": "256 (Full)",
 
     // Profile
     "dbg.profiling": "Profiling",

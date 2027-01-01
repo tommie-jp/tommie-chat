@@ -5,7 +5,7 @@ import { prof } from "./Profiler";
 import { t, getLang, setLang, applyI18n } from "./i18n";
 import type { Lang } from "./i18n";
 import { AI_NPC_SUFFIX } from "./AiNpcSystem";
-import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime } from "./utils";
+import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime, formatNumber } from "./utils";
 import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
@@ -610,10 +610,10 @@ export function setupHtmlUI(game: GameScene): void {
                     try {
                         await fetch(url, { method: "HEAD", cache: "no-store" });
                         const ms = Math.round(performance.now() - t0);
-                        pingLog(`${t("log.http_success").replace("{ms}", String(ms))} (${location.host})`);
+                        pingLog(`${t("log.http_success").replace("{ms}", formatNumber(ms))} (${location.host})`);
                     } catch (e) {
                         const ms = Math.round(performance.now() - t0);
-                        pingLog(`HTTP: FAILED ${ms}ms (${location.host}) ${e instanceof Error ? e.message : String(e)}`);
+                        pingLog(`HTTP: FAILED ${formatNumber(ms)}ms (${location.host}) ${e instanceof Error ? e.message : String(e)}`);
                     }
                 });
             }
@@ -627,7 +627,7 @@ export function setupHtmlUI(game: GameScene): void {
                     pingLog(`${t("log.rpc_testing")} (${location.host})`);
                     const ms = await game.nakama.measurePing();
                     if (ms !== null) {
-                        pingLog(`${t("log.rpc_success").replace("{ms}", String(ms))} (${location.host})`);
+                        pingLog(`${t("log.rpc_success").replace("{ms}", formatNumber(ms))} (${location.host})`);
                     } else {
                         pingLog(`RPC: FAILED (${location.host})`);
                     }
@@ -1969,10 +1969,6 @@ export function setupHtmlUI(game: GameScene): void {
 
     // デバウンス付きrenderUserList — 短期間の連続呼び出しをまとめる
     let _renderTimer: ReturnType<typeof setTimeout> | null = null;
-    let _renderCount = 0;
-    let _renderTotalMs = 0;
-    let _renderMaxMs = 0;
-    let _renderLastReport = performance.now();
 
     const cc = (name: string) => { if (game.profiling) game.callCounts[name] = (game.callCounts[name] ?? 0) + 1; };
 
@@ -2039,17 +2035,8 @@ export function setupHtmlUI(game: GameScene): void {
         }
         userListBody.innerHTML = "";
         userListBody.appendChild(frag);
-        // プロファイル集計（1秒ごとにリセット）
-        const _rt1 = performance.now();
-        const elapsed = _rt1 - _rt0;
-        _renderCount++;
-        _renderTotalMs += elapsed;
-        if (elapsed > _renderMaxMs) _renderMaxMs = elapsed;
-        if (_rt1 - _renderLastReport >= 1000) {
-            game.userListProfile = { calls: _renderCount, totalMs: _renderTotalMs, maxMs: _renderMaxMs, userCount: userMap.size };
-            _renderCount = _renderTotalMs = _renderMaxMs = 0;
-            _renderLastReport = _rt1;
-        }
+        game.userListProfile.userCount = userMap.size;
+        game.userListRate.add(performance.now() - _rt0);
         _end();
     };
 
@@ -2440,7 +2427,7 @@ export function setupHtmlUI(game: GameScene): void {
         if (!isGold(gold)) return;
         showGoldOf(uid, gold);
         if (uid !== game.currentUserId) return;
-        showToast({ text: t(lost > 0 ? "zombie.died" : "zombie.died_no_gold").replaceAll("{gold}", String(lost)) });
+        showToast({ text: t(lost > 0 ? "zombie.died" : "zombie.died_no_gold").replaceAll("{gold}", formatNumber(lost)) });
     };
     game.nakama.onTreasureTaken = ({ id, waitMs, amount, uid, gold }) => {
         if (isGold(gold)) showGoldOf(uid, gold);
@@ -3350,7 +3337,7 @@ export function setupHtmlUI(game: GameScene): void {
             ctx.strokeStyle = isMajor ? gridMajor : gridSub;
             ctx.setLineDash(isMajor ? [4, 3] : [2, 5]);
             ctx.beginPath(); ctx.moveTo(0, yp); ctx.lineTo(w, yp); ctx.stroke();
-            if (isMajor) pingMajorLabels.push({ text: `${ms}ms`, yp });
+            if (isMajor) pingMajorLabels.push({ text: `${formatNumber(ms)}ms`, yp });
         }
         if (pingMajorLabels.length > 0) {
             ctx.fillStyle = labelCol;
@@ -3439,9 +3426,9 @@ export function setupHtmlUI(game: GameScene): void {
             const minP = Math.min(...validPings);
             const maxP = Math.max(...validPings);
             const rows = [
-                { label: "avg", value: `${avg}ms` },
-                { label: "min", value: `${minP}ms` },
-                { label: "max", value: `${maxP}ms` },
+                { label: "avg", value: `${formatNumber(avg)}ms` },
+                { label: "min", value: `${formatNumber(minP)}ms` },
+                { label: "max", value: `${formatNumber(maxP)}ms` },
             ];
             const lineH = FONT_SIZE + 2;
             const pad = 4;
@@ -3689,7 +3676,7 @@ export function setupHtmlUI(game: GameScene): void {
             ctx.strokeStyle = isMajor ? gridMajor : gridSub;
             ctx.setLineDash(isMajor ? [4, 3] : [2, 5]);
             ctx.beginPath(); ctx.moveTo(0, yp); ctx.lineTo(w, yp); ctx.stroke();
-            if (isMajor) ccuMajorLabels.push({ text: `${v}`, yp });
+            if (isMajor) ccuMajorLabels.push({ text: formatNumber(v), yp });
         }
         if (ccuMajorLabels.length > 0) {
             ctx.fillStyle = labelCol;
@@ -3807,7 +3794,7 @@ export function setupHtmlUI(game: GameScene): void {
         const maxV = hasData ? Math.max(...validVals) : undefined;
         const avgV = hasData ? Math.round(validVals.reduce((a, b) => a + b, 0) / validVals.length) : undefined;
         ctx.font = FONT_BOLD;
-        const fmtVal = (v: number | undefined) => v !== undefined ? `${v}` : "";
+        const fmtVal = (v: number | undefined) => v !== undefined ? formatNumber(v) : "";
         const rows = [
             { label: "now", value: fmtVal(loggedIn ? latest : undefined) },
             { label: "avg", value: fmtVal(avgV) },
@@ -3837,8 +3824,12 @@ export function setupHtmlUI(game: GameScene): void {
         const tick = async () => {
             const needHistory = !ccuInitialized;
             const result = await game.nakama.getPlayerCount(needHistory ? ccuRange : undefined);
+            // 5m は 5 秒ごとに聞くが、グラフの 1 点は 1 秒。間の点も同じ値で埋めないと、時間の目盛りがずれる
+            const pushSample = (v: number) => {
+                for (let sec = 0; sec < cfg.interval / 1000; sec += cfg.secPerSample) ccuHistory.push(v);
+            };
             if (result === null) {
-                ccuHistory.push(-1);
+                pushSample(-1);
             } else if (needHistory) {
                 ccuInitialized = true;
                 ccuHistory.length = 0;
@@ -3848,7 +3839,7 @@ export function setupHtmlUI(game: GameScene): void {
                 }
                 ccuNow = result.count;
             } else {
-                ccuHistory.push(result.count);
+                pushSample(result.count);
                 ccuNow = result.count;
             }
             const maxLen = getCcuConfig().max;
@@ -4557,7 +4548,7 @@ export function setupHtmlUI(game: GameScene): void {
 
                         const tdCount = document.createElement("td");
                         tdCount.style.cssText = "text-align:center;white-space:nowrap;";
-                        tdCount.textContent = `${w.playerCount}`;
+                        tdCount.textContent = formatNumber(w.playerCount);
                         tr.appendChild(tdCount);
 
                         const tdOwnerName = document.createElement("td");

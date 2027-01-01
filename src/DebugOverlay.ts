@@ -4,7 +4,8 @@ import { CHUNK_SIZE } from "./WorldConstants";
 import { profSetEnabled, profReset } from "./Profiler";
 import { t } from "./i18n";
 import { autoChatMessages } from "./AutoChatMessages";
-import { escapeHtml, fetchAvatarList } from "./utils";
+import { escapeHtml, fetchAvatarList, formatNumber } from "./utils";
+import { geometryBytes, gpuNsToMs, textureBytes } from "./SceneMemory";
 import { showToast } from "./Toast";
 import { cellIndex, buildTransparentPNG, sampleBgColor } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
 import avatarsDb from "../nakama/avatars.json";
@@ -1856,8 +1857,8 @@ export function setupDebugOverlay(game: GameScene): void {
                 }
             });
         }
-        markNonDefault(glossInput, "0.1", glossInput.value, () => {
-            glossInput.value = "0.1"; const gv = 0.1; game.scene.materials.forEach(mat => { if (mat.name.endsWith("_frontMat") || mat.name.endsWith("_backMat")) (mat as any).specularColor = new Color3(gv, gv, gv); }); dbgSetCookie("dbgGloss", "0.1"); markNonDefault(glossInput, "0.1", "0.1");
+        markNonDefault(glossInput, "0.5", glossInput.value, () => {
+            glossInput.value = "0.5"; const gv = 0.5; game.scene.materials.forEach(mat => { if (mat.name.endsWith("_frontMat") || mat.name.endsWith("_backMat")) (mat as any).specularColor = new Color3(gv, gv, gv); }); dbgSetCookie("dbgGloss", "0.5"); markNonDefault(glossInput, "0.5", "0.5");
         });
         glossInput.addEventListener("input", (e) => {
             const val = parseFloat((e.target as HTMLInputElement).value);
@@ -1870,7 +1871,7 @@ export function setupDebugOverlay(game: GameScene): void {
                 });
             }
             dbgSetCookie("dbgGloss", (e.target as HTMLInputElement).value);
-            markNonDefault(glossInput, "0.1", (e.target as HTMLInputElement).value);
+            markNonDefault(glossInput, "0.5", (e.target as HTMLInputElement).value);
         });
     }
 
@@ -2439,6 +2440,7 @@ export function setupDebugOverlay(game: GameScene): void {
     engineInstrumentation.captureGPUFrameTime = false;
 
     let frameCount = 0;
+    const formatMB = (bytes: number): string => `${formatNumber(bytes / (1024 * 1024), 1)} MB`;
     let lastTexRAM = "0.0 MB";
     let lastGeoRAM = "0.0 MB";
     let lastOcclusionQueries = "0";
@@ -2452,9 +2454,10 @@ export function setupDebugOverlay(game: GameScene): void {
         // ping-display はデバッグパネルとは独立して常時更新
         // DOM要素は状態変化時のみ再構築し、値はテキスト更新のみ（ホバー点滅防止）
         if (frameCount % 30 === 0) {
-            const fpsNum = Math.min(99, Math.floor(game.engine.getFps()));
-            const fps = String(fpsNum).padStart(2, "0");
-            if (fv) fv.innerText = fps;
+            const realFps = game.engine.getFps();
+            if (fv) fv.innerText = formatNumber(realFps, 2);
+            // 画面右上は幅を変えないよう、2 桁の整数で出す
+            const fps = String(Math.min(99, Math.floor(realFps))).padStart(2, "0");
             const pd = document.getElementById("ping-display");
             if (pd) {
                 const uid = game.selfNameLabel || ("@" + (game.nakama.getSession()?.username ?? ""));
@@ -2485,14 +2488,14 @@ export function setupDebugOverlay(game: GameScene): void {
                 // 値だけテキスト更新（DOM再構築なし）
                 const ccuValEl  = document.getElementById("pd-ccu-val");
                 if (ccuValEl) {
-                    const ccuStr = String(game.userListProfile.userCount);
+                    const ccuStr = formatNumber(game.userListProfile.userCount);
                     if (ccuValEl.textContent !== ccuStr) ccuValEl.textContent = ccuStr;
                 }
                 const pingValEl = document.getElementById("pd-ping-val");
                 const fpsValEl  = document.getElementById("pd-fps-val");
                 if (pingValEl) {
-                    const pingStr = (state === "connected")
-                        ? String(game.latestPingAvg).padStart(3, "\u2007")
+                    const pingStr = (state === "connected" && game.latestPingAvg !== null)
+                        ? formatNumber(game.latestPingAvg).padStart(3, "\u2007")
                         : "\u2007--";
                     if (pingValEl.textContent !== pingStr) pingValEl.textContent = pingStr;
                 }
@@ -2519,75 +2522,59 @@ export function setupDebugOverlay(game: GameScene): void {
         if (frameCount % 30 !== 0) return;
 
         if (sceneInstrumentation.frameTimeCounter && cv) {
-            cv.innerText = sceneInstrumentation.frameTimeCounter.lastSecAverage.toFixed(2);
+            cv.innerText = formatNumber(sceneInstrumentation.frameTimeCounter.lastSecAverage, 2);
         }
 
         if (engineInstrumentation.gpuFrameTimeCounter && gv) {
-            let gpuTime = engineInstrumentation.gpuFrameTimeCounter.lastSecAverage;
+            let gpuTime = gpuNsToMs(engineInstrumentation.gpuFrameTimeCounter.lastSecAverage);
             if (gpuTime > 0) {
-                gv.innerText = gpuTime.toFixed(2);
+                gv.innerText = formatNumber(gpuTime, 2);
             } else {
                 const currentFps = game.engine.getFps();
                 const frameTime = currentFps > 0 ? 1000 / currentFps : 0;
                 const cpuTime = sceneInstrumentation.frameTimeCounter ? sceneInstrumentation.frameTimeCounter.lastSecAverage : 0;
                 gpuTime = Math.max(0, frameTime - cpuTime);
-                gv.innerText = `~${gpuTime.toFixed(2)}`;
+                gv.innerText = `~${formatNumber(gpuTime, 2)}`;
             }
         }
 
         if (sceneInstrumentation.drawCallsCounter && dv) {
-            dv.innerText = sceneInstrumentation.drawCallsCounter.current.toString();
+            dv.innerText = formatNumber(sceneInstrumentation.drawCallsCounter.current);
         }
 
         const activeMeshes = game.scene.getActiveMeshes();
-        if (mv) mv.innerText = activeMeshes.length.toString();
+        if (mv) mv.innerText = formatNumber(activeMeshes.length);
 
         const activeMaterials = new Set();
-        activeMeshes.forEach(m => { if(m.material) activeMaterials.add(m.material.name); });
-        if (matv) matv.innerText = activeMaterials.size.toString();
+        activeMeshes.forEach(m => { if(m.material) activeMaterials.add(m.material); });
+        if (matv) matv.innerText = formatNumber(activeMaterials.size);
 
         let activeBones = 0;
         activeMeshes.forEach(m => { if(m.skeleton) activeBones += m.skeleton.bones.length; });
-        if (bv) bv.innerText = activeBones.toString();
+        if (bv) bv.innerText = formatNumber(activeBones);
 
         const mem = (performance as any).memory;
-        if (mem && rv) rv.innerText = (mem.usedJSHeapSize / (1024 * 1024)).toFixed(1) + " MB";
+        if (rv) rv.innerText = mem ? formatMB(mem.usedJSHeapSize) : "-"; // Safari と Firefox では測れない
 
         if (frameCount % 60 === 0) {
-            let textureMemoryBytes = 0;
-            game.scene.textures.forEach(texture => {
-                const size = texture.getSize();
-                if (size && size.width && size.height) {
-                    const multiplier = texture.noMipmap ? 1.0 : 1.33;
-                    textureMemoryBytes += size.width * size.height * 4 * multiplier;
-                }
-            });
-            lastTexRAM = (textureMemoryBytes / (1024 * 1024)).toFixed(1) + " MB";
-
-            let geoMemoryBytes = 0;
-            game.scene.meshes.forEach(m => {
-                geoMemoryBytes += m.getTotalVertices() * 32;
-                const indices = m.getIndices();
-                if (indices) geoMemoryBytes += indices.length * 4;
-            });
-            lastGeoRAM = (geoMemoryBytes / (1024 * 1024)).toFixed(1) + " MB";
-
-            lastOcclusionQueries = game.scene.meshes.filter((m: any) => m.isOcclusionQueryInProgress).length.toString();
+            lastTexRAM = formatMB(textureBytes(game.scene.textures));
+            lastGeoRAM = formatMB(geometryBytes(game.scene.geometries));
+            lastOcclusionQueries = formatNumber(game.scene.meshes.filter((m: any) => m.isOcclusionQueryInProgress).length);
         }
         if (tv) tv.innerText = lastTexRAM;
         if (geov) geov.innerText = lastGeoRAM;
 
         const activeIndices = game.scene.getActiveIndices();
-        if (iv) iv.innerText = activeIndices.toString();
-        if (pv) pv.innerText = Math.floor(activeIndices / 3).toString();
+        if (iv) iv.innerText = formatNumber(activeIndices);
+        if (pv) pv.innerText = formatNumber(Math.floor(activeIndices / 3));
 
         if (ov) ov.innerText = lastOcclusionQueries;
 
         if (profv) {
             const p = game.frameProfile;
-            const md = game.nakama.matchDataProfile;
-            const ul = game.userListProfile;
-            profv.innerText = `pl=${p.playerMove.toFixed(2)} rm=${p.remoteAvatars.toFixed(2)} npc=${p.npc.toFixed(2)} tot=${p.total.toFixed(2)}ms | msg=${md.calls}/s ${md.totalMs.toFixed(1)}ms | ul=${ul.calls}/s ${ul.totalMs.toFixed(0)}ms n=${ul.userCount}`;
+            const md = game.nakama.matchDataRate.read();
+            const ul = game.userListRate.read();
+            profv.innerText = `pl=${p.playerMove.toFixed(2)} rm=${p.remoteAvatars.toFixed(2)} npc=${p.npc.toFixed(2)} tot=${p.total.toFixed(2)}ms | msg=${formatNumber(md.callsPerSec, 1)}/s ${formatNumber(md.msPerSec, 1)}ms/s | ul=${formatNumber(ul.callsPerSec, 1)}/s ${formatNumber(ul.msPerSec, 1)}ms/s n=${formatNumber(game.userListProfile.userCount)}`;
         }
 
         if (playerPosVal && game.playerBox) {

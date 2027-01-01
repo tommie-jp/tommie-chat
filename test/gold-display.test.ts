@@ -4,10 +4,10 @@ import { parseGold, showGold } from "../src/GoldDisplay";
 const makeElement = () => ({ textContent: "", hidden: true }) as HTMLElement;
 
 describe("ゴールドの表示", () => {
-    test("所持数を GOLD 1234 の形で出す", () => {
+    test("所持数を GOLD 1,234 の形で出す", () => {
         const el = makeElement();
         showGold(1234, el);
-        expect(el.textContent).toBe("GOLD 1234");
+        expect(el.textContent).toBe("GOLD 1,234");
         expect(el.hidden).toBe(false);
     });
 

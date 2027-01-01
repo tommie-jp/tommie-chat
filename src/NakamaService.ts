@@ -8,6 +8,7 @@ import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
 import { formatBuildDate, unescapeHtml, unescapeNames } from "./utils";
+import { RateMeter } from "./RateMeter";
 
 // matchデータ opコード（WebSocket sendMatchState 経由の双方向メッセージ）
 // MatchLoop のメッセージキューで処理。同一接続内で送信順が保証される。
@@ -227,8 +228,7 @@ export class NakamaService {
     private readonly _encoder = new TextEncoder();
 
     // onmatchdata プロファイル（呼び出し回数とコスト）
-    matchDataProfile = { calls: 0, totalMs: 0, maxMs: 0 };
-    private _mdProfileAccum = { calls: 0, totalMs: 0, maxMs: 0, lastReset: performance.now() };
+    readonly matchDataRate = new RateMeter();
 
     // op別ハンドラ関数テーブル（name: ログ表示名, silent: 共通ログ抑制, fn: ハンドラ）
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -551,18 +551,7 @@ export class NakamaService {
             } catch (e) {
                 console.warn(`rcv parse error op=${op} ${entry?.name ?? `?${op}`}`, e);
             }
-            // プロファイル集計（1秒ごとにリセット）
-            const _mt1 = performance.now();
-            const elapsed = _mt1 - _mt0;
-            const acc = this._mdProfileAccum;
-            acc.calls++;
-            acc.totalMs += elapsed;
-            if (elapsed > acc.maxMs) acc.maxMs = elapsed;
-            if (_mt1 - acc.lastReset >= 1000) {
-                this.matchDataProfile = { calls: acc.calls, totalMs: acc.totalMs, maxMs: acc.maxMs };
-                acc.calls = acc.totalMs = acc.maxMs = 0;
-                acc.lastReset = _mt1;
-            }
+            this.matchDataRate.add(performance.now() - _mt0);
         };
         // onmatchpresence を joinMatch より前に登録（MatchLeave の取りこぼし防止）
         this.socket.onmatchpresence = (event: MatchPresenceEvent) => {

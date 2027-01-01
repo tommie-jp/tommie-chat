@@ -82,10 +82,10 @@ if (canvas) {
         rows.push({ name: 'avatarCount', avg: avg(h.map(r => r.avatarCount)).toFixed(0), p95: '-', max: max(h.map(r => r.avatarCount)).toFixed(0) });
         console.log(`Profile ${h.length} frames`);
         console.table(rows);
-        const md = game.nakama.matchDataProfile;
-        console.log(`Profile onmatchdata: ${md.calls} calls/s, total=${md.totalMs.toFixed(1)}ms/s, max=${md.maxMs.toFixed(2)}ms`);
-        const ul = game.userListProfile;
-        console.log(`Profile userList: ${ul.calls} renders/s, total=${ul.totalMs.toFixed(1)}ms/s, max=${ul.maxMs.toFixed(2)}ms, users=${ul.userCount}`);
+        const md = game.nakama.matchDataRate.read();
+        console.log(`Profile onmatchdata: ${md.callsPerSec.toFixed(1)} calls/s, total=${md.msPerSec.toFixed(1)}ms/s, max=${md.maxMs.toFixed(2)}ms`);
+        const ul = game.userListRate.read();
+        console.log(`Profile userList: ${ul.callsPerSec.toFixed(1)} renders/s, total=${ul.msPerSec.toFixed(1)}ms/s, max=${ul.maxMs.toFixed(2)}ms, users=${game.userListProfile.userCount}`);
         // 関数呼び出し回数（イベント系）
         const cc = game.callCounts;
         const allFuncs = ['onPresenceJoin', 'onPresenceNewJoin', 'onPresenceLeave', 'onMatchPresenceJoin', 'onMatchPresenceLeave', 'removeRemoteAvatar', 'scheduleRenderUserList', 'renderUserList'];

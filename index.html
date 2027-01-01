@@ -4431,14 +4431,14 @@
                 </select>
             </td></tr>
             <tr><td class="label" title="05.FPS&#10;フレームレート（Frames Per Second）&#10;初期値: 計測値&#10;典型的なMMO: 30〜60fps（60fps目標）&#10;Minecraft: 初期値 60fps上限, 無制限〜1000fps設定可（ビデオ設定）">05.FPS</td><td class="value" id="val-fps">0</td></tr>
-            <tr><td class="label" title="06.CPU ms&#10;1フレームのCPU処理時間（ミリ秒）&#10;初期値: 計測値&#10;典型的なMMO: 1〜5ms（16ms超でCPUボトルネック）&#10;Minecraft: エンティティ処理・チャンク生成でCPU負荷大, シングルスレッド依存">06.CPU ms</td><td class="value" id="val-cpu">0.00</td></tr>
-            <tr><td class="label" title="07.GPU ms&#10;1フレームのGPU描画時間（ミリ秒）&#10;初期値: 計測値&#10;典型的なMMO: 8〜16ms（16ms以下で60fps達成）&#10;Minecraft: チャンク再描画が主負荷, 描画距離・シェーダー設定で大幅変化">07.GPU ms</td><td class="value" id="val-gpu">0.00</td></tr>
+            <tr><td class="label" title="06.CPU ms/frame&#10;1フレームのCPU処理時間（ミリ秒）&#10;初期値: 計測値&#10;典型的なMMO: 1〜5ms（16ms超でCPUボトルネック）&#10;Minecraft: エンティティ処理・チャンク生成でCPU負荷大, シングルスレッド依存">06.CPU ms/frame</td><td class="value" id="val-cpu">0.00</td></tr>
+            <tr><td class="label" title="07.GPU ms/frame&#10;1フレームのGPU描画時間（ミリ秒）&#10;~ 付き: GPUを計測できない環境での推定値（画面更新の待ち時間も含む）&#10;初期値: 計測値&#10;典型的なMMO: 8〜16ms（16ms以下で60fps達成）&#10;Minecraft: チャンク再描画が主負荷, 描画距離・シェーダー設定で大幅変化">07.GPU ms/frame</td><td class="value" id="val-gpu">0.00</td></tr>
             <tr><td class="label" title="08.DRAW&#10;ドローコール数（WebGL描画命令回数）&#10;初期値: 計測値&#10;典型的なMMO: 50〜300（少ないほど高速）&#10;Minecraft: チャンクをバッチ描画（1チャンク=1ドローコール程度）, 描画距離で増減">08.DRAW</td><td class="value" id="val-draw">0</td></tr>
             <tr><td class="label" title="09.MESH&#10;フラスタム内のアクティブメッシュ数&#10;初期値: 計測値&#10;典型的なMMO: 20〜200&#10;Minecraft: 16x16x16ブロックのサブチャンク単位でメッシュ化（描画距離12で約3000チャンク）">09.MESH</td><td class="value" id="val-mesh">0</td></tr>
-            <tr><td class="label" title="10.Mats&#10;シーン内のマテリアル（シェーダー）数&#10;初期値: 計測値&#10;典型的なMMO: 10〜100&#10;Minecraft: テクスチャアトラス1枚にまとめて管理（マテリアル数を最小化）">10.Mats</td><td class="value" id="val-mats">0</td></tr>
+            <tr><td class="label" title="10.Mats&#10;画面に入っているメッシュが使うマテリアル数&#10;初期値: 計測値&#10;典型的なMMO: 10〜100&#10;Minecraft: テクスチャアトラス1枚にまとめて管理（マテリアル数を最小化）">10.Mats</td><td class="value" id="val-mats">0</td></tr>
             <tr><td class="label" title="11.Bones&#10;スケルタルアニメーションのボーン総数&#10;初期値: 0（板ポリキャラのため）&#10;典型的なMMO: 50〜500（3Dキャラ1体あたり30〜80本）&#10;Minecraft: モブは部位ごとにボーン（頭・胴・腕×2・脚×2）, プレイヤー: 6〜8ボーン">11.Bones</td><td class="value" id="val-bones">0</td></tr>
-            <tr><td class="label" title="12.JS RAM&#10;JavaScriptヒープメモリ使用量&#10;初期値: 計測値&#10;典型的なMMO: 50〜300MB&#10;Minecraft: Java版はJVMヒープ（初期512MB〜8GB設定可）, Bedrock版は最適化済み">12.JS RAM</td><td class="value" id="val-jsram">0.0 MB</td></tr>
-            <tr><td class="label" title="13.TexRAM&#10;GPUテクスチャメモリ使用量&#10;初期値: 計測値&#10;典型的なMMO: 50〜500MB（キャラ・地形テクスチャ含む）&#10;Minecraft: デフォルト16x: 約30MB, 高解像度テクスチャパック512x: 500MB+">13.TexRAM</td><td class="value" id="val-texram">0.0 MB</td></tr>
+            <tr><td class="label" title="12.JS RAM&#10;JavaScriptヒープメモリ使用量&#10;Safari・Firefoxでは計測できないため「-」&#10;初期値: 計測値&#10;典型的なMMO: 50〜300MB&#10;Minecraft: Java版はJVMヒープ（初期512MB〜8GB設定可）, Bedrock版は最適化済み">12.JS RAM</td><td class="value" id="val-jsram">0.0 MB</td></tr>
+            <tr><td class="label" title="13.TexRAM&#10;GPUテクスチャメモリ使用量（1px=4バイトとした概算）&#10;初期値: 計測値&#10;典型的なMMO: 50〜500MB（キャラ・地形テクスチャ含む）&#10;Minecraft: デフォルト16x: 約30MB, 高解像度テクスチャパック512x: 500MB+">13.TexRAM</td><td class="value" id="val-texram">0.0 MB</td></tr>
             <tr><td class="label" title="14.GeoRAM&#10;頂点バッファ（メッシュジオメトリ）メモリ使用量&#10;初期値: 計測値&#10;典型的なMMO: 1〜100MB&#10;Minecraft: チャンクVBO, 描画距離12でおよそ100〜300MB相当">14.GeoRAM</td><td class="value" id="val-georam">0.0 MB</td></tr>
             <tr><td class="label" title="15.Indices&#10;インデックスバッファの総要素数（頂点接続情報）&#10;初期値: 計測値&#10;典型的なMMO: 10,000〜500,000&#10;Minecraft: 各ブロック面が2三角形×3頂点インデックス, チャンク内全面で膨大な数">15.Indices</td><td class="value" id="val-indices">0</td></tr>
             <tr><td class="label" title="16.Polys&#10;描画ポリゴン（三角形）数&#10;初期値: 計測値&#10;典型的なMMO: 5,000〜200,000&#10;Minecraft: 描画距離12で数百万三角形（チャンク内の見える面のみ描画）">16.Polys</td><td class="value" id="val-polys">0</td></tr>
@@ -4455,8 +4455,8 @@
                     <option value="100">100</option>
                     <option value="200" selected>200</option>
                     <option value="500">500</option>
-                    <option value="1000">1000</option>
-                    <option value="2000">2000</option>
+                    <option value="1000">1,000</option>
+                    <option value="2000">2,000</option>
                 </select>
             </td></tr>
             <tr>
@@ -4490,14 +4490,14 @@
             <tr><td class="label" title="25.FocalLen&#10;焦点距離（mm）。大きいほど遠くにピントが合う&#10;初期値: 50mm&#10;典型的なMMO: 35〜85mm&#10;Minecraft: バニラなし, シェーダーDoF設定依存（FOV連動で相対的に変化）">25.FocalLen</td><td class="value">
                 <input type="number" id="focalLengthInput" class="debug-input" value="50" step="1">
             </td></tr>
-            <tr><td class="label" title="26.Default View&#10;カメラをデフォルト位置・角度にリセット&#10;初期値: α=90°, β=67°, r=10&#10;典型的なMMO: TPS視点（斜め後方俯瞰）&#10;Minecraft: F5キーで一人称↔三人称↔背面視点を切替">26.Default View</td><td class="value">
+            <tr><td class="label" title="26.Default View&#10;カメラをデフォルト位置・角度にリセット&#10;初期値: α=90°, β=72°, r=10&#10;典型的なMMO: TPS視点（斜め後方俯瞰）&#10;Minecraft: F5キーで一人称↔三人称↔背面視点を切替">26.Default View</td><td class="value">
                 <button id="resetViewBtn" class="debug-btn">Reset</button>
             </td></tr>
-            <tr><td class="label" title="27.Top View&#10;真上から見下ろすミニマップ風トップビューに切り替え&#10;初期値: β=90°（真上）&#10;典型的なMMO: マップ確認・デバッグ用途&#10;Minecraft: マップMOD（Journeymap等）でミニマップ・全体マップ表示可">27.Top View</td><td class="value">
+            <tr><td class="label" title="27.Top View&#10;真上から見下ろすミニマップ風トップビューに切り替え&#10;β=0°（真上）&#10;典型的なMMO: マップ確認・デバッグ用途&#10;Minecraft: マップMOD（Journeymap等）でミニマップ・全体マップ表示可">27.Top View</td><td class="value">
                 <button id="topViewBtn" class="debug-btn">Top View</button>
             </td></tr>
             <tr><td class="label" title="28.Player Pos&#10;プレイヤーのワールド座標（X, Y, Z）&#10;初期値: 0.0, 0.0, 0.0（原点）&#10;典型的なMMO: ゾーン座標として使用&#10;Minecraft: F3デバッグ画面でXYZ座標表示（Y=64が海面レベル）">28.Player Pos</td><td class="value" id="val-player-pos">0.0, 0.0, 0.0</td></tr>
-            <tr><td class="label" title="28b.Chunk&#10;プレイヤーが現在いるチャンク座標（CX, CZ）&#10;ワールド座標からチャンク座標に変換&#10;0〜15の範囲">28b.Chunk</td><td class="value" id="val-chunk">-</td></tr>
+            <tr><td class="label" title="28b.Chunk&#10;プレイヤーが現在いるチャンク座標（CX, CZ）&#10;ワールド座標からチャンク座標に変換&#10;0〜63の範囲">28b.Chunk</td><td class="value" id="val-chunk">-</td></tr>
             <tr><td class="label" title="28c.AOI R&#10;AOI半径（セル単位）。ブロック更新の受信範囲&#10;FarClip（描画距離）とは独立&#10;小さいほどサーバ負荷が軽い&#10;初期値: 48（3チャンク分）">28c.AOI R</td><td class="value">
                 <select id="aoiRadiusSelect" class="debug-select">
                     <option value="16">16 (1ch)</option>
@@ -4505,7 +4505,7 @@
                     <option value="48" selected>48 (3ch)</option>
                     <option value="80">80 (5ch)</option>
                     <option value="128">128 (8ch)</option>
-                    <option value="256" data-i18n="dbg.aoi.256">256 (全域)</option>
+                    <option value="256">256 (16ch)</option>
                 </select>
             </td></tr>
             <tr><td class="label" title="28d.AOI&#10;Area of Interest（チャンク範囲）&#10;minCX,minCZ〜maxCX,maxCZ&#10;AOI半径に応じて自動計算されるチャンク受信範囲">28d.AOI</td><td class="value" id="val-aoi" style="font-size: 11px;">-</td></tr>
@@ -4527,26 +4527,26 @@
             <tr><td class="label" title="28j.五角形の表示&#10;アバター足元の五角形（standBase）の表示/非表示を切り替え&#10;デフォルト: OFF">28j.StandBase</td><td class="value">
                 <button id="standBaseToggleBtn" class="debug-btn off">Off</button>
             </td></tr>
-            <tr><td class="label" title="29.Cam Info&#10;カメラのα（水平回転角）, β（垂直仰角）, r（プレイヤーからの距離）&#10;初期値: α=90°, β=67°, r=10&#10;典型的なMMO: β=45〜80°, r=5〜20&#10;Minecraft: F3でFacing方向（N/S/E/W）と回転角（Yaw/Pitch）表示">29.Cam Info</td><td class="value" id="val-cam-info" style="font-size: 11px;">0°, 0°, 0.0</td></tr>
+            <tr><td class="label" title="29.Cam Info&#10;カメラのα（水平回転角）, β（真上から測った角度）, r（プレイヤーからの距離）&#10;初期値: α=90°, β=72°, r=10&#10;典型的なMMO: β=45〜80°, r=5〜20&#10;Minecraft: F3でFacing方向（N/S/E/W）と回転角（Yaw/Pitch）表示">29.Cam Info</td><td class="value" id="val-cam-info" style="font-size: 11px;">0°, 0°, 0.0</td></tr>
             <tr><td class="label" title="29b.MaxZoom&#10;マウスホイールでズームアウトできる最大距離（upperRadiusLimit）&#10;初期値: 200&#10;大きいほど遠くまで引ける">29b.MaxZoom</td><td class="value">
                 <select id="maxZoomSelect" class="debug-select">
                     <option value="50">50</option>
                     <option value="100">100</option>
                     <option value="200" selected>200</option>
                     <option value="500">500</option>
-                    <option value="1000">1000</option>
+                    <option value="1000">1,000</option>
                 </select>
             </td></tr>
             <tr><td class="label" title="30.API&#10;使用中のグラフィックスAPI&#10;初期値: WebGL2&#10;典型的なMMO: WebGL2（WebGPUは次世代・高性能）&#10;Minecraft: Java版 OpenGL 3.2+, Bedrock版 DirectX11/Metal/Vulkan（プラットフォーム依存）">30.API</td><td class="value" id="val-api">WebGL2</td></tr>
             <tr><td class="label" title="30b.Browser&#10;ブラウザ種別と起動モード&#10;PWA: ホーム画面から起動（スタンドアロン）&#10;Browser: Safari/Chrome等のブラウザ内">30b.Browser</td><td class="value" id="val-browser">-</td></tr>
-            <tr><td class="label" title="30c.Profile&#10;フレーム内の各処理にかかる時間（ms）&#10;player=自キャラ移動  remote=他プレイヤー移動  npc=NPC  total=合計&#10;10フレーム移動平均">30c.Profile</td><td class="value" id="val-profile" style="font-size:10px;white-space:nowrap;">-</td></tr>
+            <tr><td class="label" title="30c.Profile&#10;フレーム内の各処理にかかる時間（ms）&#10;pl=自キャラ移動  rm=他プレイヤー移動  npc=NPC  tot=合計（10フレームの平均）&#10;msg=サーバーからの受信  ul=プレイヤーリストの描画（1秒あたりの回数と時間）&#10;n=人数">30c.Profile</td><td class="value" id="val-profile" style="font-size:10px;white-space:nowrap;">-</td></tr>
             <tr><td class="label" title="31.Glossiness&#10;マテリアルの鏡面反射強度（specularColor）&#10;初期値: 0.5&#10;典型的なMMO: 0.0（つや消し）〜1.0（金属・水面）&#10;Minecraft: バニラなし, PBRシェーダー（SEUS PTGI等）でSpecular/Roughness設定可">31.Glossiness</td><td class="value">
                 <input type="number" id="glossInput" class="debug-input" value="0.5" step="0.1" min="0" max="1">
             </td></tr>
             <tr><td class="label" title="33.Def.Pos&#10;プレイヤーをデフォルト位置（原点 0,0,0）にテレポート&#10;初期値: X=0, Y=0, Z=0&#10;典型的なMMO: リスポーン・スタート地点に相当&#10;Minecraft: /tp @s 0 64 0 コマンド or スポーン地点設定でリスポーン">33.Def.Pos</td><td class="value">
                 <button id="defaultPosBtn" class="debug-btn">Reset</button>
             </td></tr>
-            <tr><td class="label" title="33b.Teleport&#10;X, Zを入力してGoボタンで指定座標にテレポート&#10;ワールド座標（-128〜127）">33b.Teleport</td><td class="value">
+            <tr><td class="label" title="33b.Teleport&#10;X, Zを入力してGoボタンで指定座標にテレポート&#10;ワールド座標（-512〜511）">33b.Teleport</td><td class="value">
                 <div style="display:flex; justify-content:flex-end; gap:2px; width:100%;">
                     <input type="number" id="teleportX" class="debug-input" placeholder="X" style="width:42px;">
                     <input type="number" id="teleportZ" class="debug-input" placeholder="Z" style="width:42px;">
@@ -4604,7 +4604,7 @@
                     <tr><td class="label" title="38.Avatar Thick&#10;アバターの厚みを調節します&#10;初期値: 5 (depth=0.05)&#10;最小: 1 (depth=0.01) 最大: 50 (depth=0.50)">38.Avatar Thick</td><td class="value">
                         <input type="number" id="avatarThickInput" class="debug-input" min="1" max="50" step="1" value="5" style="width:60px;">
                     </td></tr>
-                    <tr><td class="label" title="38b.UID Color&#10;表示名未設定時の @ マークの色&#10;ユーザID部分は白で表示&#10;初期値: 青(#1177dd)">38b.UID Color</td><td class="value">
+                    <tr><td class="label" title="38b.UID Color&#10;表示名未設定時の @ マークの色&#10;ユーザID部分は白で表示&#10;初期値: 水色(#00bbfa)">38b.UID Color</td><td class="value">
                         <input type="color" id="uidColorInput" value="#00bbfa" style="width:52px;height:22px;padding:0;border:1px solid #aaa;cursor:pointer;vertical-align:middle;">
                     </td></tr>
                 </table>

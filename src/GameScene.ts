@@ -62,7 +62,8 @@ import { setupHtmlUI } from "./UIPanel";
 import { setupDebugOverlay } from "./DebugOverlay";
 import { prof } from "./Profiler";
 import { t } from "./i18n";
-import { DEFAULT_AVATAR_URL, isAvatarUrl } from "./utils";
+import { DEFAULT_AVATAR_URL, formatNumber, isAvatarUrl } from "./utils";
+import { RateMeter } from "./RateMeter";
 
 /** カメラの初期の向き (-z 方向を見る) */
 const INITIAL_CAMERA_ALPHA = Math.PI / 2;
@@ -230,7 +231,9 @@ export class GameScene {
         return result;
     }
     /** ユーザーリスト DOM 再構築プロファイル（UIPanel から書き込まれる） */
-    userListProfile = { calls: 0, totalMs: 0, maxMs: 0, userCount: 0 };
+    userListProfile = { userCount: 0 };
+    /** プレイヤーリストの描き直しの回数と時間 */
+    readonly userListRate = new RateMeter();
     /** 関数呼び出しカウンタ（プロファイル期間中に加算、profileDump で表示） */
     callCounts: Record<string, number> = {};
 
@@ -911,9 +914,9 @@ export class GameScene {
         // 宝物（位置と、取れるかどうかはサーバーが決める）
         this.treasureSystem = new TreasureSystem(
             () => new TreasureBox(this.scene, {
-                found: (gold) => t("treasure.found").replaceAll("{gold}", String(gold)),
-                foundByOther: (gold) => t("treasure.foundByOther").replaceAll("{gold}", String(gold)),
-                rest: (sec) => t("treasure.rest").replaceAll("{sec}", String(sec)),
+                found: (gold) => t("treasure.found").replaceAll("{gold}", formatNumber(gold)),
+                foundByOther: (gold) => t("treasure.foundByOther").replaceAll("{gold}", formatNumber(gold)),
+                rest: (sec) => t("treasure.rest").replaceAll("{sec}", formatNumber(sec)),
             }, matchMedia("(hover: none)").matches),
             (worldId) => this.nakama.getTreasures(worldId),
             (id) => this.nakama.claimTreasure(id),
@@ -1336,7 +1339,7 @@ export class GameScene {
                     if (!this._elCdWorld || !this._elCdPos) {
                         const ws = this.currentWorldSize;
                         const ch = ws / 2;
-                        cd.innerHTML = `<span id="cd-world" title="現在の部屋\nタップで部屋一覧を表示" style="font-size:14px;font-weight:bold;cursor:pointer;"></span> <span id="cd-pos" title="座標位置（X, Z）\nプレイヤーの現在地を示します。\n中央: (${ch}, ${ch})\n原点 (0, 0): ワールドの右上（北東）\nワールドの範囲: (0, 0)〜(${ws - 1}, ${ws - 1})\nワールドの大きさ: ${ws} × ${ws}" style="font-size:14px;font-weight:bold"></span>`;
+                        cd.innerHTML = `<span id="cd-world" title="現在の部屋\nタップで部屋一覧を表示" style="font-size:14px;font-weight:bold;cursor:pointer;"></span> <span id="cd-pos" title="座標位置（X, Z）\nプレイヤーの現在地を示します。\n中央: (${ch}, ${ch})\n原点 (0, 0): ワールドの右上（北東）\nワールドの範囲: (0, 0)〜(${ws - 1}, ${ws - 1})\nワールドの大きさ: ${formatNumber(ws)} × ${formatNumber(ws)}" style="font-size:14px;font-weight:bold"></span>`;
                         document.getElementById("cd-world")?.addEventListener("click", () => {
                             document.getElementById("menu-rooms")?.click();
                         });

@@ -97,3 +97,8 @@ export async function fetchAvatarList(): Promise<string[]> {
         .filter(n => typeof n === "string" && /\.(png|jpg|jpeg)$/i.test(n))
         .map(n => "/avatars/" + n);
 }
+
+/** 画面に出す数。3 桁ごとに "," を付け、小数点以下を digits 桁にそろえる (座標や ID には使わない) */
+export function formatNumber(n: number, digits = 0): string {
+    return n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}

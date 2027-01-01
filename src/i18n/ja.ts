@@ -182,8 +182,6 @@ export const ja = {
     "dbg.scale.050": "0.50 Retina/4K クッキリ",
     "dbg.scale.100": "1.00 通常モニター",
     "dbg.scale.200": "2.00 解像度50%",
-    // AOI
-    "dbg.aoi.256": "256 (全域)",
 
     // プロファイル
     "dbg.profiling": "計測中",

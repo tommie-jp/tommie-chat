@@ -1,3 +1,5 @@
+import { formatNumber } from "./utils";
+
 /** 正しい所持数 (0 以上の整数) か */
 export const isGold = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
@@ -10,6 +12,6 @@ export function parseGold(data: unknown): number | null {
 /** 画面右上にゴールドの所持数を出す。null なら隠す */
 export function showGold(gold: number | null, el: HTMLElement | null = document.getElementById("gold-display")): void {
     if (!el) return;
-    el.textContent = gold === null ? "" : `GOLD ${gold}`;
+    el.textContent = gold === null ? "" : `GOLD ${formatNumber(gold)}`;
     el.hidden = gold === null;
 }
