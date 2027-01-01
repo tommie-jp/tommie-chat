@@ -42,6 +42,7 @@ import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
 import { nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
+import { loadLeafTexture } from "./LeafTexture";
 import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
 import { GroundTileSystem } from "./GroundTiles";
@@ -924,8 +925,10 @@ export class GameScene {
         const playerPosition = () => this.playerBox.position;
         const seeThroughModel = (name: string) => new SeeThroughView(this.scene, new SceneryModel(this.scene, natureUrl(name), null), playerPosition);
         const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
+        // 模様を貼らない前の木と見比べるときは、?tree=plain を付けて開く
+        const leafTexture = new URLSearchParams(location.search).get("tree") === "plain" ? null : loadLeafTexture;
         const sceneryKinds = new SceneryKinds({
-            tree: new SeeThroughView(this.scene, new NatureKitView(this.scene, undefined, TREE_REGION_SIZE), playerPosition, MOSTLY_HIDDEN),
+            tree: new SeeThroughView(this.scene, new NatureKitView(this.scene, undefined, TREE_REGION_SIZE, leafTexture), playerPosition, MOSTLY_HIDDEN),
             oak: seeThroughModel("tree_oak"), // 見本市だけで使う
             well: seeThroughModel("well"),
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),

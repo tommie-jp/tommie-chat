@@ -1,5 +1,6 @@
-import { Color3, Mesh, VertexData, type Ray, type Scene, type StandardMaterial } from "@babylonjs/core";
+import { Color3, Mesh, VertexData, type Ray, type Scene, type StandardMaterial, type Texture } from "@babylonjs/core";
 import { createKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
+import { LEAVES_MEAN, leafUv, WHITE_UV, type LeafUv } from "./LeafTexture";
 import { pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
 import type { SeeThroughModels } from "./SeeThroughView";
 import type { SceneryItem } from "./ScenerySystem";
@@ -30,6 +31,7 @@ export class NatureKitView implements SeeThroughModels {
     private placed: readonly KitPart[] = [];
     private items: readonly SceneryItem[] = [];
     private shapes: Map<string, KitShape> | null = null;
+    private leafTexture: Texture | null = null;
     private setSeq = 0;
     /** takeOut で、まとめたメッシュから抜き出してある物 */
     private readonly takenOut = new Map<SceneryItem, Mesh>();
@@ -40,6 +42,8 @@ export class NatureKitView implements SeeThroughModels {
         private readonly url: string = KIT_URL,
         /** まとめる広さ。木のように離れて立つ物だけなら、広くして描画回数を減らす。null なら、まとめずに 1 個ずつ描く */
         private readonly tileSize: number | null = TILE_SIZE,
+        /** 木 (kind が tree) の葉に貼る模様を読み込む。読めなければ null を返す。貼らないなら null */
+        private readonly loadLeafTexture: ((scene: Scene) => Promise<Texture | null>) | null = null,
     ) {}
 
     /** 今出しているメッシュ */
@@ -61,9 +65,13 @@ export class NatureKitView implements SeeThroughModels {
         }
         this.loading ??= loadKitShapes(this.scene, this.url);
         try {
-            const shapes = await this.loading;
-            if (seq !== this.setSeq) return; // 待つ間に置き直された
+            const [shapes, leafTexture] = await Promise.all([this.loading, this.leafTexture ?? this.loadLeafTexture?.(this.scene) ?? null]);
+            if (seq !== this.setSeq) { // 待つ間に置き直された
+                if (leafTexture !== this.leafTexture) leafTexture?.dispose();
+                return;
+            }
             this.clear();
+            this.useLeafTexture(leafTexture);
             this.items = items;
             this.shapes = shapes;
             this.placed = groupByTile(items, shapes, this.tileSize).map((tile) => ({ mesh: this.createMesh(tile, shapes), items: tile }));
@@ -115,10 +123,18 @@ export class NatureKitView implements SeeThroughModels {
         return pickItem(ray, this.items, (item) => this.shapeOf(item));
     }
 
+    /** 読み直して模様が付いたときは、材質も作り直す。元の材質は、薄くするときの複製の元として覚えられている */
+    private useLeafTexture(texture: Texture | null): void {
+        if (this.material && texture === this.leafTexture) return;
+        this.leafTexture = texture;
+        this.material = createKitMaterial(this.scene, "natureKit");
+        this.material.diffuseTexture = texture;
+    }
+
     private createMesh(items: readonly SceneryItem[], shapes: Map<string, KitShape>): Mesh {
         const mesh = new Mesh("natureKit", this.scene);
-        mergeItems(items, shapes).applyToMesh(mesh);
-        mesh.material = this.material ??= createKitMaterial(this.scene, "natureKit");
+        mergeItems(items, shapes, this.leafTexture !== null).applyToMesh(mesh);
+        mesh.material = this.material;
         mesh.isPickable = false; // クリックすると、下の地面へ歩けるようにする
         mesh.freezeWorldMatrix();
         return mesh;
@@ -163,17 +179,20 @@ function mergeIndices(items: readonly SceneryItem[], shapes: Map<string, KitShap
 }
 
 /** 1 個ずつの大きさ・向き・場所・色を焼き込み、1 つの形にまとめる */
-function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>): VertexData {
+function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>, hasLeafTexture: boolean): VertexData {
     const placed = items.map((item) => ({ item, shape: shapes.get(item.model!)! }));
     const vertexCount = placed.reduce((sum, { shape }) => sum + shape.positions.length / 3, 0);
     const positions = new Float32Array(vertexCount * 3);
     const normals = new Float32Array(vertexCount * 3);
     const colors = new Float32Array(vertexCount * 4);
+    const uvs: LeafUv[] = [];
+    const leafGain = hasLeafTexture ? 1 / LEAVES_MEAN : 1; // 画像を掛けると暗くなる分
     let vertex = 0;
     for (const { item, shape } of placed) {
         const [sin, cos] = [Math.sin(item.rot), Math.cos(item.rot)];
         const { r, g, b } = Color3.FromHexString(item.color);
         const tint = [r, g, b, 1];
+        const leafTint = [r * leafGain, g * leafGain, b * leafGain, 1];
         const isTree = item.kind === "tree"; // 木は、色を掛けると幹まで変わり、暗くしかならないので、葉の色を置き換える
         for (let i = 0; i < shape.positions.length; i += 3) {
             const at = vertex * 3;
@@ -186,14 +205,19 @@ function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>
             normals[at + 2] = -shape.normals[i] * sin + shape.normals[i + 2] * cos;
             const from = i / 3 * 4;
             const isLeaf = isTree && isLeafColor(shape.colors, from);
+            // 木の根元から測る。原点から測ると、遠い木ほど、法線の少しの違いで模様が大きく伸びる
+            if (hasLeafTexture) {
+                const [nx, ny, nz] = normals.subarray(at, at + 3);
+                uvs.push(isLeaf ? leafUv(positions[at] - item.x, positions[at + 1], positions[at + 2] - item.z, nx, ny, nz) : WHITE_UV);
+            }
             for (let k = 0; k < 4; k++) {
                 const own = shape.colors[from + k];
-                colors[vertex * 4 + k] = isTree ? (isLeaf ? tint[k] : own) : own * tint[k];
+                colors[vertex * 4 + k] = isTree ? (isLeaf ? leafTint[k] : own) : own * tint[k];
             }
             vertex++;
         }
     }
     const data = new VertexData();
-    Object.assign(data, { positions, normals, colors, indices: mergeIndices(items, shapes) });
+    Object.assign(data, { positions, normals, colors, indices: mergeIndices(items, shapes), ...(hasLeafTexture && { uvs: new Float32Array(uvs.flat()) }) });
     return data;
 }

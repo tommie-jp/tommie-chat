@@ -1,0 +1,14 @@
+ファイル   : leaves_gray.png
+元の素材   : LeavesOP.png (64x Textures an Overlays)
+作者       : XCVG (OpenGameArt での投稿者名)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://opengameart.org/content/64x-textures-an-overlays
+配布ファイル : https://opengameart.org/sites/default/files/64x.zip
+  SHA-256  : dc0e33a51aae29427ac05c68f4628bdd63adbc8079d1e8538f5eda155bcfd194
+ファイル 1 : 64x/LeavesOP.png (配布ファイルの中)
+入手日     : 2027-01-01
+
+変更点     : 緑の画像を、葉の色に掛ける白黒の弱い濃淡 (平均 0.8786、最小 0.71、最大 1) にした。大きさは 64px のまま。
+             src/LeafTexture.ts が、平均の明るさと、いちばん白い点 (左から 53 番目、上から 5 番目) を使う
