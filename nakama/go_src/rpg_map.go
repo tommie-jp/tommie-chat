@@ -9,11 +9,11 @@ import (
 //
 //	遺跡 (ゴール) ← ゾンビの森 ← 川と橋 ← 草原 ← 町 → 西は農村、東は湖、南はヤシの並木道
 //
-// 試している間は rpgMapServers だけに出し、ほかのサーバーは今までの景色 (scenery と firstRoomTiles) のままにする。
+// rpgMapServers だけに出し、ほかのサーバーは前の景色 (scenery と firstRoomTiles) のままにする。
 // 宝箱・ゾンビ・NPC の場所は全サーバーで共通なので、地図のほうを合わせてある。飾りの置き場所は rpg_map_places.go
 
 // rpgMapServers は、この地図を出すサーバー (docker compose のプロジェクト名。開発環境は dev)
-var rpgMapServers = []string{"dev", "mmo-test-tommie-jp"}
+var rpgMapServers = []string{"dev", "mmo-test-tommie-jp", "mmo-tommie-jp"}
 
 func hasRpgMap(env map[string]string) bool {
 	return slices.Contains(rpgMapServers, env["SERVER_NAME"])

@@ -257,8 +257,8 @@ func TestRpgMap_TreeColorsAreCalm(t *testing.T) {
 	}
 }
 
-// 地図はテスト用のサーバーだけに出す。本番は今までの景色と地面のまま
-func TestRpgMap_OnlyOnTestServers(t *testing.T) {
+// 地図は、本番とテスト版と開発環境に出す。一覧にないサーバーは、前の景色と地面のまま
+func TestRpgMap_OnlyOnListedServers(t *testing.T) {
 	get := func(server string) (items []sceneryItem, tiles [][4]int) {
 		t.Helper()
 		ctx := context.WithValue(treasureCtx("u1"), runtime.RUNTIME_CTX_ENV, map[string]string{"SERVER_NAME": server})
@@ -280,12 +280,12 @@ func TestRpgMap_OnlyOnTestServers(t *testing.T) {
 		}
 		return res.Items, res.Tiles
 	}
-	for _, server := range []string{"dev", "mmo-test-tommie-jp"} {
-		if items, tiles := get(server); !reflect.DeepEqual(items[:len(rpgScenery)], rpgScenery) || len(tiles) != len(rpgTiles) {
+	for _, server := range []string{"dev", "mmo-test-tommie-jp", "mmo-tommie-jp"} {
+		if items, tiles := get(server); len(items) < len(rpgScenery) || !reflect.DeepEqual(items[:len(rpgScenery)], rpgScenery) || len(tiles) != len(rpgTiles) {
 			t.Errorf("%s に RPG の地図が出ない", server)
 		}
 	}
-	for _, server := range []string{"", "mmo-tommie-jp"} {
+	for _, server := range []string{"", "unknown"} {
 		if items, tiles := get(server); !reflect.DeepEqual(items, scenery) || len(tiles) != len(firstRoomTiles) {
 			t.Errorf("%q の景色が変わった", server)
 		}

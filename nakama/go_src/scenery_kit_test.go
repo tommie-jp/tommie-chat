@@ -137,9 +137,9 @@ func TestKitFair_OnlyOnTestServers(t *testing.T) {
 			t.Errorf("%s の景色 = %d 個", server, got)
 		}
 	}
-	for _, server := range []string{"", "mmo-tommie-jp", "tommchat-prod"} {
-		if got := count(server, "0"); got != len(scenery) {
-			t.Errorf("%q に見本市が出る: %d 個", server, got)
+	for server, want := range map[string]int{"": len(scenery), "tommchat-prod": len(scenery), "mmo-tommie-jp": len(rpgScenery)} {
+		if got := count(server, "0"); got != want {
+			t.Errorf("%q の景色 = %d 個, want %d (見本市は出さない)", server, got, want)
 		}
 	}
 	if got := count("mmo-test-tommie-jp", "5"); got != 0 {
