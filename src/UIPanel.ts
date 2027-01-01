@@ -799,6 +799,8 @@ export function setupHtmlUI(game: GameScene): void {
                 setClientId: (id: string) => void;
                 startLink: (opts?: { captureState?: () => unknown }) => { popup: Window | null; promise: Promise<string> };
                 resumeFromRedirect: () => { code: string; resumeState: unknown | null } | null;
+                /** PKCE の合言葉を取り出す（1 回だけ）。連携を始めたこのタブにしかない */
+                takeCodeVerifier: () => string | null;
             };
             const getOAuthApi = (): OAuthApi | null => {
                 return (window as unknown as { tommieGoogleOAuth?: OAuthApi }).tommieGoogleOAuth ?? null;
@@ -815,7 +817,9 @@ export function setupHtmlUI(game: GameScene): void {
                 setLinkResult("認可完了 → サーバ側でリンク処理中...");
                 try {
                     const redirectUri = location.origin + "/oauth-callback.html";
-                    const result = await game.nakama.linkGoogleByCode(code, redirectUri);
+                    // コードは、連携を始めたときの合言葉と一緒でないと使えない（他人のコードを自分のセッションで使えないようにする）
+                    const codeVerifier = getOAuthApi()?.takeCodeVerifier() ?? "";
+                    const result = await game.nakama.linkGoogleByCode(code, redirectUri, codeVerifier);
                     if (result.alreadyLinked && result.token) {
                         // 別ユーザーが既にこの Google アカウントをリンク済み
                         // → サーバ発行トークンでそのアカウントに切り替え

@@ -11,6 +11,15 @@
 //   - setClientId(id: string): void    （任意。通常は <meta> タグから読む）
 //   - startLink(): { popup, promise }  クリックハンドラ内で同期実行する想定
 //   - resumeFromRedirect(): string|null  リダイレクトフォールバック後のコード回収
+//   - takeCodeVerifier(): string|null  PKCE の合言葉を取り出す（1 回だけ。コードと一緒にサーバーへ送る）
+//   - whenPkceReady(): Promise<void>   次の連携に使う合言葉の用意が済んだら解決する
+//
+// PKCE (RFC 7636): 認可コードは戻り先の URL に入るので、アクセスログや閲覧の履歴に残る。
+// 連携を頼んだこのブラウザーだけが知る合言葉 (code_verifier) を作り、そのハッシュ (code_challenge) を
+// Google への要求に付ける。コードをトークンに換えるときに、サーバーが合言葉を Google に渡す。
+// 合言葉がないとコードは使えないので、他人のコードを手に入れても、その人のアカウントを受け取れない。
+// ハッシュ (SHA-256) の計算は非同期で、クリックの中では待てない（待つとポップアップがブロックされる）。
+// そこで、次に使う合言葉とハッシュを、前もって用意しておく。
 //
 // CSP: connect-src に https://oauth2.googleapis.com を追加（コード→トークン交換は Go 側）
 
@@ -20,6 +29,7 @@
     var REDIRECT_PATH = "/oauth-callback.html";
     var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
     var SCOPE = "openid email profile";
+    var VERIFIER_KEY = "oauth_code_verifier";
 
     // Client ID は setClientId() で設定された値を優先し、
     // フォールバックとして <meta name="google-oauth-client-id" content="..."> から取得
@@ -51,7 +61,66 @@
         }).join("");
     }
 
-    function buildAuthUrl(state) {
+    function base64Url(bytes) {
+        var text = "";
+        for (var i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+        return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    // PKCE の合言葉。32 バイトの乱数を base64url にした 43 文字。推測できない乱数が要るので、Math.random では作らない
+    function randomVerifier() {
+        if (!window.crypto || !crypto.getRandomValues) throw new Error("このブラウザーでは、安全な乱数を作れません");
+        var bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        return base64Url(bytes);
+    }
+
+    // 次の連携に使う合言葉とハッシュ。用意が済むまでは null
+    var _pkce = null;
+    var _pkceReady = Promise.resolve();
+
+    function preparePkce() {
+        _pkce = null;
+        _pkceReady = new Promise(function (resolve) {
+            var verifier;
+            try { verifier = randomVerifier(); }
+            catch (e) { console.warn("google-oauth: PKCE の用意に失敗", e); resolve(); return; }
+            if (!crypto.subtle || typeof TextEncoder === "undefined") {
+                // http の LAN など、ハッシュを使えない場所。plain の方式 (合言葉をそのまま付ける) にする
+                _pkce = { verifier: verifier, challenge: verifier, method: "plain" };
+                resolve();
+                return;
+            }
+            crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
+                _pkce = { verifier: verifier, challenge: base64Url(new Uint8Array(hash)), method: "S256" };
+            }).catch(function (e) {
+                console.warn("google-oauth: SHA-256 の計算に失敗。plain の方式にします", e);
+                _pkce = { verifier: verifier, challenge: verifier, method: "plain" };
+            }).then(resolve);
+        });
+    }
+
+    // 用意してある合言葉を使う。用意が間に合っていなければ、その場で作って plain の方式にする（クリックの中では待てない）
+    function takePkce() {
+        var pkce = _pkce;
+        if (!pkce) {
+            var verifier = randomVerifier();
+            pkce = { verifier: verifier, challenge: verifier, method: "plain" };
+        }
+        preparePkce(); // 次の連携の分
+        return pkce;
+    }
+
+    function takeCodeVerifier() {
+        var verifier = null;
+        try {
+            verifier = sessionStorage.getItem(VERIFIER_KEY);
+            sessionStorage.removeItem(VERIFIER_KEY);
+        } catch (e) { console.warn("google-oauth: sessionStorage 読み込み失敗", e); }
+        return verifier || null;
+    }
+
+    function buildAuthUrl(state, pkce) {
         var clientId = getClientId();
         if (!clientId) throw new Error("Google OAuth Client ID 未設定");
         var params = new URLSearchParams({
@@ -60,6 +129,8 @@
             response_type: "code",
             scope: SCOPE,
             state: state,
+            code_challenge: pkce.challenge,
+            code_challenge_method: pkce.method,
             access_type: "online",
             prompt: "select_account",
             include_granted_scopes: "true"
@@ -89,10 +160,17 @@
         }
 
         var state = randomState();
-        try { sessionStorage.setItem("oauth_state", state); }
+        var pkce;
+        try { pkce = takePkce(); }
+        catch (e) { return { popup: null, promise: Promise.reject(e) }; }
+        try {
+            sessionStorage.setItem("oauth_state", state);
+            // 合言葉は、このタブにだけ置く。リダイレクト方式で画面が読み直されても、残る
+            sessionStorage.setItem(VERIFIER_KEY, pkce.verifier);
+        }
         catch (e) { console.warn("google-oauth: sessionStorage 書き込み失敗", e); }
 
-        var url = buildAuthUrl(state);
+        var url = buildAuthUrl(state, pkce);
 
         // ─── まず同期的に window.open（iOS Safari ポップアップブロッカー対策）───
         var popup = null;
@@ -206,6 +284,9 @@
         getClientId: getClientId,
         setClientId: setClientId,
         startLink: startLink,
-        resumeFromRedirect: resumeFromRedirect
+        resumeFromRedirect: resumeFromRedirect,
+        takeCodeVerifier: takeCodeVerifier,
+        whenPkceReady: function () { return _pkceReady; }
     };
+    preparePkce();
 })();

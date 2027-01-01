@@ -750,14 +750,15 @@ export class NakamaService {
      * docs/53-設計-認証システム.md §13 参照。
      * @param code         クライアント側で取得した OAuth2 認可コード
      * @param redirectUri  認可リクエストで使用した redirect_uri と完全一致させる
+     * @param codeVerifier 認可リクエストに付けたハッシュの元の合言葉 (PKCE)。ないと、サーバーが断る
      * @returns linked=true なら紐付け成功、alreadyLinked=true なら別ユーザーが既にリンク済み
      */
-    async linkGoogleByCode(code: string, redirectUri: string): Promise<{ linked: boolean; alreadyLinked?: boolean; token?: string; displayName?: string }> {
+    async linkGoogleByCode(code: string, redirectUri: string, codeVerifier: string): Promise<{ linked: boolean; alreadyLinked?: boolean; token?: string; displayName?: string }> {
         const _end = prof("NakamaService.linkGoogleByCode");
         try {
             console.log("snd linkGoogleByCode");
             if (!this.socket) throw new Error("no socket");
-            const r = await this.socket.rpc("linkGoogleByCode", JSON.stringify({ code, redirectUri }));
+            const r = await this.socket.rpc("linkGoogleByCode", JSON.stringify({ code, redirectUri, codeVerifier }));
             if (r?.payload) {
                 const data = JSON.parse(r.payload) as { linked?: boolean; alreadyLinked?: boolean; token?: string; displayName?: string };
                 if (data.alreadyLinked && data.token) {

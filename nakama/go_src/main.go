@@ -3434,7 +3434,13 @@ func rpcDeleteRoom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 type linkGoogleByCodeReq struct {
 	Code        string `json:"code"`
 	RedirectURI string `json:"redirectUri"`
+	// CodeVerifier は PKCE の合言葉。認可を頼んだブラウザーだけが知っていて、Google がコードと突き合わせる。
+	// 他人の未使用のコードを手に入れても、これがないと使えない（google_pkce.go）
+	CodeVerifier string `json:"codeVerifier"`
 }
+
+// googleTokenURL は Google のトークン交換の URL（テストで差し替える）
+var googleTokenURL = "https://oauth2.googleapis.com/token"
 
 type googleTokenResp struct {
 	IDToken     string `json:"id_token"`
@@ -3501,6 +3507,9 @@ func rpcLinkGoogleByCode(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	if req.Code == "" || req.RedirectURI == "" {
 		return "", runtime.NewError("code and redirectUri required", 3)
 	}
+	if !isPKCECodeVerifier(req.CodeVerifier) {
+		return "", runtime.NewError("codeVerifier required", 3)
+	}
 
 	// GOOGLE_CLIENT_ID / SECRET は argv 経由ではなく env_file→os.Getenv 経由で取得
 	clientID := os.Getenv("GOOGLE_CLIENT_ID")
@@ -3517,10 +3526,9 @@ func rpcLinkGoogleByCode(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	form.Set("client_secret", clientSecret)
 	form.Set("redirect_uri", req.RedirectURI)
 	form.Set("grant_type", "authorization_code")
+	form.Set("code_verifier", req.CodeVerifier)
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST",
-		"https://oauth2.googleapis.com/token",
-		strings.NewReader(form.Encode()))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", googleTokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		logger.Warn("rpcLinkGoogleByCode: NewRequest: %v", err)
 		return "", runtime.NewError("internal", 13)
