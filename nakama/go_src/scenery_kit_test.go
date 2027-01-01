@@ -39,7 +39,8 @@ func modelsIn(t *testing.T, path string) []string {
 	return names
 }
 
-// 画面が持っているモデルのファイルを全部読み、見本市に 1 つずつあることを確かめる
+// 画面が持っているモデルのファイルを全部読み、見本市に 1 つずつあることを確かめる。
+// Nature Kit の ground_ だけは、部屋の地面とほぼ同じ高さに重なってちらつくので、並べない
 func TestKitFair_ShowsEveryModelFile(t *testing.T) {
 	kindOf := map[string]string{"nature_kit": "kit", "items": "item", "ground_tiles": "tile", "town": "town"}
 	want := []string{}
@@ -54,6 +55,9 @@ func TestKitFair_ShowsEveryModelFile(t *testing.T) {
 			return nil
 		}
 		for _, name := range modelsIn(t, path) {
+			if strings.HasPrefix(name, "ground_") {
+				continue
+			}
 			want = append(want, kind+"/"+name)
 		}
 		return nil
@@ -75,7 +79,7 @@ func TestKitFair_ShowsEveryModelFile(t *testing.T) {
 	}
 	slices.Sort(want)
 	slices.Sort(got)
-	if len(want) != 329+29+11+12+20 {
+	if len(want) != 300+29+11+12+20 {
 		t.Errorf("モデル = %d 個", len(want))
 	}
 	if !slices.Equal(got, want) {

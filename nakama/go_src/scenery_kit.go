@@ -28,10 +28,11 @@ var (
 	// manyModelKinds は、1 つの GLB に何種類ものモデルが入っていて、Model で選ぶ種類
 	manyModelKinds = []string{"kit", "item", "tile", "town"}
 
-	// fairOrder は、Nature Kit を並べる順。手前の物が奥の物を隠さないよう、低い物から高い物へ並べる
+	// fairOrder は、Nature Kit を並べる順。手前の物が奥の物を隠さないよう、低い物から高い物へ並べる。
+	// ここにない ground は並べない。部屋の地面とほぼ同じ高さに重なって、ちらつくため
 	fairOrder = []string{
 		"flower", "mushroom", "grass", "lily", "plant", "crop", "crops", "hanging", "pot", "sign", "campfire", "log", "stump", "canoe", "bed",
-		"path", "ground", "platform", "fence", "bridge", "rock", "stone", "tent", "statue", "cactus", "cliff", "tree",
+		"path", "platform", "fence", "bridge", "rock", "stone", "tent", "statue", "cactus", "cliff", "tree",
 	}
 
 	kitFair = makeKitFair()
@@ -106,10 +107,12 @@ func cellOf(model fairModel) (left, right float64) {
 	return math.Min(model.minX, 0) * model.scale, math.Max(model.maxX, 0) * model.scale
 }
 
+// sortedForFair は、fairOrder にある Nature Kit のモデルを、その順に並べる
 func sortedForFair() []kitModel {
 	group := func(model kitModel) int {
 		prefix, _, _ := strings.Cut(model.name, "_")
 		return slices.Index(fairOrder, prefix)
 	}
-	return slices.SortedStableFunc(slices.Values(kitModels), func(a, b kitModel) int { return group(a) - group(b) })
+	shown := slices.DeleteFunc(slices.Clone(kitModels), func(model kitModel) bool { return strings.HasPrefix(model.name, "ground_") })
+	return slices.SortedStableFunc(slices.Values(shown), func(a, b kitModel) int { return group(a) - group(b) })
 }
