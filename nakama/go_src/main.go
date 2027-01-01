@@ -3445,8 +3445,8 @@ type googleTokenResp struct {
 
 // googleIDTokenClaims は ID token JWT のペイロードから必要なフィールドだけを取り出す。
 // 署名検証は Nakama (nk.LinkGoogle) が Google の公開鍵で行うので、ここでは base64 デコードのみ。
-// 目的は aud (audience) クレームの照合 — Nakama 本体は aud を検証しないため、
-// 別の Google OAuth クライアント向けに発行されたトークンでリンクされる攻撃を防ぐ。
+// 目的は aud (audience) クレームの照合 — 別の Google OAuth クライアント向けに発行されたトークンで
+// ログインやリンクをされる攻撃を防ぐ（google_aud.go）。
 type googleIDTokenClaims struct {
 	Aud   string `json:"aud"`
 	Iss   string `json:"iss"`
@@ -3458,7 +3458,20 @@ type googleIDTokenClaims struct {
 // parseGoogleIDTokenClaims は ID token (JWT) のペイロード部分をデコードして claims を取り出す。
 // 署名検証はしない（呼び出し側で Nakama に委ねるか別途検証する）。
 func parseGoogleIDTokenClaims(idToken string) (*googleIDTokenClaims, error) {
-	parts := strings.Split(idToken, ".")
+	payload, err := decodeJWTPayload(idToken)
+	if err != nil {
+		return nil, err
+	}
+	var claims googleIDTokenClaims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return nil, fmt.Errorf("payload json parse: %w", err)
+	}
+	return &claims, nil
+}
+
+// decodeJWTPayload は JWT のペイロード部分（まん中）を base64 から戻す。署名検証はしない。
+func decodeJWTPayload(token string) ([]byte, error) {
+	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("invalid jwt format")
 	}
@@ -3471,20 +3484,7 @@ func parseGoogleIDTokenClaims(idToken string) (*googleIDTokenClaims, error) {
 			return nil, fmt.Errorf("payload base64 decode: %w", err)
 		}
 	}
-	var claims googleIDTokenClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return nil, fmt.Errorf("payload json parse: %w", err)
-	}
-	return &claims, nil
-}
-
-// parseGoogleIDTokenAud は後方互換ラッパー（aud のみ返す）。
-func parseGoogleIDTokenAud(idToken string) (string, error) {
-	claims, err := parseGoogleIDTokenClaims(idToken)
-	if err != nil {
-		return "", err
-	}
-	return claims.Aud, nil
+	return payload, nil
 }
 
 func rpcLinkGoogleByCode(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
@@ -5371,31 +5371,8 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		}
 	}
 
-	// Google ID token の aud (audience) 検証（LinkGoogle のフック）
-	// Nakama 本体は aud を検証しないため、別の OAuth クライアント向けに
-	// 発行されたトークンでリンクされる攻撃を防ぐための防御層。
-	// GOOGLE_CLIENT_ID 未設定時は素通り（dev 用）。
-	if err := initializer.RegisterBeforeLinkGoogle(func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.LinkGoogleRequest) (*api.LinkGoogleRequest, error) {
-		// Nakama 3.42 / nakama-common v1.49 で引数が AccountGoogle → LinkGoogleRequest に変更された。
-		expectedAud := os.Getenv("GOOGLE_CLIENT_ID")
-		if expectedAud == "" {
-			return in, nil
-		}
-		token := in.GetAccount().GetToken()
-		if token == "" {
-			return nil, runtime.NewError("google token required", 3)
-		}
-		aud, err := parseGoogleIDTokenAud(token)
-		if err != nil {
-			logger.Warn("BeforeLinkGoogle: parse aud failed: %v", err)
-			return nil, runtime.NewError("invalid google id token", 3)
-		}
-		if aud != expectedAud {
-			logger.Warn("BeforeLinkGoogle: aud mismatch got=%s want=%s", aud, expectedAud)
-			return nil, runtime.NewError("google token audience mismatch", 3)
-		}
-		return in, nil
-	}); err != nil {
+	// Google の ID トークンの宛先 (aud) を確かめる。標準の Google ログインと連携の両方 (google_aud.go)
+	if err := registerGoogleAudienceHooks(initializer); err != nil {
 		return err
 	}
 

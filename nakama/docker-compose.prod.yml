@@ -56,6 +56,11 @@ services:
     # 既定値のままだとセッショントークンの偽造や認証なしの RPC 呼び出しができてしまう。
     # DB とコンソールのパスワードも同様に、推測できる値へのフォールバックを持たせない。
     # 本番では未設定・空なら起動を失敗させる（doDeploy.sh が .env に乱数を生成する）。
+    # google_auth.client_ids は、Google の ID トークンの宛先 (aud) として受け付ける OAuth クライアント ID。
+    # ないと Nakama は宛先を確かめず、別のサイト向けのトークンでログインできてしまう (go_src/google_aud.go と二重にする)。
+    # クライアント ID は画面にも出る公開の値だが、ほかの設定とそろえて、ここで渡す。
+    # GOOGLE_CLIENT_ID が空のとき、Nakama はこの設定がないものとして扱い、宛先を確かめない (起動ログに警告が出る)。
+    # そのときは、プラグインのフックが、標準の Google ログインと連携を全部断る。
     entrypoint:
       - "/bin/sh"
       - "-ecx"
@@ -76,6 +81,9 @@ services:
             refresh_encryption_key: "$${NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY:?NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY is not set in .env}"
           runtime:
             http_key: "$${NAKAMA_RUNTIME_HTTP_KEY:?NAKAMA_RUNTIME_HTTP_KEY is not set in .env}"
+          google_auth:
+            client_ids:
+              - "$${GOOGLE_CLIENT_ID:-}"
           EOF
           /nakama/nakama migrate up --config /tmp/nakama-secrets.yml \
           && exec /nakama/nakama --config /tmp/nakama-secrets.yml \

@@ -263,7 +263,7 @@ GOOGLE_CLIENT_SECRET=GOCSPX-<prod 専用 Secret>
 
 1. `index.html` の `<meta>` = **フロントが使う** Client ID → `dist/index.html` の値
 2. `nakama/.env` の `GOOGLE_CLIENT_ID` = **サーバが `aud` 検証に使う** Client ID
-3. **この 2 つが同じ値でないと [BeforeLinkGoogle](../nakama/go_src/main.go) の aud チェックで弾かれる**
+3. **この 2 つが同じ値でないと、宛先 (aud) の確認 ([google_aud.go](../../nakama/go_src/google_aud.go) と Nakama の `google_auth.client_ids`) で弾かれる**
 
 したがって `dist/index.html` の差し替え値と `mmo.tommie.jp` 側 `nakama/.env` の `GOOGLE_CLIENT_ID` は必ず一致させる。
 
@@ -332,6 +332,25 @@ Google OAuth の redirect URI は **HTTPS 必須**。例外は loopback (`http:/
 - **本番用と開発用でクライアントを分ける** — Cloud Console で OAuth Client を 2 つ作り、`mmo-test` 用と `mmo.tommie.jp` 用を分離するとさらに安全（漏洩時の影響範囲を限定）
 - **シークレットローテーション** — Cloud Console の認証情報ページで「シークレットをリセット」可能。漏洩疑いがあれば即実行
 - **公開時の検証** — テストユーザー上限 (100) を超える前に Cloud Console で「アプリを公開」→ Google の検証申請（プライバシーポリシー URL が必要）
+
+### ID トークンの宛先 (aud) の確認
+
+Google の ID トークンには、どのアプリ宛てに出したか (`aud`、OAuth クライアント ID) が入っている。
+Nakama は、設定がないと署名と期限だけを確かめ、宛先を確かめない (起動ログに `aud and azp token claims check skipped` と出る)。
+そのままでは、別のサイトの「Google でログイン」で得た人のトークンを、標準の API (`/v2/account/authenticate/google`) に送るだけで、その人のアカウントに入れる。
+管理者のアカウントなら、管理者の権限も取れる。2027-01-02 に、次の 2 つでふさいだ。
+
+| 場所 | すること |
+| --- | --- |
+| [google_aud.go](../../nakama/go_src/google_aud.go) | 標準の Google ログインと連携の前に、`aud` が `GOOGLE_CLIENT_ID` と同じかを確かめる。違えば断る |
+| `docker-compose.yml`、`docker-compose.prod.yml` | Nakama の `google_auth.client_ids` に `GOOGLE_CLIENT_ID` を渡す。Nakama 自身も宛先を確かめる |
+
+- 画面は、標準の API を使わない。連携は `linkGoogleByCode` RPC で、サーバーが Google から直接トークンを受け取る。それでも標準の API は nginx を通って届くので、絞る。
+- `GOOGLE_CLIENT_ID` がないサーバーでは、宛先を確かめられないので、プラグインが、標準の Google ログインと連携を全部断る。前は、ないときに素通しにしていた。
+  Nakama の側は、値が空だと設定がないものとして扱い、宛先を確かめない (警告が出る)。このときの守りは、プラグインだけになる。
+- 宛先は、名前が `aud` ちょうどの文字列だけを読む。Go の JSON は、構造体に読むと名前の大文字と小文字を区別しないので、`AUD` などの項目ですり抜けないように、表 (map) に読む。
+- 直す前に悪用されていたかは、この変更では分からない。入った人は、端末やメールの認証を自分で足せるので、Google と連携済みのアカウントに、覚えのない認証の手段がないかを別に確かめる。
+- 確かめ方: 起動ログに上の警告が出ていないこと。宛先の違うトークンを送ると `google token audience mismatch` (コード 3) が返ること。
 
 ---
 

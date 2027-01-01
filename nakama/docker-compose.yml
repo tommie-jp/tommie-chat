@@ -48,6 +48,9 @@ services:
     # $$ はホスト側 compose 変数展開を抑止し、コンテナ内シェルで env から展開させるためのエスケープ。
     # 鍵 4 種 (session / runtime.http_key / console.signing_key) は .env にあればそれを使う。
     # 無い場合の値は Nakama の既定値で、ローカル開発専用（本番は prod.yml で必須にしている）。
+    # google_auth.client_ids は、Google の ID トークンの宛先 (aud) として受け付ける OAuth クライアント ID。
+    # ないと Nakama は宛先を確かめない (go_src/google_aud.go と二重にする)。
+    # GOOGLE_CLIENT_ID が空のとき、Nakama はこの設定がないものとして扱う。そのときは、プラグインのフックが全部断る。
     entrypoint:
       - "/bin/sh"
       - "-ecx"
@@ -64,6 +67,9 @@ services:
             refresh_encryption_key: "$${NAKAMA_SESSION_REFRESH_ENCRYPTION_KEY:-defaultrefreshencryptionkey}"
           runtime:
             http_key: "$${NAKAMA_RUNTIME_HTTP_KEY:-defaulthttpkey}"
+          google_auth:
+            client_ids:
+              - "$${GOOGLE_CLIENT_ID:-}"
           EOF
           /nakama/nakama migrate up --config /tmp/nakama-secrets.yml \
           && exec /nakama/nakama --config /tmp/nakama-secrets.yml \
