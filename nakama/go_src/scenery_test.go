@@ -62,6 +62,21 @@ func TestScenery_FairGroundHoldsTheFair(t *testing.T) {
 	}
 }
 
+// 開始地点を中心にした 20 マス四方には、何も置かない。幅のある物は、端もはみ出さない
+func TestScenery_StartIsClear(t *testing.T) {
+	half := map[string]float64{"campfire": campfireRadius, "well": 0.38, "barrel": 1.75, "rock": 0.51, "fence": 0.5, "sign": 0.15, "lantern": 0.32, "stump": 0.2}
+	for _, item := range slices.Concat(makeScenery(), kitFair) {
+		reach := half[item.Kind]
+		if i := slices.IndexFunc(kitModels, func(m kitModel) bool { return m.name == item.Model }); i >= 0 {
+			m := kitModels[i]
+			reach = max(-m.minX, m.maxX, -m.minZ, m.maxZ)
+		}
+		if d := max(math.Abs(item.X), math.Abs(item.Z)) - reach*item.Scale; d < 10 {
+			t.Errorf("%s%s (%.1f, %.1f) が開始地点に近すぎる: 端まで %.1f マス", item.Kind, item.Model, item.X, item.Z, d)
+		}
+	}
+}
+
 func TestScenery_TreesAreInRange(t *testing.T) {
 	trees := slices.DeleteFunc(sceneryOf("tree"), isGridTree)
 	if len(trees) != treeCount {
@@ -213,8 +228,8 @@ func TestScenery_ItemsAreNearStart(t *testing.T) {
 	}
 }
 
-// 巨大なオベリスクは、開始地点の近くに立つ。開始地点と宝箱への道をふさがず、ほかの物とも重ならない
-func TestScenery_ObeliskTowersNearStart(t *testing.T) {
+// 巨大なオベリスクは、開始地点から北へまっすぐ見た先に立つ。開始地点と宝箱への道をふさがず、ほかの物とも重ならない
+func TestScenery_ObeliskTowersInTheNorth(t *testing.T) {
 	found := slices.DeleteFunc(sceneryOf("kit"), func(item sceneryItem) bool { return item.Model != "statue_obelisk" })
 	if len(found) != 1 {
 		t.Fatalf("オベリスクは 1 本だけのはず: %+v", found)
@@ -225,8 +240,8 @@ func TestScenery_ObeliskTowersNearStart(t *testing.T) {
 		t.Errorf("巨大ではない: 高さ %.1f マス", height)
 	}
 	radius := math.Hypot(model.maxX, model.maxZ) * obelisk.Scale // 角までの距離
-	if d := math.Hypot(obelisk.X, obelisk.Z); d < radius+5 || d > 16 {
-		t.Errorf("開始地点からの距離 = %.1f マス", d)
+	if obelisk.Z > -30 || obelisk.Z < -50 || math.Abs(obelisk.X) > 6 {
+		t.Errorf("開始地点から北へまっすぐ見た先にない: (%.1f, %.1f)", obelisk.X, obelisk.Z)
 	}
 	for _, chest := range treasures {
 		if d := distToPath(obelisk.X, obelisk.Z, chest.X, chest.Z); d < radius+1 {

@@ -84,7 +84,7 @@ var (
 	rockGrays    = []string{"#9a9ca0", "#84878c", "#a9a69c"}
 
 	// campfire と firstBlossom は、ログインした直後の画面に入る所に置く (画面は z の小さいほうを向く)
-	campfire     = sceneryItem{Kind: "campfire", X: -4, Z: -7, Scale: 2.4, Color: "#ff7a2a"}
+	campfire     = sceneryItem{Kind: "campfire", X: -6, Z: -17.5, Scale: 2.4, Color: "#ff7a2a"}
 	firstBlossom = sceneryItem{Kind: "tree", X: -2.5, Z: -14.5, Rot: 0.6, Scale: 3.4, Color: blossomColor}
 
 	// bigCampfires は、中・大・特大の焚き火。開始地点の後ろの広場に、見比べられるよう並べる。
@@ -104,13 +104,13 @@ var (
 		{Kind: "barrel", X: -11, Z: -12.5, Rot: 0.3, Scale: 0.5, Color: noTint},
 		{Kind: "barrel", X: 22.5, Z: -24.5, Rot: 2.6, Scale: 0.5, Color: noTint},
 		{Kind: "lantern", X: -1, Z: -11, Rot: 1.2, Scale: 0.7, Color: noTint},
-		{Kind: "lantern", X: -7.5, Z: -4, Rot: 2.6, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: -9, Z: -14.3, Rot: 2.6, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: 1.2, Z: -20, Rot: 1.2, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: 11.5, Z: -20.2, Rot: 1.2, Scale: 0.7, Color: noTint}, // 東西の道と、ゾンビへの道の角
 		{Kind: "lantern", X: 22, Z: -21, Rot: 1.2, Scale: 0.7, Color: noTint},
-		{Kind: "lantern", X: -0.5, Z: 10, Rot: 3.1, Scale: 0.7, Color: noTint},
-		{Kind: "sign", X: -0.3, Z: -8, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "treasure"},
-		{Kind: "sign", X: -1.2, Z: -5.2, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "campfire"},
+		{Kind: "lantern", X: -0.5, Z: 12.5, Rot: 3.1, Scale: 0.7, Color: noTint},
+		{Kind: "sign", X: -0.3, Z: -10.5, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "treasure"},
+		{Kind: "sign", X: -4.2, Z: -15, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "campfire"},
 		{Kind: "sign", X: 11.8, Z: -29.5, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "zombie"},
 	}
 
@@ -120,15 +120,15 @@ var (
 		{Kind: "item", Model: "sword", X: -4.2, Z: -11.3, Rot: 0.3, Scale: 0.8, Color: noTint},
 		{Kind: "item", Model: "shield", X: -5.2, Z: -11, Rot: 0.2, Scale: 0.8, Color: noTint},
 		{Kind: "item", Model: "staff", X: -6.2, Z: -10.5, Rot: 0.4, Scale: 0.8, Color: noTint},
-		{Kind: "item", Model: "spellbook", X: -5.6, Z: -9.9, Rot: 0.7, Scale: 0.8, Color: noTint},
-		{Kind: "item", Model: "potion_red", X: -7.1, Z: -10.2, Rot: 0, Scale: 0.6, Color: noTint},
-		{Kind: "item", Model: "potion_blue", X: -7.7, Z: -9.9, Rot: 0.9, Scale: 0.6, Color: noTint},
-		{Kind: "item", Model: "key", X: -2.2, Z: -9.7, Rot: 0.5, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "spellbook", X: -5.2, Z: -12.2, Rot: 0.7, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "potion_red", X: -6.3, Z: -12.5, Rot: 0, Scale: 0.6, Color: noTint},
+		{Kind: "item", Model: "potion_blue", X: -5.7, Z: -13, Rot: 0.9, Scale: 0.6, Color: noTint},
+		{Kind: "item", Model: "key", X: -3.2, Z: -12.2, Rot: 0.5, Scale: 0.8, Color: noTint},
 		{Kind: "item", Model: "coin", X: -2.9, Z: -10.6, Rot: 0, Scale: 0.9, Color: noTint},
 		{Kind: "item", Model: "coin", X: -2.3, Z: -10.7, Rot: 1, Scale: 0.9, Color: noTint},
 		{Kind: "item", Model: "torch", X: -9.6, Z: -10.6, Rot: 0, Scale: 1.1, Color: noTint},
 		{Kind: "item", Model: "bomb", X: -12.4, Z: -11.5, Rot: 0, Scale: 1, Color: noTint},
-		{Kind: "item", Model: "mug", X: -6.4, Z: -6.3, Rot: 2.4, Scale: 0.7, Color: noTint},
+		{Kind: "item", Model: "mug", X: -8.4, Z: -16.8, Rot: 2.4, Scale: 0.7, Color: noTint},
 		{Kind: "item", Model: "mug", X: -10.1, Z: -11.4, Rot: 0.6, Scale: 0.7, Color: noTint},
 
 		{Kind: "item", Model: "coin", X: 9.2, Z: -23.5, Rot: 0, Scale: 0.9, Color: noTint},
@@ -137,8 +137,14 @@ var (
 		{Kind: "item", Model: "bomb", X: 10.5, Z: -30.2, Rot: 1, Scale: 1, Color: noTint},
 	}
 
-	// obelisk は、開始地点の左手に立つ、高さ 13 マスの目印。色は元の灰色に掛かり、藍色になる
-	obelisk = sceneryItem{Kind: "kit", Model: "statue_obelisk", X: 12.5, Z: -4.5, Scale: 15, Color: "#9286e0"}
+	// obelisk は、開始地点の脇の道を北へまっすぐ見た先に立つ、高さ 13 マスの目印。色は元の灰色に掛かり、藍色になる
+	obelisk = sceneryItem{Kind: "kit", Model: "statue_obelisk", X: -3, Z: -43, Scale: 15, Color: "#9286e0"}
+)
+
+// 開始地点のまわり (X も Z も -startClear から startClear まで) には、何も置かない。地面のタイルは敷いてよい
+const (
+	startClear     = 10.0
+	startCrownRoom = 2.0 // 木の枝や岩の端がはみ出さないように、さらに空ける幅
 )
 
 // 宝箱までの道と、宝箱や焚き火の周りに空ける幅 (マス)。ゾンビのいる箱は、ゾンビが動く範囲も空ける
@@ -146,6 +152,7 @@ const (
 	sceneryPathRoom     = 3.0
 	sceneryChestRoom    = 4.0
 	sceneryCampfireRoom = 4.5
+	sceneryTileRoom     = 0.6 // 道や川のタイルの端から
 )
 
 var scenery = makeScenery()
@@ -321,8 +328,24 @@ func isApart(items []sceneryItem, x, z, gap float64) bool {
 	return true
 }
 
-// isTreeRoom は、ほかの木、焚き火、宝箱、宝箱までの道から離れているか
+// isOnGroundLine は、道か川のタイルの上か、そのすぐ脇か
+func isOnGroundLine(x, z float64) bool {
+	for _, lines := range [][][4]int{firstRoomPaths, firstRoomRivers} {
+		for cell := range groundLineCells(lines) {
+			dx, dz := x-(float64(cell[0])+0.5)*groundTileSize, z-(float64(cell[1])+0.5)*groundTileSize
+			if math.Max(math.Abs(dx), math.Abs(dz)) < groundTileSize/2+sceneryTileRoom {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isTreeRoom は、開始地点のまわり、道と川、ほかの木、焚き火、宝箱、宝箱までの道から離れているか
 func isTreeRoom(trees []sceneryItem, x, z float64) bool {
+	if math.Max(math.Abs(x), math.Abs(z)) < startClear+startCrownRoom || isOnGroundLine(x, z) {
+		return false
+	}
 	if !isApart(trees, x, z, treeGap) || math.Hypot(x-campfire.X, z-campfire.Z) < sceneryCampfireRoom {
 		return false
 	}
