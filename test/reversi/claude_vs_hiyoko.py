@@ -2,8 +2,6 @@
 """
 Claude とひよこ (行優先で最初の合法手を打つ内蔵 CPU) を対局させ、強さを測る実験。
 
-検討メモ: ~/47-etc-idea/docs/18-tommieChatのリバーシでClaudeと対戦する.md
-
 使い方:
   pip install anthropic
   python claude_vs_hiyoko.py --dry-run --games 4                # API を呼ばずに動作確認
