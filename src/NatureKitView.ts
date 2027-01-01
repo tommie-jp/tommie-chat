@@ -7,8 +7,12 @@ import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 const KIT_URL = "/models/nature/nature_kit.glb";
 /** KayKit の RPG のアイテム (剣、ポーションなど) を 1 つにまとめた物 */
 export const ITEMS_URL = "/models/items/items.glb";
-/** この大きさ (マス) の区画ごとに 1 つのメッシュにまとめる。画面に入らない区画は描かれない */
+/** この大きさ (マス) の区画ごとに 1 つのメッシュにまとめる。画面に入らない区画は描かれない。区画の中心は原点にそろえ、開始地点のまわりが 1 区画に収まるようにする */
 const TILE_SIZE = 24;
+/** Nature Kit の木の葉の色。明るい緑・暗い緑・紅葉の 3 色だけで、幹にはどれも使われていない */
+const LEAF_COLORS = ["#5fbf4a", "#2f7d3a", "#e08a35"].map((hex) => Color3.FromHexString(hex));
+/** GLB の色は 1/255 刻みなので、これより近ければ同じ色 */
+const SAME_COLOR = 0.5 / 255;
 
 /** 何種類ものモデルを 1 つにまとめた GLB (Nature Kit など) の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
 export class NatureKitView implements SceneryModelView {
@@ -23,6 +27,8 @@ export class NatureKitView implements SceneryModelView {
         private readonly scene: Scene,
         /** 色を頂点に持つ GLB。部品の名前が、飾りの model になる */
         private readonly url: string = KIT_URL,
+        /** まとめる広さ。木のように離れて立つ物だけなら、広くして描画回数を減らす */
+        private readonly tileSize = TILE_SIZE,
     ) {}
 
     /** 今ある物をすべて置き換える。GLB は、初めて置くときに 1 回だけ読み込む */
@@ -39,7 +45,7 @@ export class NatureKitView implements SceneryModelView {
             this.clear();
             this.items = items;
             this.shapes = shapes;
-            this.meshes = groupByTile(items, shapes).map((tile) => this.createMesh(tile, shapes));
+            this.meshes = groupByTile(items, shapes, this.tileSize).map((tile) => this.createMesh(tile, shapes));
         } catch (e) {
             console.warn(`NatureKitView: ${this.url} を読み込めないため、出しません:`, e);
             this.loading = null; // 次に置くときにやり直す
@@ -66,7 +72,7 @@ export class NatureKitView implements SceneryModelView {
     }
 }
 
-function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape>): SceneryItem[][] {
+function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape>, tileSize: number): SceneryItem[][] {
     const tiles = new Map<string, SceneryItem[]>();
     const unknown = new Set<string>();
     for (const item of items) {
@@ -74,13 +80,18 @@ function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape
             unknown.add(item.model ?? "(名前なし)");
             continue;
         }
-        const key = `${Math.floor(item.x / TILE_SIZE)},${Math.floor(item.z / TILE_SIZE)}`;
+        const key = `${Math.round(item.x / tileSize)},${Math.round(item.z / tileSize)}`;
         const tile = tiles.get(key);
         if (tile) tile.push(item);
         else tiles.set(key, [item]);
     }
     if (unknown.size > 0) console.warn("NatureKitView: 知らないモデルは出しません:", [...unknown].join(", "));
     return [...tiles.values()];
+}
+
+function isLeafColor(colors: ArrayLike<number>, at: number): boolean {
+    return LEAF_COLORS.some(({ r, g, b }) =>
+        Math.abs(colors[at] - r) < SAME_COLOR && Math.abs(colors[at + 1] - g) < SAME_COLOR && Math.abs(colors[at + 2] - b) < SAME_COLOR);
 }
 
 /** 1 個ずつの大きさ・向き・場所・色を焼き込み、1 つの形にまとめる */
@@ -97,6 +108,7 @@ function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>
         const [sin, cos] = [Math.sin(item.rot), Math.cos(item.rot)];
         const { r, g, b } = Color3.FromHexString(item.color);
         const tint = [r, g, b, 1];
+        const isTree = item.kind === "tree"; // 木は、色を掛けると幹まで変わり、暗くしかならないので、葉の色を置き換える
         for (let i = 0; i < shape.indices.length; i++) indices[index++] = vertex + shape.indices[i];
         for (let i = 0; i < shape.positions.length; i += 3) {
             const at = vertex * 3;
@@ -107,7 +119,12 @@ function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>
             normals[at] = shape.normals[i] * cos + shape.normals[i + 2] * sin;
             normals[at + 1] = shape.normals[i + 1];
             normals[at + 2] = -shape.normals[i] * sin + shape.normals[i + 2] * cos;
-            for (let k = 0; k < 4; k++) colors[vertex * 4 + k] = shape.colors[i / 3 * 4 + k] * tint[k];
+            const from = i / 3 * 4;
+            const isLeaf = isTree && isLeafColor(shape.colors, from);
+            for (let k = 0; k < 4; k++) {
+                const own = shape.colors[from + k];
+                colors[vertex * 4 + k] = isTree ? (isLeaf ? tint[k] : own) : own * tint[k];
+            }
             vertex++;
         }
     }

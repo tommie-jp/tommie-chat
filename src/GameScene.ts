@@ -90,6 +90,8 @@ const GROUND_MARK_Y = 0.04;
 /** ビルドモードのマス目の高さ。タイルの草の面より上、足元の印より下 */
 const BUILD_GRID_Y = 0.035;
 
+/** 木をまとめて描く区画の大きさ (マス)。木は部屋の全面に 50 マスおきに立つ */
+const TREE_REGION_SIZE = 100;
 /** 看板の文と、見本市の物の名前を出す距離 (マス) */
 const SIGN_READ_DISTANCE = 3;
 const SAMPLE_READ_DISTANCE = 2.5;
@@ -916,7 +918,8 @@ export class GameScene {
         const playerPosition = () => this.playerBox.position;
         const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
         const sceneryKinds = new SceneryKinds({
-            tree: natureModel("tree_oak"),
+            tree: new NatureKitView(this.scene, undefined, TREE_REGION_SIZE),
+            oak: natureModel("tree_oak"), // 見本市だけで使う
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
             kit: new NatureKitView(this.scene),
             item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),

@@ -13,8 +13,21 @@ export interface KitShape {
     pick: PickShape;
 }
 
-/** 何種類ものモデルを 1 つにまとめた、色を頂点に持つ GLB を読む。部品の名前ごとの形を返す */
-export async function loadKitShapes(scene: Scene, url: string): Promise<Map<string, KitShape>> {
+const loadings = new WeakMap<Scene, Map<string, Promise<Map<string, KitShape>>>>();
+
+/** 何種類ものモデルを 1 つにまとめた、色を頂点に持つ GLB を読む。部品の名前ごとの形を返す。同じ GLB は 1 回だけ読み、失敗したら次に呼ばれたときにやり直す */
+export function loadKitShapes(scene: Scene, url: string): Promise<Map<string, KitShape>> {
+    const byUrl = loadings.get(scene) ?? new Map<string, Promise<Map<string, KitShape>>>();
+    loadings.set(scene, byUrl);
+    const loading = byUrl.get(url) ?? importKitShapes(scene, url).catch((e: unknown) => {
+        byUrl.delete(url);
+        throw e;
+    });
+    byUrl.set(url, loading);
+    return loading;
+}
+
+async function importKitShapes(scene: Scene, url: string): Promise<Map<string, KitShape>> {
     const { meshes } = await ImportMeshAsync(url, scene);
     const shapes = new Map<string, KitShape>();
     for (const mesh of meshes) {

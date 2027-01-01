@@ -52,6 +52,9 @@ describe("sceneryName", () => {
         const blossom = go.match(/blossomColor = "(#\w+)"/)![1];
         expect(sceneryName(item("tree", { color: blossom }))).toBe("桜");
         expect(sceneryName(item("tree", { color: "#5fbf4a" }))).toBe("木");
+        expect(sceneryName(item("tree", { model: "tree_detailed", color: blossom }))).toBe("桜");
+        expect(sceneryName(item("tree", { model: "tree_pineTallA" }))).toBe("木");
+        expect(sceneryName(item("tree", { model: "tree_palmBend" }))).toBe("パームツリー");
     });
 
     test("Nature Kit の見本と、名前を決めていない物は、モデルか種類の名前のまま出す", () => {

@@ -44,7 +44,7 @@ var sceneryModels = []fairModel{
 	{"sign", 2.6, noTint, kitModel{"sign", -0.15, 0.15, -0.05, 0.02, 0.41}},
 	{"well", 2.6, noTint, kitModel{"well", -0.34, 0.31, -0.38, 0.38, 0.83}},
 	{"lantern", 0.7, noTint, kitModel{"lantern", -0.32, 0.32, -0.22, 1.35, 3.3}},
-	{"tree", 3, treeGreens[0], kitModel{"tree_oak", -0.32, 0.32, -0.37, 0.37, 1.18}},
+	{"oak", 3, "#5fbf4a", kitModel{"tree_oak", -0.32, 0.32, -0.37, 0.37, 1.18}},
 }
 
 // gameModels は、Nature Kit のほかのモデルの全部。見本市に並べる順

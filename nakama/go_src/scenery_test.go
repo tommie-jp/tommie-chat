@@ -36,9 +36,6 @@ func TestScenery_GridTreesCoverTheRoom(t *testing.T) {
 	for _, tree := range sceneryOf("tree") {
 		if isGridTree(tree) {
 			at[[2]float64{tree.X, tree.Z}] = true
-			if h := tree.Scale * treeModelHeight; h < 2.45 || h > 4.55 {
-				t.Errorf("(%.0f, %.0f) の木の高さ = %.2f", tree.X, tree.Z, h)
-			}
 		}
 	}
 	empty := [][2]float64{}
@@ -81,9 +78,6 @@ func TestScenery_TreesAreInRange(t *testing.T) {
 		}
 		if d := math.Hypot(tree.X, tree.Z); d < 8 || d > 40 {
 			t.Errorf("木 %d が範囲の外: 開始地点から %.1f マス", i, d)
-		}
-		if h := tree.Scale * treeModelHeight; h < 2.45 || h > 4.55 {
-			t.Errorf("木 %d の高さ = %.2f", i, h)
 		}
 		for _, other := range trees[:i] {
 			if d := math.Hypot(tree.X-other.X, tree.Z-other.Z); d < 3.4 {

@@ -24,18 +24,17 @@ type sceneryItem struct {
 	Rot   float64 `json:"rot"`             // 縦の軸まわりの向き (ラジアン)
 	Scale float64 `json:"scale"`           // 元のモデルに対する倍率
 	Color string  `json:"color"`           // 木なら葉、花なら花びら、焚き火なら炎の色。色を変えられない物は noTint
-	Model string  `json:"model,omitempty"` // Kind が kit なら kitModels の、item なら items.glb の、tile なら ground_tiles.glb の中の名前
+	Model string  `json:"model,omitempty"` // Kind が kit か tree なら kitModels の、item なら items.glb の、tile なら ground_tiles.glb の中の名前
 	Text  string  `json:"text,omitempty"`  // 看板の文の名前 (文そのものは画面側が言語ごとに持つ)。見本市では、近づくと出すモデルの名前
 }
 
 const (
-	treeCount       = 40
-	treeModelHeight = 1.176 // 倍率 1 のときの高さ (マス)
-	treeMinHeight   = 2.5
-	treeMaxHeight   = 4.5
-	treeNear        = 8.0 // 開始地点から、これより内側には置かない
-	treeFar         = 40.0
-	treeGap         = 3.5 // 木どうしの間隔
+	treeCount    = 40
+	treeMinScale = 1.8 // 元の高さは、種類により 0.9〜2.1 マス
+	treeMaxScale = 4.0
+	treeNear     = 8.0 // 開始地点から、これより内側には置かない
+	treeFar      = 40.0
+	treeGap      = 3.5 // 木どうしの間隔
 
 	// 部屋の全面に、格子にそろえて 1 本ずつ立てる木。開始地点のまわりの木 (treeCount) とは別に数える
 	gridTreeStep = 50.0  // 木の間隔
@@ -80,7 +79,6 @@ const (
 )
 
 var (
-	treeGreens   = []string{"#5fbf4a", "#4aa043", "#2f7d3a"}
 	flowerColors = []string{"#e0443e", "#f5c93b", "#9a6bd8"}
 	mushroomCaps = []string{"#d9433a", "#c98a4b"}
 	rockGrays    = []string{"#9a9ca0", "#84878c", "#a9a69c"}
@@ -159,7 +157,7 @@ func makeScenery() []sceneryItem {
 	flowers := makeFlowers(rng, trees, placed)
 	mushrooms := makeMushrooms(rng, trees, flowers)
 	rocks := makeRocks(rng, trees, placed)
-	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems, []sceneryItem{obelisk}, makeGridTrees(), makePalms())
+	return slices.Concat([]sceneryItem{campfire}, bigCampfires, dealTreeModels(trees, makeGridTrees()), placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems, []sceneryItem{obelisk}, makePalms())
 }
 
 func makeStumps() []sceneryItem {
@@ -241,6 +239,7 @@ func makeRocks(rng *rand.Rand, trees, placed []sceneryItem) []sceneryItem {
 	return rocks
 }
 
+// makeTrees は、開始地点のまわりの木の場所・大きさ・色を決める。種類は dealTreeModels が決める
 func makeTrees(rng *rand.Rand) []sceneryItem {
 	trees := make([]sceneryItem, 0, treeCount)
 	trees = append(trees, firstBlossom)
@@ -254,11 +253,11 @@ func makeTrees(rng *rand.Rand) []sceneryItem {
 		}
 		color := blossomColor
 		if len(trees) >= blossomCount {
-			color = treeGreens[rng.IntN(len(treeGreens))]
+			color = leafColor(rng.Float64())
 		}
 		trees = append(trees, sceneryItem{
 			Kind: "tree", X: round2(x), Z: round2(z), Rot: round2(between(rng, 0, 2*math.Pi)),
-			Scale: round2(between(rng, treeMinHeight, treeMaxHeight) / treeModelHeight), Color: color,
+			Scale: round2(between(rng, treeMinScale, treeMaxScale)), Color: color,
 		})
 	}
 	return trees
@@ -273,7 +272,7 @@ func makeGridTrees() []sceneryItem {
 		for z := -gridTreeFar; z <= gridTreeFar; z += gridTreeStep {
 			tree := sceneryItem{
 				Kind: "tree", X: x, Z: z, Rot: round2(between(rng, 0, 2*math.Pi)),
-				Scale: round2(between(rng, treeMinHeight, treeMaxHeight) / treeModelHeight), Color: treeGreens[rng.IntN(len(treeGreens))],
+				Scale: round2(between(rng, treeMinScale, treeMaxScale)), Color: leafColor(rng.Float64()),
 			}
 			if x == 0 && z == 0 || isFairGround(x, z) || isPalmRoad(x, z) {
 				continue

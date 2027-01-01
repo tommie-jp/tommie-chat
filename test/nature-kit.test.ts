@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { FreeCamera, MeshBuilder, NullEngine, Ray, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import { Color3, FreeCamera, MeshBuilder, NullEngine, Ray, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ITEMS_URL, NatureKitView } from "../src/NatureKitView";
@@ -70,7 +70,7 @@ describe("NatureKitView", () => {
     });
 
     test("近くの物は 1 つのメッシュにまとめ、離れた物は分ける", async () => {
-        await view().set([palm, { ...palm, model: "rock_tallA", x: 13 }, { ...palm, x: -200 }]);
+        await view().set([palm, { ...palm, model: "rock_tallA", x: 11 }, { ...palm, x: -200 }]);
         expect(scene.meshes).toHaveLength(2);
         for (const mesh of scene.meshes) {
             expect(mesh.material).toBeInstanceOf(StandardMaterial);
@@ -90,6 +90,36 @@ describe("NatureKitView", () => {
         expect(size(after.x)).toBeCloseTo(size(before.z) * 2, 2);
         const colors = (scene.meshes[0] as Mesh).getVerticesData(VertexBuffer.ColorKind)!;
         expect(Array.from(colors).filter((_, i) => i % 4 === 1 || i % 4 === 2).every((v) => v === 0)).toBe(true);
+    });
+
+    test("木は、全種類で葉だけが色を変え、幹は元の色のまま", async () => {
+        const kit = view();
+        const colorsOf = async (kind: string, model: string, color: string) => {
+            await kit.set([{ ...palm, kind, model, color }]);
+            const data = (scene.meshes[0] as Mesh).getVerticesData(VertexBuffer.ColorKind)!;
+            return Array.from({ length: data.length / 4 }, (_, i) => Color3.FromArray(data, i * 4).toHexString().toLowerCase());
+        };
+        const trees = models.filter(({ name }) => name.startsWith("tree_"));
+        expect(trees).toHaveLength(61);
+        for (const { name } of trees) {
+            const [before, after] = [await colorsOf("kit", name, "#ffffff"), await colorsOf("tree", name, "#123456")];
+            const trunk = before.filter((_, i) => after[i] !== "#123456");
+            expect(trunk.length, name).toBeLessThan(after.length);
+            expect(after.filter((color) => color !== "#123456"), name).toEqual(trunk);
+            expect(trunk.length > 0 || name.startsWith("tree_pineGround"), name).toBe(true); // この 2 種類だけは幹が見えない
+        }
+    });
+
+    test("まとめる広さを変えられる。木のように離れて立つ物は、広くまとめて描画回数を減らす", async () => {
+        const trees = [{ ...palm, x: 0, z: 0 }, { ...palm, x: 40, z: -40 }, { ...palm, x: 100, z: 0 }];
+        await new NatureKitView(scene, undefined, 100).set(trees);
+        expect(scene.meshes).toHaveLength(2); // 開始地点のまわりは 1 つにまとまる
+    });
+
+    test("同じ GLB を使う表示どうしでは、読み込みを 1 回で済ませる", async () => {
+        await Promise.all([view().set([palm]), view().set([palm])]);
+        expect(scene.meshes).toHaveLength(2);
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1);
     });
 
     test("光線を当てると、まとめたメッシュの中のどの物かが分かる", async () => {
