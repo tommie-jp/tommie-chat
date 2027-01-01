@@ -89,10 +89,10 @@ func groundKind(tile groundTile) string {
 	return "path"
 }
 
-// lakeCorners は、湖のタイルの、水のある角 (groundLakeShapes の順)。湖のタイルでなければ ok が false
+// lakeCorners は、湖か広場のタイルの、水か土のある角 (groundLakeShapes の順)。そのどちらでもなければ ok が false
 func lakeCorners(tile groundTile) (wet int, ok bool) {
 	for _, shape := range groundLakeShapes {
-		if groundTileModels[tile.Model] == "tile_river"+shape.name {
+		if groundTileModels[tile.Model] == "tile_"+groundKind(tile)+shape.name {
 			return turnGroundSides(shape.wet, tile.Rot), true
 		}
 	}
@@ -118,11 +118,11 @@ func groundEdge(t *testing.T, tile groundTile, i int) string {
 	}
 	switch {
 	case len(found) == 2:
-		return "水"
+		return groundKind(tile) + " 広い"
 	case len(found) == 1:
-		return fmt.Sprintf("岸 %v", found[0])
-	case groundTileModels[tile.Model] == "tile_riverSideOpen":
-		return "river 細い"
+		return fmt.Sprintf("%s の岸 %v", groundKind(tile), found[0])
+	case groundTileModels[tile.Model] == "tile_"+groundKind(tile)+"SideOpen":
+		return groundKind(tile) + " 細い"
 	}
 	return "草"
 }

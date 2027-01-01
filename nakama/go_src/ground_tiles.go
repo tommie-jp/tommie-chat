@@ -152,7 +152,7 @@ func groundLineCells(lines [][4]int) map[[2]int]bool {
 
 // rpcGetGroundTiles は、部屋の地面に敷くタイルを返す。payload: {"worldId": N}
 // 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "default": 何も敷いていない所の番号, "tiles": [[x, z, 番号, 向き], ...]}
-func rpcGetGroundTiles(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
+func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
 	defer prof("rpcGetGroundTiles")()
 	var req struct {
 		WorldID int `json:"worldId"`
@@ -162,7 +162,11 @@ func rpcGetGroundTiles(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime
 	}
 	tiles := [][4]int{} // ないときも null でなく [] にする
 	if req.WorldID == 0 {
-		for _, tile := range firstRoomTiles {
+		laid := firstRoomTiles
+		if env, _ := ctx.Value(runtime.RUNTIME_CTX_ENV).(map[string]string); hasRpgMap(env) {
+			laid = rpgTiles
+		}
+		for _, tile := range laid {
 			tiles = append(tiles, [4]int{tile.X, tile.Z, tile.Model, tile.Rot})
 		}
 	}

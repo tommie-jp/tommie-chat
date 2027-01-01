@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Color3, FreeCamera, MeshBuilder, NullEngine, Ray, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ITEMS_URL, NatureKitView } from "../src/NatureKitView";
+import { ITEMS_URL, NatureKitView, TOWN_URL } from "../src/NatureKitView";
 import type { SceneryItem } from "../src/ScenerySystem";
 
 const mocks = vi.hoisted(() => ({ importMesh: vi.fn() }));
@@ -22,6 +22,9 @@ const models = [...readFileSync("nakama/go_src/scenery_kit_models.go", "utf8").m
 /** サーバーが景色に置くアイテムの名前 */
 const placedItems = [...readFileSync("nakama/go_src/scenery.go", "utf8").matchAll(/Kind: "item", Model: "(\w+)"/g)].map(([, name]) => name);
 const itemNames = ["bomb", "coin", "key", "mug", "potion_blue", "potion_red", "shield", "spellbook", "staff", "sword", "torch"];
+/** サーバー側の、町の建物と小物の一覧 */
+const townModels = [...readFileSync("nakama/go_src/scenery_town_models.go", "utf8").matchAll(/\{"(\w+)", (-.+?)\}/g)]
+    .map(([, name, box]) => ({ name, box: box.split(",").map(Number) }));
 const palm: SceneryItem = { kind: "kit", model: "tree_palm", x: 10, z: 50, rot: 0, scale: 2, color: "#ffffff" };
 
 /** 三角形の巻き方から決まる向きが、法線と同じ側か (1) 反対側か (-1)。混ざっていれば両方を返す */
@@ -180,6 +183,22 @@ describe("NatureKitView", () => {
             expect(y[0], model).toBeLessThan(0.02); // 浮いていない
         }
         await items.set(itemNames.map((model) => ({ ...palm, kind: "item", model })));
+        expect(scene.meshes).toHaveLength(1);
+        expect(warn).not.toHaveBeenCalled();
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1);
+    });
+
+    test("町の建物と小物 20 個も、別の GLB から一覧どおりの大きさで描ける", async () => {
+        expect(townModels).toHaveLength(20);
+        const warn = vi.spyOn(console, "warn");
+        const town = new NatureKitView(scene, TOWN_URL);
+        for (const { name, box: [x0, x1, z0, z1, height] } of townModels) {
+            await town.set([{ ...palm, kind: "town", model: name, x: 0, z: 0, scale: 1 }]);
+            const { x, y, z } = bounds();
+            expect([...x, ...z, y[1]].map((v, i) => Math.abs(v - [x0, x1, z0, z1, height][i]) < 0.011), name).toEqual(Array(5).fill(true));
+            expect(y[0], name).toBeCloseTo(0.003, 3); // 地面に載っている
+        }
+        await town.set(townModels.map(({ name }) => ({ ...palm, kind: "town", model: name })));
         expect(scene.meshes).toHaveLength(1);
         expect(warn).not.toHaveBeenCalled();
         expect(mocks.importMesh).toHaveBeenCalledTimes(1);

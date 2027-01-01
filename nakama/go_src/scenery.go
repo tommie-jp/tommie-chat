@@ -419,8 +419,12 @@ func rpcGetScenery(ctx context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.N
 	items := []sceneryItem{} // ないときも null でなく [] にする
 	if req.WorldID == 0 {
 		items = scenery
-		if env, _ := ctx.Value(runtime.RUNTIME_CTX_ENV).(map[string]string); hasKitFair(env) {
-			items = slices.Concat(scenery, kitFair)
+		env, _ := ctx.Value(runtime.RUNTIME_CTX_ENV).(map[string]string)
+		if hasRpgMap(env) {
+			items = rpgScenery
+		}
+		if hasKitFair(env) {
+			items = slices.Concat(items, kitFair)
 		}
 	}
 	out, err := json.Marshal(map[string][]sceneryItem{"items": items})

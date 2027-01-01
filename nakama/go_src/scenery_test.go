@@ -46,10 +46,10 @@ func TestScenery_GridTreesCoverTheRoom(t *testing.T) {
 			}
 		}
 	}
-	if want := [][2]float64{{0, 0}, {0, 50}, {0, 100}, {0, 150}}; !reflect.DeepEqual(empty, want) {
+	if want := [][2]float64{{0, 0}, {0, 50}, {0, 100}, {0, 150}, {0, 200}}; !reflect.DeepEqual(empty, want) {
 		t.Errorf("木のない所 = %v, want %v", empty, want)
 	}
-	if want := 21*21 - 4; len(at) != want {
+	if want := 21*21 - 5; len(at) != want {
 		t.Errorf("格子の木 = %d 本, want %d", len(at), want)
 	}
 }

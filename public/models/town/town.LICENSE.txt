@@ -1,0 +1,98 @@
+ファイル   : town.glb
+元の素材   : 下の 20 個 (KayKit : Medieval Hexagon Pack 1.0)
+作者       : Kay Lousberg (https://www.kaylousberg.com)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kaylousberg.itch.io/kaykit-medieval-hexagon
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/blob/84fa4e91af6a88989be7c99e0891cede11f2ca38/LICENSE.txt
+入手日     : 2027-01-01
+ファイルの場所 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf/
+  buildings/red/building_castle_red.gltf  … castle
+    SHA-256 : a9006907e13955578e803f0230a8b641d20bc499aeb6e4ead546e6e6894f4e9c
+  buildings/red/building_castle_red.bin
+    SHA-256 : 41423a51068adeadbb1630503d55c4088498200f12ff8286e949c316ab5cdada
+  buildings/red/building_church_red.gltf  … church
+    SHA-256 : e4dc40472c3c0039c0dde205630ebb3a4e51da2ddf55109a3c2f9a8ba91ad2c3
+  buildings/red/building_church_red.bin
+    SHA-256 : 27849f3449092502cb18ca014825199a92073e87f00b877382c2f970a4733ada
+  buildings/red/building_tavern_red.gltf  … tavern
+    SHA-256 : 0c34d801a6c0583ec270ba76cff323188ad6b43b763bb67dc593327b63e06f7c
+  buildings/red/building_tavern_red.bin
+    SHA-256 : a197beeeb25efe3471a6263adcc824143689e7aa2ed5c3ec6fa12a063e6d6550
+  buildings/red/building_blacksmith_red.gltf  … blacksmith
+    SHA-256 : 5689a8f37fa59a956927b4deaeb6d8ee48228fe29c2c61b71048bec04a7b086f
+  buildings/red/building_blacksmith_red.bin
+    SHA-256 : 7c2cc20a5def985cc7a2378d66fb606a8c830dd902d92ca0653a1699849b9c13
+  buildings/red/building_market_red.gltf  … market
+    SHA-256 : d58ea12f4f1bdd052a9d3bf815be5aca2cf253627e6614ef26ee22fc4d5733b6
+  buildings/red/building_market_red.bin
+    SHA-256 : bd83dace5d97f01c74fbb21eac6844537f264359f3a40b1e25b168e6915b1a2a
+  buildings/red/building_barracks_red.gltf  … barracks
+    SHA-256 : 3a10bf352be40343281658a0cffa28cef84bb452636c08fe1cc68e35af1b2665
+  buildings/red/building_barracks_red.bin
+    SHA-256 : 9968c3176de8c0c3d16c7efc59306183a531802b9728ef42c58c584538653b15
+  buildings/red/building_home_A_red.gltf  … home_A
+    SHA-256 : 158bcb4149f4d6db461774d7bd67d264262f30145762eddd0a8def8be292286c
+  buildings/red/building_home_A_red.bin
+    SHA-256 : 5d527ca5908c1bbbe80ffbd9443135e9387654bf2187a94796d018d00c6c5726
+  buildings/red/building_home_B_red.gltf  … home_B
+    SHA-256 : 0c43594d4fd7eadf098de4189414764476b18cfbc6ea6c695c1dda01c768fffe
+  buildings/red/building_home_B_red.bin
+    SHA-256 : 4267fe933fff7c58649368f5273346908ad0b5300278e5faa9e923a524fd5c40
+  buildings/red/building_windmill_red.gltf  … windmill
+    SHA-256 : 0a32ab29ec4a424e0a272e4116d0d5c471336c6a32470fa5599928eb67944983
+  buildings/red/building_windmill_red.bin
+    SHA-256 : 2fa075b2a19a5c8811db95cb8e36402fda881e894de280bc424f33a1562f6dd5
+  buildings/red/building_tower_A_red.gltf  … tower_A
+    SHA-256 : 9275233fb07f3906111f82da7ef43b5c81195922662396a2c4106095ea94bf27
+  buildings/red/building_tower_A_red.bin
+    SHA-256 : fb30b7d713c3c28a6c7113bafec5a0d6c0555803d35c20978bfb4fc84534bd12
+  buildings/red/building_tower_base_red.gltf  … tower_base
+    SHA-256 : 6180b9765ede8c378823175b18c834aadbca3e69f08738a02750572ae3f2396f
+  buildings/red/building_tower_base_red.bin
+    SHA-256 : aadf84125da5dd0e925ed15617f8edcc5b6d024506b4a5a61f2c09cdafe73044
+  buildings/neutral/wall_straight.gltf  … wall_straight
+    SHA-256 : 7f466420a00fac9c6eb568178a81ef2719ac3c710f1fdc4027f8fc46a262ad7a
+  buildings/neutral/wall_straight.bin
+    SHA-256 : 919cfc7da53ddfba6143eccfbdf8bdffa4bdb5a01e7099d289b99832971d18f4
+  buildings/neutral/wall_straight_gate.gltf  … wall_straight_gate
+    SHA-256 : 877f3e95f89c23741c38b9d2f8f307c1369042ec5c354d7858d72ab2b9666c3a
+  buildings/neutral/wall_straight_gate.bin
+    SHA-256 : 9e64ec5b8c23113bc1bdb57ae824e067216dcf3d8475e6303e3198556fb8da28
+  decoration/props/weaponrack.gltf  … weaponrack
+    SHA-256 : e6985e05285ae219a0a6317522debb9d48c8b39334820e0c9694f195f1519be5
+  decoration/props/weaponrack.bin
+    SHA-256 : 3773a0eab3da0c7526a13880b3dc7f2c8c42f97e5b8970d5bf5a522f0ea7f0ea
+  decoration/props/target.gltf  … target
+    SHA-256 : e92374d50c46b5816a1c118260d27ac49d3e52e8d7de6b0b7a9326a69c43cc44
+  decoration/props/target.bin
+    SHA-256 : 783dc41050451fb43efafc97b60bf486a50679bac07a782c0beb7af9d05bbe2e
+  decoration/props/flag_red.gltf  … flag_red
+    SHA-256 : c1f76b1ca3d47a30a868500ecbe2844e89b75b4bebc7283f41bd37561aa58c1f
+  decoration/props/flag_red.bin
+    SHA-256 : 04aea453efb0632960b2395a356fd0ee2fd4c24e16fe726be956b1ee182cf4b5
+  decoration/props/wheelbarrow.gltf  … wheelbarrow
+    SHA-256 : bb037662a3e5be1f4fe597ffc4927d2a6ad88d307da10388cfb178ca5fdae63d
+  decoration/props/wheelbarrow.bin
+    SHA-256 : 72ca612b0dc940c856ed5abbbb9df9562c09bff52cfb2258375b16cbaad29e12
+  decoration/props/sack.gltf  … sack
+    SHA-256 : b61929d6161907aff4f1fd211cd0a8300d002d1a686ba43d07c4aff171fbd9f0
+  decoration/props/sack.bin
+    SHA-256 : 5c3e6f5c63f8c4420ed3dfb2027beffc981740b5af9c89be148b56c19b993e02
+  decoration/props/crate_open.gltf  … crate_open
+    SHA-256 : e82806d7cd3d905c4915e81cad1973415aecec83a8d3ad968e0298d8920265ed
+  decoration/props/crate_open.bin
+    SHA-256 : e7f3ace70545116f56844b14ab2191efac4d3ed96a454439a6a58b66ad5319c8
+  decoration/props/bucket_water.gltf  … bucket_water
+    SHA-256 : 5e7ba97fe666f4a05d1933ea6d2d8555f5846ca4fc0f19e673e922d8441c8c4b
+  decoration/props/bucket_water.bin
+    SHA-256 : 715a23aa28232449c1b99d62a5f9d432f080dda0e766cbe09ef2fee38b4be958
+  buildings/red/hexagons_medieval.png  … 全部の色
+    SHA-256 : 5301a06866ba3be68dcc14cc429bd6d0f69004b72884283715d7e233f2e9782e
+
+変更点     : 1 つの GLB にまとめ、画像の色を頂点の色に移した (画像と UV は外した)
+             部品に名前を付け直した (上の「…」の後ろ)
+             城門の扉、風車の羽根、見張り塔の屋根は、本体と 1 つの部品にした (動かせない)
+             正面が北 (Z の小さいほう) を向くように 180 度回し、いちばん低い所を地面より 0.003 マス上にそろえた

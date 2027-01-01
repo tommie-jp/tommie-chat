@@ -12,7 +12,7 @@ export interface SceneryItem {
     scale: number;
     /** 色を変えられる部品 (木なら葉、花なら花びら、焚き火なら炎) の色。#rrggbb */
     color: string;
-    /** kind が kit なら Nature Kit の、item なら items.glb の、tile なら ground_tiles.glb の、どのモデルか */
+    /** kind が kit なら Nature Kit の、item なら items.glb の、town なら town.glb の、tile なら ground_tiles.glb の、どのモデルか */
     model?: string;
     /** 近づくと出す文。看板では文の名前、見本市ではモデルの名前 */
     text?: string;

@@ -42,7 +42,7 @@ import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
 import { nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
-import { ITEMS_URL, NatureKitView } from "./NatureKitView";
+import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { GroundTileSystem } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
@@ -95,8 +95,11 @@ const BUILD_GRID_Y = 0.035;
 /** 木をまとめて描く区画の大きさ (マス)。木は部屋の全面に 50 マスおきに立つ */
 const TREE_REGION_SIZE = 100;
 /** 看板の文と、見本市の物の名前を出す距離 (マス) */
-const SIGN_READ_DISTANCE = 3;
+const SIGN_READ_DISTANCE = 5.5; // 看板は幅 8 マスの道の脇に立つので、道のまん中を歩いても読めるようにする
 const SAMPLE_READ_DISTANCE = 2.5;
+const TOWN_READ_DISTANCE = 10; // 町の建物は奥行きが 14 マスまであるので、正面に立てば名前が出るようにする
+/** 近づくと文を出す距離 (種類ごと)。ないものは SAMPLE_READ_DISTANCE */
+const READ_DISTANCES: Readonly<Record<string, number>> = { sign: SIGN_READ_DISTANCE, town: TOWN_READ_DISTANCE };
 
 export class GameScene {
     engine: Engine;
@@ -922,6 +925,7 @@ export class GameScene {
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
             kit: new NatureKitView(this.scene),
             item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
+            town: new NatureKitView(this.scene, TOWN_URL),
             tile: new NatureKitView(this.scene, TILES_URL), // 見本市だけで使う。地面に敷く分は GroundTileView が描く
             chest: new SceneryModel(this.scene, TREASURE_MODEL_URL), // 見本市だけで使う。取れる宝箱は TreasureBox が描く
             ...Object.fromEntries(
@@ -931,7 +935,7 @@ export class GameScene {
         this.scenerySystem = new ScenerySystem(
             new SignView(
                 this.scene, sceneryKinds, createLabel, nearbyText, playerPosition,
-                ({ kind }) => (kind === "sign" ? SIGN_READ_DISTANCE : SAMPLE_READ_DISTANCE),
+                ({ kind }) => READ_DISTANCES[kind] ?? SAMPLE_READ_DISTANCE,
             ),
             (worldId) => this.nakama.getScenery(worldId),
         );

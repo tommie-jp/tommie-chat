@@ -13,10 +13,12 @@ const (
 	fairScale = 2.0  // 最初の部屋のほかの飾りと、だいたい同じ縮尺
 	fairStart = 58.0 // 手前の端の Z。パームツリーの並木道の先
 	fairWidth = 44.0
-	fairEnd   = 150.0 // 奥の端の Z。モデルを足して列が増えたら、テストが失敗するので延ばす
+	fairEnd   = 222.0 // 奥の端の Z。モデルを足して列が増えたら、テストが失敗するので延ばす
 	fairRoom  = 4.0   // 見本市のまわりに空ける幅
 	fairGap   = 0.8   // となりとのすき間
 	fairAisle = 1.8   // 列と列の間の、歩く幅
+	townGap   = 3.0   // 町の建物は大きいので、間を広く取る
+	townAisle = 7.0
 )
 
 var (
@@ -24,7 +26,7 @@ var (
 	natureKitServers = []string{"dev", "mmo-test-tommie-jp"}
 
 	// manyModelKinds は、1 つの GLB に何種類ものモデルが入っていて、Model で選ぶ種類
-	manyModelKinds = []string{"kit", "item", "tile"}
+	manyModelKinds = []string{"kit", "item", "tile", "town"}
 
 	// fairOrder は、Nature Kit を並べる順。手前の物が奥の物を隠さないよう、低い物から高い物へ並べる
 	fairOrder = []string{
@@ -44,22 +46,23 @@ func isFairGround(x, z float64) bool {
 	return math.Abs(x) < fairWidth/2+fairRoom && z > fairStart-fairRoom && z < fairEnd+fairRoom
 }
 
-// makeKitFair は、手前にこのゲームで使っているモデル、その奥に Nature Kit を並べる
+// makeKitFair は、手前にこのゲームで使っているモデル、その奥に Nature Kit、いちばん奥に背の高い町の建物を並べる
 func makeKitFair() []sceneryItem {
-	game, back := fairSection("gameModels", gameModels(), fairStart)
-	kit, _ := fairSection("natureKit", natureKitModels(), back+fairAisle*2)
-	return slices.Concat(game, kit)
+	game, back := fairSection("gameModels", gameModels(), fairStart, fairGap, fairAisle)
+	kit, back := fairSection("natureKit", natureKitModels(), back+fairAisle*2, fairGap, fairAisle)
+	town, _ := fairSection("townModels", townFairModels(), back+townAisle, townGap, townAisle)
+	return slices.Concat(game, kit, town)
 }
 
-// fairSection は、看板を立て、その奥に models を名前つきで、左右の中央にそろえた列にして並べる。back は奥の端の Z
-func fairSection(sign string, models []fairModel, start float64) (items []sceneryItem, back float64) {
+// fairSection は、看板を立て、その奥に models を名前つきで、左右の中央にそろえた列にして並べる。gap はとなりとのすき間、aisle は列の間の幅、back は奥の端の Z
+func fairSection(sign string, models []fairModel, start, gap, aisle float64) (items []sceneryItem, back float64) {
 	items = []sceneryItem{{Kind: "sign", X: 0, Z: round2(start - 2), Scale: 2.6, Color: noTint, Text: sign}}
 	z := start
-	for _, row := range fairRows(models) {
-		width, minZ, maxZ := -fairGap, 0.0, 0.0
+	for _, row := range fairRows(models, gap) {
+		width, minZ, maxZ := -gap, 0.0, 0.0
 		for _, model := range row {
 			left, right := cellOf(model)
-			width += right - left + fairGap
+			width += right - left + gap
 			minZ, maxZ = math.Min(minZ, model.minZ*model.scale), math.Max(maxZ, model.maxZ*model.scale)
 		}
 		at := -width / 2
@@ -70,16 +73,16 @@ func fairSection(sign string, models []fairModel, start float64) (items []scener
 				item.Model = model.name
 			}
 			items = append(items, item)
-			at += right - left + fairGap
+			at += right - left + gap
 		}
 		back = z + maxZ - minZ
-		z = back + fairAisle
+		z = back + aisle
 	}
 	return items, back
 }
 
 // fairRows は、models を順番のまま、fairWidth に収まる列に分ける。種類が変わる所でも列を分ける
-func fairRows(models []fairModel) [][]fairModel {
+func fairRows(models []fairModel, gap float64) [][]fairModel {
 	rows := [][]fairModel{}
 	x := 0.0
 	for i, model := range models {
@@ -88,7 +91,7 @@ func fairRows(models []fairModel) [][]fairModel {
 			rows, x = append(rows, nil), 0
 		}
 		rows[len(rows)-1] = append(rows[len(rows)-1], model)
-		x += right - left + fairGap
+		x += right - left + gap
 	}
 	return rows
 }

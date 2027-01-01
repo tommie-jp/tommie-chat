@@ -27,6 +27,20 @@ describe("sceneryName", () => {
         }
     });
 
+    test("RPG の地図に置く物と看板にも、日本語と英語の名前がある", () => {
+        const places = readFileSync("nakama/go_src/rpg_map_places.go", "utf8");
+        const trees = new Set([...places.matchAll(/(?:rpgFieldTrees|rpgForestTrees) = \[\]string\{(.*)\}/g)].flatMap(([, list]) => [...list.matchAll(/"(\w+)"/g)].map(([, name]) => name)));
+        const kitNames = new Set([...places.matchAll(/"((?:\w+_\w+|canoe))"/g)].map(([, name]) => name).filter((name) => !trees.has(name)));
+        const signs = [...places.matchAll(/signAt\("(\w+)"/g)].map(([, text]) => text);
+        expect(trees.size).toBe(9);
+        expect(kitNames.size).toBeGreaterThanOrEqual(30);
+        expect(signs).toHaveLength(10);
+        for (const messages of [ja, en]) {
+            for (const name of kitNames) expect(messages, name).toHaveProperty([`scenery.${name}`]);
+            for (const text of signs) expect(messages, text).toHaveProperty([`sign.${text}`]);
+        }
+    });
+
     test("今の言語の名前を返す", () => {
         setLang("ja");
         expect(sceneryName(item("campfire"))).toBe("焚き火");
@@ -43,8 +57,18 @@ describe("sceneryName", () => {
         expect(nearbyText(item("sign", { text: "sign" }))).toBe("sign"); // 看板のモデルの見本
         const signs = [go, readFileSync("nakama/go_src/scenery_kit.go", "utf8")].flatMap((src) =>
             [...src.matchAll(/Kind: "sign".*Text: "(\w+)"|fairSection\("(\w+)"/g)].map(([, text, section]) => text ?? section));
-        expect(signs).toHaveLength(5);
+        expect(signs).toHaveLength(6);
         for (const text of signs) for (const messages of [ja, en]) expect(messages, text).toHaveProperty([`sign.${text}`]);
+    });
+
+    test("町の建物と小物には、役割が分かる日本語と英語の名前がある", () => {
+        const town = [...readFileSync("nakama/go_src/scenery_town_models.go", "utf8").matchAll(/\{"(\w+)", -/g)].map(([, name]) => name);
+        expect(town).toHaveLength(20);
+        for (const name of town) for (const messages of [ja, en]) expect(messages, name).toHaveProperty([`scenery.${name}`]);
+        for (const messages of [ja, en]) expect(messages).toHaveProperty(["sign.townModels"]);
+        setLang("ja");
+        expect(sceneryName(item("town", { model: "barracks" }))).toBe("ギルド");
+        expect(sceneryName(item("town", { model: "castle", text: "castle" }))).toBe("castle"); // 見本市
     });
 
     test("桜色の木は桜と呼ぶ", () => {
@@ -63,6 +87,6 @@ describe("sceneryName", () => {
         expect(sceneryName(item("tree", { text: "tree_oak" }))).toBe("tree_oak");
         expect(sceneryName(item("sign", { text: "treasure" }))).toBe("看板"); // 看板の text は、文の名前
         expect(sceneryName(item("item", { model: "crown" }))).toBe("crown");
-        expect(sceneryName(item("castle"))).toBe("castle");
+        expect(sceneryName(item("spaceship"))).toBe("spaceship");
     });
 });

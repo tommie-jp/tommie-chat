@@ -15,7 +15,7 @@ export function nearbyText({ kind, text = "" }: SceneryItem): string {
 export function sceneryName({ kind, model, color, text }: SceneryItem): string {
     if (kind !== "sign" && text) return text;
     const isPalm = kind === "tree" && model?.startsWith("tree_palm");
-    const name = kind === "item" || kind === "kit" || isPalm ? model ?? kind : kind;
+    const name = kind === "item" || kind === "kit" || kind === "town" || isPalm ? model ?? kind : kind;
     const key = `scenery.${name === "tree" && color === BLOSSOM_COLOR ? "blossom" : name}`;
     return key in ja ? t(key as MessageKey) : name;
 }

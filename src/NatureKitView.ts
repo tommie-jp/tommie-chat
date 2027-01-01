@@ -7,6 +7,8 @@ import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 const KIT_URL = "/models/nature/nature_kit.glb";
 /** KayKit の RPG のアイテム (剣、ポーションなど) を 1 つにまとめた物 */
 export const ITEMS_URL = "/models/items/items.glb";
+/** KayKit の町の建物と小物 (城、酒場、武器屋など) を 1 つにまとめた物 */
+export const TOWN_URL = "/models/town/town.glb";
 /** この大きさ (マス) の区画ごとに 1 つのメッシュにまとめる。画面に入らない区画は描かれない。区画の中心は原点にそろえ、開始地点のまわりが 1 区画に収まるようにする */
 const TILE_SIZE = 24;
 /** Nature Kit の木の葉の色。明るい緑・暗い緑・紅葉の 3 色だけで、幹にはどれも使われていない */

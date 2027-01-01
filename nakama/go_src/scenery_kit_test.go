@@ -41,7 +41,7 @@ func modelsIn(t *testing.T, path string) []string {
 
 // 画面が持っているモデルのファイルを全部読み、見本市に 1 つずつあることを確かめる
 func TestKitFair_ShowsEveryModelFile(t *testing.T) {
-	kindOf := map[string]string{"nature_kit": "kit", "items": "item", "ground_tiles": "tile"}
+	kindOf := map[string]string{"nature_kit": "kit", "items": "item", "ground_tiles": "tile", "town": "town"}
 	want := []string{}
 	err := filepath.WalkDir("../../public/models", func(path string, _ fs.DirEntry, err error) error {
 		if err != nil || filepath.Ext(path) != ".glb" {
@@ -69,13 +69,13 @@ func TestKitFair_ShowsEveryModelFile(t *testing.T) {
 			if item.Text != item.Model {
 				t.Errorf("名前が出ない: %+v", item)
 			}
-		case item.Text != "natureKit" && item.Text != "gameModels": // 区画の看板
+		case item.Kind != "sign" || !slices.Contains([]string{"gameModels", "natureKit", "townModels"}, item.Text): // 区画の看板は除く
 			got = append(got, item.Text)
 		}
 	}
 	slices.Sort(want)
 	slices.Sort(got)
-	if len(want) != 329+29+11+12 {
+	if len(want) != 329+29+11+12+20 {
 		t.Errorf("モデル = %d 個", len(want))
 	}
 	if !slices.Equal(got, want) {
@@ -90,7 +90,7 @@ func TestKitFair_ModelsDoNotOverlap(t *testing.T) {
 		minX, maxX, minZ, maxZ float64
 	}
 	sizes := map[string]fairModel{}
-	for _, model := range slices.Concat(gameModels(), natureKitModels()) {
+	for _, model := range slices.Concat(gameModels(), natureKitModels(), townFairModels()) {
 		sizes[model.kind+"/"+model.name] = model
 	}
 	boxes := []box{}
@@ -133,7 +133,7 @@ func TestKitFair_OnlyOnTestServers(t *testing.T) {
 		return len(res.Items)
 	}
 	for _, server := range []string{"dev", "mmo-test-tommie-jp"} {
-		if got := count(server, "0"); got != len(scenery)+len(kitFair) {
+		if got := count(server, "0"); got != len(rpgScenery)+len(kitFair) {
 			t.Errorf("%s の景色 = %d 個", server, got)
 		}
 	}
