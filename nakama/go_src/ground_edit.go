@@ -15,8 +15,8 @@ import (
 //
 //	setGroundTiles RPC → 検査 → メモリを変更 (版を進める) → MatchSignal("groundPatch") → 部屋の全員へ opGroundPatch
 //
-// 保存するのは「道」「川」の種類だけで、形と向きは、四方の隣から毎回決める (ground_tiles.go の shapeGroundTile)。
-// 部屋の全員へ送るのは、変わったタイルだけ。保存は ground_store.go、設計は docs/design/60-設計-地面の編集.md
+// 保存するのは「道」「川」の種類だけで、形と向きは、まわりのタイルから毎回決める (ground_area.go の shapeLaidTile)。
+// 2×2 枚より広くまとまった所は、広場や池の形になる。部屋の全員へ送るのは、変わったタイルだけ。保存は ground_store.go、設計は docs/design/60-設計-地面の編集.md
 
 // 地面の種類。保存に使うので、並べ替えも削除もせず、後ろへ足すだけにする
 const (
@@ -79,13 +79,7 @@ func (g *roomGround) tileAt(cell [2]int) groundTile {
 	if kind == groundKindNone {
 		return groundTile{X: cell[0], Z: cell[1]}
 	}
-	open := 0
-	for i, dir := range groundDirs {
-		if g.cells[[2]int{cell[0] + dir[0], cell[1] + dir[1]}] == kind {
-			open |= 1 << i
-		}
-	}
-	return shapeGroundTile(groundKindNames[kind], cell, open)
+	return shapeLaidTile(groundKindNames[kind], func(c [2]int) bool { return g.cells[c] == kind }, cell)
 }
 
 // snapshot は、今の地面の全部のタイルと版を返す
@@ -111,7 +105,7 @@ type groundPatch struct {
 }
 
 // apply は、edits ([x, z, 種類]。検査の済んだもの) のとおりに地面を変える。
-// 返すのは、変えた所と、形の変わる隣のタイル。何も変わらなければ、版を進めずに nil を返す
+// 返すのは、変えた所と、それで形の変わった、まわりのタイル。何も変わらなければ、版を進めずに nil を返す
 func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *World, edits [][3]int) (*groundPatch, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -143,7 +137,18 @@ func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *Worl
 		return nil, errGroundTooMany
 	}
 
-	touched := map[[2]int]bool{}
+	// 形の変わりうる所の、変える前のタイルを控える
+	before := map[[2]int]groundTile{}
+	for cell := range changes {
+		for dx := -groundAreaReach; dx <= groundAreaReach; dx++ {
+			for dz := -groundAreaReach; dz <= groundAreaReach; dz++ {
+				near := [2]int{cell[0] + dx, cell[1] + dz}
+				if _, ok := before[near]; !ok {
+					before[near] = g.tileAt(near)
+				}
+			}
+		}
+	}
 	for cell, kind := range changes {
 		if kind == groundKindNone {
 			delete(g.cells, cell)
@@ -151,19 +156,15 @@ func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *Worl
 			g.cells[cell] = kind
 		}
 		g.dirty[groundRegionOf(w, cell)] = true
-		touched[cell] = true
-		// 隣に何か敷いてあれば、その形が変わることがある (道の端が、まっすぐになるなど)
-		for _, dir := range groundDirs {
-			if next := [2]int{cell[0] + dir[0], cell[1] + dir[1]}; g.cells[next] != groundKindNone {
-				touched[next] = true
-			}
-		}
 	}
 	g.rev++
 
-	tiles := make([]groundTile, 0, len(touched))
-	for cell := range touched {
-		tiles = append(tiles, g.tileAt(cell))
+	// 知らせるのは、変えた所と、それで形や向きの変わった、まわりのタイルだけ
+	tiles := make([]groundTile, 0, len(changes))
+	for cell, old := range before {
+		if now := g.tileAt(cell); now != old {
+			tiles = append(tiles, now)
+		}
 	}
 	sortGroundTiles(tiles)
 	patch := &groundPatch{WorldID: w.ID, Rev: g.rev, Tiles: make([][4]int, len(tiles))}

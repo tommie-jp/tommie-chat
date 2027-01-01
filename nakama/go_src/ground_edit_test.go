@@ -207,10 +207,10 @@ func TestGroundEdit_PatchIncludesNeighbors(t *testing.T) {
 		t.Errorf("2 枚目の知らせ = %v, want 端のタイル 2 枚が逆向き", second.Tiles)
 	}
 
-	// 川は道とつながらない。隣の道は形が変わらないが、知らせには入る (同じ中身なので、画面は描き直すだけ)
+	// 川は道とつながらない。隣の道は形が変わらないので、知らせに入らない
 	mustSetGround(t, nk, w.ID, [3]int{0, 1, groundKindRiver})
 	third := lastGroundPatch(t, nk)
-	if want := [][4]int{second.Tiles[0], {0, 1, groundModel("tile_riverTile"), 0}}; !reflect.DeepEqual(third.Tiles, want) {
+	if want := [][4]int{{0, 1, groundModel("tile_riverTile"), 0}}; !reflect.DeepEqual(third.Tiles, want) {
 		t.Errorf("川の知らせ = %v, want %v", third.Tiles, want)
 	}
 
@@ -365,11 +365,11 @@ func TestGroundEdit_PatchesMatchSnapshot(t *testing.T) {
 		if !reflect.DeepEqual(screen, got) {
 			t.Fatalf("step %d: 差分を当てた地面が、全部を取った地面と違う\n差分: %v\n全部: %v", step, screen, got)
 		}
-		want := slices.Concat(layGroundTiles("path", kinds["path"], nil), layGroundTiles("river", kinds["river"], nil))
+		want := slices.Concat(layLaidTiles("path", kinds["path"]), layLaidTiles("river", kinds["river"]))
 		sortGroundTiles(want)
 		for i, tile := range want {
 			if full.Tiles[i] != [4]int{tile.X, tile.Z, tile.Model, tile.Rot} {
-				t.Fatalf("step %d: %d 枚目 = %v, want %+v (layGroundTiles と同じ形)", step, i, full.Tiles[i], tile)
+				t.Fatalf("step %d: %d 枚目 = %v, want %+v (layLaidTiles と同じ形)", step, i, full.Tiles[i], tile)
 			}
 		}
 	}
