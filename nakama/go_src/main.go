@@ -5384,6 +5384,11 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return err
 	}
 
+	// 使っていない標準の認証と連携 (カスタム ID・メール・Apple など) を閉じる (auth_guard.go)
+	if err := registerUnusedAuthGuards(initializer, env); err != nil {
+		return err
+	}
+
 	// 利用者からの保存 API の書き込みと削除を断る
 	if err := registerStorageGuard(initializer); err != nil {
 		return err
