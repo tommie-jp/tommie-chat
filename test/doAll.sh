@@ -212,6 +212,7 @@ run_test() {
     echo ""
 
     local base="${name%.sh}"
+    base="${base//\//-}"  # 「reversi/doTest-all.sh」のような名前でも、log/ の直下に保存する
     local test_log="$LOG_DIR/doAll-${base}-${TIMESTAMP}.log"
 
     local rc=0
