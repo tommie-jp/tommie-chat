@@ -6,6 +6,7 @@
 # 更新対象:
 #   public/js/app-init.js — APP_VERSION, APP_DATE
 #   package.json          — "version"
+#   package-lock.json     — "version"（2 か所。ずれていると npm install が書き換え、デプロイの事前チェックで止まる）
 #   public/sw.js          — CACHE_VERSION（Service Worker キャッシュを自動無効化）
 #   index.html            — /js/app-init.js?v=... のクエリ（ブラウザキャッシュ回避）
 
@@ -23,6 +24,7 @@ show_help() {
     echo "更新対象:"
     echo "  public/js/app-init.js — APP_VERSION, APP_DATE (今日の日付)"
     echo "  package.json          — \"version\""
+    echo "  package-lock.json     — \"version\""
     echo "  public/sw.js          — CACHE_VERSION"
     echo "  index.html            — /js/app-init.js?v=... のクエリ"
     echo ""
@@ -47,6 +49,7 @@ fi
 APP_INIT="public/js/app-init.js"
 SW_JS="public/sw.js"
 INDEX_HTML="index.html"
+PKG_LOCK="package-lock.json"
 
 if [ $# -eq 0 ]; then
     # 引数なし: app-init.js の APP_VERSION からマイナーバージョンを +1
@@ -70,6 +73,7 @@ fi
 OLD_JS_VER=$(grep -oP 'APP_VERSION\s*=\s*"\K[^"]+' "$APP_INIT")
 OLD_JS_DATE=$(grep -oP 'APP_DATE\s*=\s*"\K[^"]+' "$APP_INIT")
 OLD_PKG_VER=$(grep -oP '"version"\s*:\s*"\K[^"]+' package.json)
+OLD_LOCK_VER=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$PKG_LOCK")
 OLD_SW_VER=$(grep -oP 'CACHE_VERSION\s*=\s*"\K[^"]+' "$SW_JS")
 OLD_HTML_VER=$(grep -oP 'app-init\.js\?v=\K[^"]+' "$INDEX_HTML" | head -1)
 
@@ -81,6 +85,9 @@ echo "  APP_DATE:    \"$OLD_JS_DATE\" → \"$NEW_DATE\""
 echo ""
 echo "package.json:"
 echo "  version:     \"$OLD_PKG_VER\" → \"$NEW_VER\""
+echo ""
+echo "$PKG_LOCK:"
+echo "  version:     \"$OLD_LOCK_VER\" → \"$NEW_VER\""
 echo ""
 echo "$SW_JS:"
 echo "  CACHE_VERSION: \"$OLD_SW_VER\" → \"v$NEW_VER\""
@@ -99,6 +106,16 @@ sed -i "s|var APP_DATE    = \"[^\"]*\"|var APP_DATE    = \"$NEW_DATE\"|" "$APP_I
 # package.json — version (2行目付近の "version": "..." のみ)
 sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$NEW_VER\"/" package.json
 
+# package-lock.json — version（先頭と packages[""] の 2 か所。依存パッケージの version は変えない）
+node -e '
+const fs = require("fs");
+const [file, version] = process.argv.slice(1);
+const lock = JSON.parse(fs.readFileSync(file, "utf8"));
+const root = { ...lock.packages[""], version };
+const updated = { ...lock, version, packages: { ...lock.packages, "": root } };
+fs.writeFileSync(file, JSON.stringify(updated, null, 2) + "\n");
+' "$PKG_LOCK" "$NEW_VER"
+
 # sw.js — CACHE_VERSION（APP_VERSION と同期。既存ブラウザで古いキャッシュが自動削除される）
 sed -i "s/CACHE_VERSION = \"[^\"]*\"/CACHE_VERSION = \"v$NEW_VER\"/" "$SW_JS"
 
@@ -110,6 +127,7 @@ echo "✅ 更新完了"
 echo ""
 grep -n 'APP_VERSION\|APP_DATE' "$APP_INIT" | head -2
 grep -n '"version"' package.json
+grep -n -m 2 '"version"' "$PKG_LOCK"
 grep -n 'CACHE_VERSION' "$SW_JS" | head -1
 grep -n 'app-init\.js?v=' "$INDEX_HTML" | head -1
 echo ""
@@ -117,7 +135,7 @@ echo ""
 # ---------- コミット確認 ----------
 read -rp "コミットして良いですか？ [Y/n] " ans
 if [[ "$ans" =~ ^[Yy]$ || -z "$ans" ]]; then
-    git add "$APP_INIT" package.json "$SW_JS" "$INDEX_HTML"
+    git add "$APP_INIT" package.json "$PKG_LOCK" "$SW_JS" "$INDEX_HTML"
     git commit -m "Ver. $NEW_VER"
     echo ""
     echo "✅ コミット完了: Ver. $NEW_VER"
