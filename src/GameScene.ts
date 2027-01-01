@@ -390,10 +390,7 @@ export class GameScene {
                 toRemove.push(key);
             }
         }
-        for (const key of toRemove) {
-            const info = this.blockSlotByKey.get(key);
-            if (info) { this.freeBlockSlot(info); this.blockSlotByKey.delete(key); }
-        }
+        for (const key of toRemove) this.removeBlockInstance(key);
 
         // AOI内のキャッシュ済みチャンクでメッシュが無いブロックを描画
         for (let cx = aoi.minCX; cx <= aoi.maxCX; cx++) {
@@ -609,8 +606,12 @@ export class GameScene {
         }
     }
 
-    /** 指定スロットを非表示化（ゼロ行列）し、フリーリストに返却 */
-    private freeBlockSlot(info: { alpha: boolean; slot: number }): void {
+    /** 指定ブロックのスロットを非表示化（ゼロ行列）し、フリーリストに返却。ブロックが無ければ何もしない */
+    private removeBlockInstance(key: number): void {
+        const info = this.blockSlotByKey.get(key);
+        if (!info) return;
+        // 圧縮は blockSlotByKey に残る物を詰めるので、先に消す。あとで消すとスロットが空きに戻らない
+        this.blockSlotByKey.delete(key);
         const buf = info.alpha ? this.blockMatrixBufAlpha! : this.blockMatrixBufOpaque!;
         const off = info.slot * 16;
         for (let i = 0; i < 16; i++) buf[off + i] = 0;
@@ -669,11 +670,7 @@ export class GameScene {
         const key = gx * ws + gz;
 
         // 既存があれば解放
-        const existing = this.blockSlotByKey.get(key);
-        if (existing) {
-            this.freeBlockSlot(existing);
-            this.blockSlotByKey.delete(key);
-        }
+        this.removeBlockInstance(key);
         if (blockId === 0) { _end(); return; }
 
         const isAlpha = a < 255;
