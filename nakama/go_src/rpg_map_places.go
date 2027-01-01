@@ -65,6 +65,14 @@ func signAt(text string, x, z, rot float64) sceneryItem {
 	return sceneryItem{Kind: "sign", X: x, Z: z, Rot: rot, Scale: 2.6, Color: noTint, Text: text}
 }
 
+// boardAt は、大きな掲示板。文はいつも板に書いてあり、画面側の BoardView が描く
+func boardAt(text string, x, z, rot float64) sceneryItem {
+	return sceneryItem{Kind: "board", X: x, Z: z, Rot: round2(rot), Scale: 1, Color: noTint, Text: text}
+}
+
+// boardHalfWidth は、掲示板の中心から端まで。画面側の BoardView の幅と合わせる
+const boardHalfWidth = 4.0
+
 // 町から出ていく人に、文の側を向ける向き。rot 0 のモデルは北を向く
 const (
 	rpgSignNorth = math.Pi      // 北の出口。南を向く
@@ -73,14 +81,15 @@ const (
 	rpgSignEast  = -math.Pi / 2 // 東の出口
 )
 
-// rpgTown は、広場の四隅に、井戸・酒場・道具屋・武器屋を置く。まん中と 4 つの出口を空ける。
+// rpgTown は、広場の四隅に、掲示板と井戸・酒場・道具屋・武器屋を置く。まん中と 4 つの出口を空ける。
 // 建物は、広場へ正面を向ける (向き 0 で北を向く)。商品は、扉の前をふさがないよう、正面の左右に並べる
 func rpgTown() []sceneryItem {
 	return []sceneryItem{
-		// 北西: 井戸
-		propAt("well", 9.8, -9.8, 0.5, 2.6),
+		// 北西: 掲示板と井戸。掲示板は、ログインした直後の画面で文が読めるよう、開始地点へ正面を向ける
+		boardAt("plaza", 8.8, -11.6, math.Pi-0.3),
+		propAt("well", 14.9, -9.4, 0.5, 2.6),
 		propAt("barrel", 12, -7.3, 0.3, 0.5),
-		kitAt("pot_large", 7.2, -11, 0.4, rpgKitScale),
+		kitAt("pot_large", 16.9, -7.6, 0.4, rpgKitScale),
 		// 北東: 酒場。ログインした直後の画面に、正面が入る
 		townAt("tavern", -12.6, -10.3, round2(math.Pi)),
 		kitAt("log_stack", -7.3, -10.8, 0.2, rpgKitScale),
@@ -101,7 +110,7 @@ func rpgTown() []sceneryItem {
 		itemAt("staff", -7.8, 8, 0.4, 0.8),
 		propAt("barrel", -7.3, 11.4, 1.2, 0.5),
 		// 4 つの出口に、行き先の看板
-		signAt("rpgNorth", 5.2, -10.8, rpgSignNorth),
+		signAt("rpgNorth", -5.2, -10.8, rpgSignNorth), // 西側は掲示板に隠れる
 		signAt("rpgWest", 10.8, -5.2, rpgSignWest),
 		signAt("rpgSouth", 5.2, 10.8, rpgSignSouth),
 		signAt("rpgEast", -10.8, 5.2, rpgSignEast),
@@ -390,7 +399,7 @@ func isInRpgField(x, z, room float64) bool {
 var rpgReaches = makeRpgReaches()
 
 func makeRpgReaches() map[string]float64 {
-	reaches := map[string]float64{}
+	reaches := map[string]float64{"board": boardHalfWidth}
 	add := func(key string, m kitModel) { reaches[key] = max(-m.minX, m.maxX, -m.minZ, m.maxZ) }
 	for _, model := range slices.Concat(kitModels, townBuildings, townProps) {
 		add(model.name, model)

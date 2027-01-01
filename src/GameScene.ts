@@ -40,7 +40,9 @@ import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
-import { nearbyText, sceneryName } from "./SceneryName";
+import { openBoardPanel } from "./BoardPanel";
+import { BoardView, isReadingSide } from "./BoardView";
+import { boardText, nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
 import { loadLeafTexture } from "./LeafTexture";
 import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
@@ -103,7 +105,9 @@ const SIGN_READ_DISTANCE = 5.5; // 看板は幅 8 マスの道の脇に立つの
 const SAMPLE_READ_DISTANCE = 2.5;
 const TOWN_READ_DISTANCE = 10; // 町の建物は奥行きが 14 マスまであるので、正面に立てば名前が出るようにする
 /** 近づくと文を出す距離 (種類ごと)。ないものは SAMPLE_READ_DISTANCE */
-const READ_DISTANCES: Readonly<Record<string, number>> = { sign: SIGN_READ_DISTANCE, town: TOWN_READ_DISTANCE };
+const READ_DISTANCES: Readonly<Record<string, number>> = {
+    sign: SIGN_READ_DISTANCE, town: TOWN_READ_DISTANCE, board: 0, // 掲示板の文は、いつも板に書いてあるので、札では出さない
+};
 
 export class GameScene {
     engine: Engine;
@@ -931,6 +935,7 @@ export class GameScene {
             tree: new SeeThroughView(this.scene, new NatureKitView(this.scene, undefined, TREE_REGION_SIZE, leafTexture), playerPosition, MOSTLY_HIDDEN),
             oak: seeThroughModel("tree_oak"), // 見本市だけで使う
             well: seeThroughModel("well"),
+            board: new SeeThroughView(this.scene, new BoardView(this.scene, boardText), playerPosition),
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
             kit: new SeeThroughView(this.scene, new NatureKitView(this.scene), playerPosition, MOSTLY_HIDDEN),
             item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
@@ -1116,6 +1121,8 @@ export class GameScene {
                 if (this.buildMode) return; // ビルドモードはネイティブ click で処理
                 // 右クリックはパン操作なので移動しない
                 if (pointerInfo.event && (pointerInfo.event as PointerEvent).button === 2) return;
+                // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる
+                if (this.openTappedBoard()) return;
                 const zombieId = this.zombieSystem.tap((x, z) => tapMissPx(this.scene, ZOMBIE_TARGET, x, z));
                 if (zombieId) {
                     this.attackZombie(zombieId);
@@ -1459,6 +1466,15 @@ export class GameScene {
     }
 
     /** (x, z) のマスの中央へ歩き始める */
+    /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない */
+    private openTappedBoard(): boolean {
+        const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, null, this.camera);
+        const hit = this.scenerySystem.pick(ray);
+        if (!hit?.isExact || hit.item.kind !== "board" || hit.isFaded || !isReadingSide(hit.item, ray)) return false;
+        openBoardPanel(boardText(hit.item));
+        return true;
+    }
+
     private walkTo(x: number, z: number): void {
         const hw = this.currentWorldSize / 2;
         const snappedX = Math.max(-hw + 0.5, Math.min(hw - 0.5, Math.floor(x) + 0.5));

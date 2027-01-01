@@ -2265,6 +2265,29 @@
             background: #aaa;
             cursor: default;
         }
+        /* 広場の掲示板を大きく出したとき (BoardPanel.ts) */
+        .board-modal {
+            flex-direction: column;
+            gap: 14px;
+            cursor: pointer;
+        }
+        .board-modal-paper {
+            /* 横長の紙 (1280 × 544) が、縦にも横にも収まる大きさ。下のボタンの分を空ける */
+            width: min(100%, 900px, calc((100vh - 110px) * 1280 / 544));
+            border: 6px solid #6b4423;
+            border-radius: 6px;
+            box-sizing: border-box;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+        }
+        .board-modal-close {
+            background: #6b4423;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            padding: 10px 28px;
+            font-size: 15px;
+            cursor: pointer;
+        }
         body.theme-dark .dn-modal-box {
             background: #2b3240;
         }

@@ -20,6 +20,8 @@ export interface SceneryHit {
     height: number;
     /** もう自分の札を出している */
     isLabeled?: boolean;
+    /** アバターを隠しているので、薄く透かしている */
+    isFaded?: boolean;
 }
 
 /** 鍵や金貨のように薄い物も選べるよう、囲む箱に足す幅 (マス) */

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLang } from "../src/i18n";
 import { en } from "../src/i18n/en";
 import { ja } from "../src/i18n/ja";
-import { nearbyText, sceneryName } from "../src/SceneryName";
+import { boardText, nearbyText, sceneryName } from "../src/SceneryName";
 import type { SceneryItem } from "../src/ScenerySystem";
 
 vi.hoisted(() => vi.stubGlobal("localStorage", { getItem: () => "ja", setItem: () => {} })); // i18n が読み込み時に使う
@@ -59,6 +59,20 @@ describe("sceneryName", () => {
             [...src.matchAll(/Kind: "sign".*Text: "(\w+)"|fairSection\("(\w+)"/g)].map(([, text, section]) => text ?? section));
         expect(signs).toHaveLength(6);
         for (const text of signs) for (const messages of [ja, en]) expect(messages, text).toHaveProperty([`sign.${text}`]);
+    });
+
+    test("掲示板には、日本語と英語の文と名前がある", () => {
+        const places = readFileSync("nakama/go_src/rpg_map_places.go", "utf8");
+        const boards = [...places.matchAll(/boardAt\("(\w+)"/g)].map(([, text]) => text);
+        expect(boards).toEqual(["plaza"]);
+        for (const messages of [ja, en]) {
+            for (const text of boards) expect(messages, text).toHaveProperty([`board.${text}`]);
+            expect(messages).toHaveProperty(["scenery.board"]);
+        }
+        setLang("ja");
+        expect(boardText(item("board", { text: "plaza" }))).toContain("開発中");
+        expect(boardText(item("board", { text: "unknown" }))).toBe("unknown");
+        expect(sceneryName(item("board", { text: "plaza" }))).toContain("掲示板");
     });
 
     test("町の建物と小物には、役割が分かる日本語と英語の名前がある", () => {

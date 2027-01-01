@@ -141,6 +141,31 @@ func TestRpgMap_TownHasShops(t *testing.T) {
 	}
 }
 
+// 広場の掲示板は 1 枚だけで、開始地点から文の側が見え、間に文を隠す物がない
+func TestRpgMap_BoardFacesTheStart(t *testing.T) {
+	boards := slices.DeleteFunc(slices.Clone(rpgScenery), func(item sceneryItem) bool { return item.Kind != "board" })
+	if len(boards) != 1 || boards[0].Text != "plaza" {
+		t.Fatalf("掲示板 = %+v, want 広場の 1 枚", boards)
+	}
+	board := boards[0]
+	distance := math.Hypot(board.X, board.Z)
+	if distance > 15 {
+		t.Errorf("掲示板が開始地点から遠く、文が読めない: %.1f マス", distance)
+	}
+	frontX, frontZ := -math.Sin(board.Rot), -math.Cos(board.Rot) // 向き 0 で、正面は北 (Z の小さいほう)
+	if cos := -(frontX*board.X + frontZ*board.Z) / distance; cos < 0.9 {
+		t.Errorf("掲示板が開始地点を向いていない: cos = %.2f", cos)
+	}
+	for _, item := range rpgScenery {
+		along := (item.X*board.X + item.Z*board.Z) / distance
+		aside := math.Abs(item.X*board.Z-item.Z*board.X) / distance
+		isBefore := (item.X-board.X)*frontX+(item.Z-board.Z)*frontZ > 0
+		if item != board && isBefore && along > 0 && aside < boardHalfWidth*along/distance {
+			t.Errorf("%s%s (%.1f, %.1f) が掲示板の文を隠す", item.Kind, item.Model, item.X, item.Z)
+		}
+	}
+}
+
 // footprintOf は、町の建物の、表にある大きさと、置いた点から正面の端までの距離
 func footprintOf(t *testing.T, item sceneryItem) (model kitModel, front float64) {
 	t.Helper()

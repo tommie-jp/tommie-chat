@@ -35,7 +35,7 @@ export class SignView implements SceneryModelView {
 
     pick(ray: Ray): SceneryHit | null {
         const hit = this.board.pick?.(ray) ?? null;
-        return hit && { ...hit, isLabeled: hit.item === this.reading };
+        return hit && { ...hit, isLabeled: hit.isLabeled || hit.item === this.reading };
     }
 
     private nearest(): SceneryItem | null {

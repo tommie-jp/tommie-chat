@@ -73,7 +73,8 @@ export class SeeThroughView implements SceneryModelView {
     }
 
     pick(ray: Ray): SceneryHit | null {
-        return this.models.pick?.(ray) ?? null;
+        const hit = this.models.pick?.(ray) ?? null;
+        return hit && { ...hit, isFaded: this.hiding.has(hit.item) };
     }
 
     private update(deltaMs: number): void {
