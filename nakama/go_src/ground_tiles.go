@@ -58,20 +58,25 @@ func turnGroundSides(open, rot int) int {
 	return (open>>rot | open<<(4-rot)) & 0b1111
 }
 
-// layGroundTiles は、cells に道 (kind が path) か川 (river) を敷く。形と向きは、四方の隣にも敷くかどうかで決まる
-func layGroundTiles(kind string, cells map[[2]int]bool) []groundTile {
+// layGroundTiles は、cells に道 (kind が path) か川 (river) を敷く。形と向きは、四方の隣にも敷くかどうかで決まる。
+// lake は川が流れ込む湖で、川はそちらへもつながる
+func layGroundTiles(kind string, cells, lake map[[2]int]bool) []groundTile {
 	tiles := make([]groundTile, 0, len(cells))
 	for cell := range cells {
 		open := 0
 		for i, dir := range groundDirs {
-			if cells[[2]int{cell[0] + dir[0], cell[1] + dir[1]}] {
+			if next := [2]int{cell[0] + dir[0], cell[1] + dir[1]}; cells[next] || lake[next] {
 				open |= 1 << i
 			}
 		}
 		tiles = append(tiles, shapeGroundTile(kind, cell, open))
 	}
-	slices.SortFunc(tiles, func(a, b groundTile) int { return cmp.Or(cmp.Compare(a.Z, b.Z), cmp.Compare(a.X, b.X)) })
+	sortGroundTiles(tiles)
 	return tiles
+}
+
+func sortGroundTiles(tiles []groundTile) {
+	slices.SortFunc(tiles, func(a, b groundTile) int { return cmp.Or(cmp.Compare(a.Z, b.Z), cmp.Compare(a.X, b.X)) })
 }
 
 func shapeGroundTile(kind string, cell [2]int, open int) groundTile {
@@ -99,14 +104,29 @@ var firstRoomPaths = [][4]int{
 
 // firstRoomRivers は、最初の部屋の川。書き方は firstRoomPaths と同じ。道とは交わらせない (橋がまだない)
 var firstRoomRivers = [][4]int{
-	{15, -3, 1, -3}, // 東の遠くから流れてきて、オベリスクの北を通る
+	{15, -3, 1, -3}, // 東の湖から流れてきて、オベリスクの北を通る
 	{1, -3, 1, 2},   // 道に沿って南へ曲がり、広場の焚き火の手前で終わる
 }
+
+// firstRoomLake は、川の東の端につながる湖。32 マス四方に収まる大きさで、50 マスおきの木の間にある
+var firstRoomLake = lakeCells(16, -7, []string{
+	"  ####  ",
+	" ###### ",
+	"########",
+	"########",
+	"########", // この左の端 (16, -3) から川が流れ出る
+	"########",
+	" ###### ",
+	"   #### ",
+})
 
 var firstRoomTiles = makeFirstRoomTiles()
 
 func makeFirstRoomTiles() []groundTile {
-	return slices.Concat(layGroundTiles("path", groundLineCells(firstRoomPaths)), layGroundTiles("river", groundLineCells(firstRoomRivers)))
+	river := groundLineCells(firstRoomRivers)
+	return slices.Concat(
+		layGroundTiles("path", groundLineCells(firstRoomPaths), nil), layGroundTiles("river", river, firstRoomLake), layLake(firstRoomLake, river),
+	)
 }
 
 // groundLineCells は、まっすぐな線 (x0, z0, x1, z1) が通るタイルの位置を集める

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"strings"
@@ -51,7 +52,7 @@ func TestGroundTiles_ShapeFollowsNeighbors(t *testing.T) {
 		for _, at := range c.cells {
 			cells[at] = true
 		}
-		for _, tile := range layGroundTiles("path", cells) {
+		for _, tile := range layGroundTiles("path", cells, nil) {
 			if tile.X != 0 || tile.Z != 0 {
 				continue
 			}
@@ -60,7 +61,7 @@ func TestGroundTiles_ShapeFollowsNeighbors(t *testing.T) {
 			}
 		}
 	}
-	river := layGroundTiles("river", map[cell]bool{{0, 0}: true, {0, 1}: true})
+	river := layGroundTiles("river", map[cell]bool{{0, 0}: true, {0, 1}: true}, nil)
 	if len(river) != 2 || groundTileModels[river[0].Model] != "tile_riverEndClosed" {
 		t.Errorf("川も同じ決まりで敷けるはず: %+v", river)
 	}
@@ -88,7 +89,45 @@ func groundKind(tile groundTile) string {
 	return "path"
 }
 
-func TestGroundTiles_FirstRoomPathsAndRiversJoin(t *testing.T) {
+// lakeCorners は、湖のタイルの、水のある角 (groundLakeShapes の順)。湖のタイルでなければ ok が false
+func lakeCorners(tile groundTile) (wet int, ok bool) {
+	for _, shape := range groundLakeShapes {
+		if groundTileModels[tile.Model] == "tile_river"+shape.name {
+			return turnGroundSides(shape.wet, tile.Rot), true
+		}
+	}
+	return 0, false
+}
+
+// groundEdge は、タイルの i 番目の辺の形。隣のタイルの同じ辺と、同じ文字になればつながる。湖の岸は、水のある側の角の位置も入れる
+func groundEdge(t *testing.T, tile groundTile, i int) string {
+	t.Helper()
+	wet, isLake := lakeCorners(tile)
+	if !isLake {
+		if openSides(t, tile)[i] {
+			return groundKind(tile) + " 細い"
+		}
+		return "草"
+	}
+	corners := [4][2]int{{1, 0}, {1, 1}, {0, 1}, {0, 0}} // 北東・南東・南西・北西
+	found := [][2]int{}
+	for _, c := range []int{(i + 3) % 4, i} {
+		if wet&(1<<c) != 0 {
+			found = append(found, [2]int{tile.X + corners[c][0], tile.Z + corners[c][1]})
+		}
+	}
+	switch {
+	case len(found) == 2:
+		return "水"
+	case len(found) == 1:
+		return fmt.Sprintf("岸 %v", found[0])
+	case groundTileModels[tile.Model] == "tile_riverSideOpen":
+		return "river 細い"
+	}
+	return "草"
+}
+
+func TestGroundTiles_FirstRoomTilesJoin(t *testing.T) {
 	tiles := makeFirstRoomTiles()
 	if !reflect.DeepEqual(tiles, makeFirstRoomTiles()) {
 		t.Error("作るたびに並びが変わる")
@@ -100,16 +139,19 @@ func TestGroundTiles_FirstRoomPathsAndRiversJoin(t *testing.T) {
 		}
 		at[[2]int{tile.X, tile.Z}] = tile
 	}
-	ends := map[string]int{}
+	ends, models := map[string]int{}, map[string]int{}
 	for _, tile := range tiles {
-		sides, joined := openSides(t, tile), 0
+		models[groundTileModels[tile.Model]]++
+		joined := 0
 		for i, dir := range groundDirs {
-			next, ok := at[[2]int{tile.X + dir[0], tile.Z + dir[1]}]
-			ok = ok && groundKind(next) == groundKind(tile) // 道と川は、隣り合ってもつながない
-			if sides[i] != ok || ok && !openSides(t, next)[(i+2)%4] {
-				t.Errorf("(%d, %d) の%sが、%d 番目の辺で隣とつながらない", tile.X, tile.Z, groundKind(tile), i)
+			edge, beside := groundEdge(t, tile, i), "草"
+			if next, ok := at[[2]int{tile.X + dir[0], tile.Z + dir[1]}]; ok {
+				beside = groundEdge(t, next, (i+2)%4)
 			}
-			if ok {
+			if edge != beside {
+				t.Errorf("(%d, %d) の %s の %d 番目の辺が隣と合わない: %s と %s", tile.X, tile.Z, groundTileModels[tile.Model], i, edge, beside)
+			}
+			if edge != "草" {
 				joined++
 			}
 		}
@@ -120,8 +162,11 @@ func TestGroundTiles_FirstRoomPathsAndRiversJoin(t *testing.T) {
 	if ends["path"] != 3 {
 		t.Errorf("道の行き止まり = %d か所, want 3 (南の端、東の端、ゾンビの手前)", ends["path"])
 	}
-	if ends["river"] != 2 {
-		t.Errorf("川の端 = %d か所, want 2 (東の遠くと、広場の手前)", ends["river"])
+	if ends["river"] != 1 {
+		t.Errorf("川の端 = %d か所, want 1 (広場の手前。もう一方は湖)", ends["river"])
+	}
+	if models["tile_riverSideOpen"] != 1 {
+		t.Errorf("湖と川のつなぎ目 = %d か所, want 1", models["tile_riverSideOpen"])
 	}
 	// 開始地点は道のすぐ脇
 	if start, ok := at[[2]int{0, 0}]; !ok || !strings.HasSuffix(groundTileModels[start.Model], "Straight") {
@@ -129,13 +174,61 @@ func TestGroundTiles_FirstRoomPathsAndRiversJoin(t *testing.T) {
 	}
 }
 
-// distToGroundPath は、道と川のまん中の線と (x, z) との距離 (マス)
+// 湖のタイルは、水のある角で形と向きが決まる
+func TestGroundTiles_LakeShapes(t *testing.T) {
+	lake := lakeCells(0, 0, []string{
+		" ###",
+		"####",
+		"####",
+	})
+	got := map[[2]int]string{}
+	for _, tile := range layLake(lake, map[[2]int]bool{{4, 1}: true}) {
+		got[[2]int{tile.X, tile.Z}] = fmt.Sprintf("%s %d", strings.TrimPrefix(groundTileModels[tile.Model], "tile_river"), tile.Rot)
+	}
+	want := map[[2]int]string{
+		{1, 0}: "Corner 1", {2, 0}: "Side 0", {3, 0}: "Corner 0",
+		{0, 1}: "Corner 1", {1, 1}: "CornerSmall 2", {2, 1}: "Open 0", {3, 1}: "SideOpen 1",
+		{0, 2}: "Corner 2", {1, 2}: "Side 2", {2, 2}: "Side 2", {3, 2}: "Corner 3",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("湖 = %v\nwant %v", got, want)
+	}
+}
+
+// 合うタイルがない形は、崩れたまま敷かずに断る
+func TestGroundTiles_LakeRejectsShapesWithoutTiles(t *testing.T) {
+	cases := []struct {
+		name  string
+		rows  []string
+		river [2]int
+	}{
+		{"1 列だけ", []string{"###"}, [2]int{9, 9}},
+		{"くびれ", []string{"##  ", "####", "  ##"}, [2]int{9, 9}},
+		{"湖の角から出る川", []string{"###", "###"}, [2]int{-1, 0}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("断るはず")
+				}
+			}()
+			layLake(lakeCells(0, 0, c.rows), map[[2]int]bool{c.river: true})
+		})
+	}
+}
+
+// distToGroundPath は、道と川のまん中の線、または湖と、(x, z) との距離 (マス)
 func distToGroundPath(t *testing.T, tiles []groundTile, x, z float64) float64 {
 	t.Helper()
 	nearest := math.Inf(1)
 	for _, tile := range tiles {
 		half := groundTileSize / 2.0
 		cx, cz := float64(tile.X)*groundTileSize+half, float64(tile.Z)*groundTileSize+half
+		if _, isLake := lakeCorners(tile); isLake { // 湖は、タイルの全体を水と見なす
+			nearest = math.Min(nearest, math.Hypot(math.Max(math.Abs(x-cx)-half, 0), math.Max(math.Abs(z-cz)-half, 0)))
+			continue
+		}
 		nearest = math.Min(nearest, math.Hypot(x-cx, z-cz))
 		for i, open := range openSides(t, tile) {
 			if open {

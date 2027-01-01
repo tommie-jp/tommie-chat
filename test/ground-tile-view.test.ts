@@ -21,6 +21,9 @@ const server = readFileSync("nakama/go_src/ground_tiles.go", "utf8");
 const modelNames = [...new Set([...server.matchAll(/"(tile_\w+)"/g)].map(([, name]) => name))];
 /** サーバーが決めている、細い道と川の形。open は、向き 0 のときに隣へつながる辺 (ビット 0 から 北・東・南・西) */
 const shapes = [...server.matchAll(/\{"(\w+)", 0b([01]{4})\}/g)].map(([, name, open]) => ({ name, open: parseInt(open, 2) }));
+/** サーバーが決めている、湖のタイルの形。wet は、向き 0 のときに水のある角 (ビット 0 から 北東・南東・南西・北西) */
+const lakeShapes = [...readFileSync("nakama/go_src/ground_lake.go", "utf8").matchAll(/\{0b([01]{4}), "(\w+)"\}/g)]
+    .map(([, wet, name]) => ({ name, wet: parseInt(wet, 2) }));
 const SIZE = 4; // サーバーの groundTileSize と同じ
 const BED_Y = 0.015;
 const GRASS_Y = 0.03;
@@ -85,6 +88,21 @@ describe("GroundTileView", () => {
                     const turned = (open >> rot | open << (4 - rot)) & 0b1111; // サーバーの turnGroundSides と同じ
                     expect(openSides(), `tile_${kind}${name} 向き ${rot}`).toBe(turned);
                 }
+            }
+        }
+    });
+
+    test("湖のタイルの水は、サーバーが決めた形と向きのとおりの角に届き、川の口は岸のまん中に開く", async () => {
+        expect(lakeShapes.map((shape) => shape.name)).toEqual(["Open", "CornerSmall", "Side", "SideOpen", "Corner"]);
+        const tiles = view();
+        const corners = [[SIZE, 0], [SIZE, SIZE], [0, SIZE], [0, 0]];
+        for (const { name, wet } of lakeShapes) {
+            for (let rot = 0; rot < 4; rot++) {
+                await tiles.set(ground({ x: 0, z: 0, model: `tile_river${name}`, rot }));
+                const bed = vertices().filter(([, y]) => y < BED_Y + 0.001);
+                const found = corners.reduce((bits, [cx, cz], i) => bits | (bed.some(([x, , z]) => x === cx && z === cz) ? 1 << i : 0), 0);
+                expect(found, `${name} 向き ${rot}`).toBe((wet >> rot | wet << (4 - rot)) & 0b1111);
+                if (name === "SideOpen") expect(openSides() >> ((6 - rot) % 4) & 1, `向き ${rot}`).toBe(1); // 向き 0 では南
             }
         }
     });
@@ -234,6 +252,12 @@ describe("GroundTileView", () => {
             expect(filled()).toHaveLength(256 * 256 - 2);
             expect(filled()).not.toContain("0,0");
             expect(filled()).not.toContain("-3,2");
+        });
+
+        test("敷いたタイルの草と同じ高さにし、境目のすき間から背景が見えないようにする", async () => {
+            await setup("tile_grass", [straight]);
+            const tops = scene.meshes.map((mesh) => mesh.getBoundingInfo().boundingBox.maximumWorld.y);
+            expect(new Set(tops.map((y) => y.toFixed(4)))).toEqual(new Set([GRASS_Y.toFixed(4)]));
         });
 
         test("小さい部屋では、部屋の外に敷かない", async () => {

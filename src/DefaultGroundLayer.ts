@@ -2,8 +2,6 @@ import { Mesh, type AbstractMesh, type Material, type Scene, type VertexData } f
 
 /** 1 つの形に焼き込む区画の、一辺の枚数。画面に入らない区画は描かれない */
 const REGION_TILES = 32;
-/** 敷いたタイルと同じ高さの面が重なってちらつかないよう、少しだけ下げる */
-const SINK = 0.005;
 
 export interface TilePosition {
     x: number;
@@ -45,7 +43,7 @@ export class DefaultGroundLayer {
                 const isFull = tiles.length === REGION_TILES ** 2;
                 const mesh: AbstractMesh = isFull && full ? full.createInstance("groundDefault") : this.createMesh(ground, tiles);
                 if (isFull) full ??= mesh as Mesh;
-                mesh.position.set(x * tileSize, -SINK, z * tileSize);
+                mesh.position.set(x * tileSize, 0, z * tileSize); // 敷いたタイルの所は空けてあるので、同じ高さでも重ならない
                 mesh.isPickable = false; // クリックすると、下の地面へ歩けるようにする
                 mesh.freezeWorldMatrix();
                 this.meshes.push(mesh);
