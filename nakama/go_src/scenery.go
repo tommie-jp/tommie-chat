@@ -104,7 +104,7 @@ var (
 		{Kind: "lantern", X: -1, Z: -11, Rot: 1.2, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: -7.5, Z: -4, Rot: 2.6, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: 1.2, Z: -20, Rot: 1.2, Scale: 0.7, Color: noTint},
-		{Kind: "lantern", X: 11.5, Z: -18.5, Rot: 1.2, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: 11.5, Z: -20.2, Rot: 1.2, Scale: 0.7, Color: noTint}, // 東西の道と、ゾンビへの道の角
 		{Kind: "lantern", X: 22, Z: -21, Rot: 1.2, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: -0.5, Z: 10, Rot: 3.1, Scale: 0.7, Color: noTint},
 		{Kind: "sign", X: -0.3, Z: -8, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "treasure"},

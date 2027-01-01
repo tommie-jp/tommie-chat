@@ -81,9 +81,9 @@ const MAGIC_REACH = 8;
 const MAGIC_COST = 10;
 const MAGIC_INTERVAL_MS = 1000;
 
-/** 地面の色。地面に敷くタイル (ground_tiles.glb) の草と同じ色にして、タイルの端が目立たないようにする */
-const GROUND_COLOR = "#6cbf55";
-const GROUND_LINE_COLOR = "#5cab48";
+/** 地面の色。地面に敷くタイルの草も、この色で塗る (タイルの端が目立たないようにする) */
+const GROUND_COLOR = "#a2d897";
+const GROUND_LINE_COLOR = "#8ec984";
 /** 足元に出す印の高さ。地面に敷くタイルの草の面 (0.03) より上、自分の足元の台の上面 (0.06) より下 */
 const GROUND_MARK_Y = 0.04;
 
@@ -914,7 +914,7 @@ export class GameScene {
         new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
-        this.groundTileSystem = new GroundTileSystem(new GroundTileView(this.scene), (worldId) => this.nakama.getGroundTiles(worldId));
+        this.groundTileSystem = new GroundTileSystem(new GroundTileView(this.scene, GROUND_COLOR), (worldId) => this.nakama.getGroundTiles(worldId));
 
         // ゾンビ（位置も HP もサーバーが決める）
         this.zombieSystem = new ZombieSystem(

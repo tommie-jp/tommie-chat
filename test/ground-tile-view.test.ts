@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import { Color3, FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { GroundTile, GroundTiles } from "../src/GroundTiles";
@@ -21,7 +21,7 @@ const server = readFileSync("nakama/go_src/ground_tiles.go", "utf8");
 const modelNames = [...server.matchAll(/"(tile_\w+)"/g)].map(([, name]) => name);
 /** サーバーが決めている、細い道と川の形。open は、向き 0 のときに隣へつながる辺 (ビット 0 から 北・東・南・西) */
 const shapes = [...server.matchAll(/\{"(\w+)", 0b([01]{4})\}/g)].map(([, name, open]) => ({ name, open: parseInt(open, 2) }));
-const SIZE = 2;
+const SIZE = 4; // サーバーの groundTileSize と同じ
 const BED_Y = 0.015;
 const GRASS_Y = 0.03;
 const ground = (...tiles: GroundTile[]): GroundTiles => ({ tileSize: SIZE, tiles });
@@ -65,7 +65,7 @@ describe("GroundTileView", () => {
         const tiles = view();
         for (const model of modelNames) {
             await tiles.set(ground({ x: 3, z: -2, model, rot: 1 }));
-            expect([range(0), range(2)], model).toEqual([[6, 8], [-4, -2]]);
+            expect([range(0), range(2)], model).toEqual([[12, 16], [-8, -4]]);
             const [low, high] = range(1);
             expect(low, model).toBeCloseTo(model === "tile_grass" ? GRASS_Y : BED_Y, 4);
             expect(high, model).toBeCloseTo(/^tile_(path|river)Open$/.test(model) ? BED_Y : GRASS_Y, 4); // 足元の印 (0.04) より低い
@@ -99,8 +99,21 @@ describe("GroundTileView", () => {
         expect(await edge(straight, SIZE)).not.toHaveLength(0);
     });
 
+    test("草は渡した地面の色で塗り、道の色は変えない", async () => {
+        const colorsOf = async (tiles: GroundTileView) => {
+            await tiles.set(ground(straight));
+            const data = scene.meshes[0].getVerticesData(VertexBuffer.ColorKind)!;
+            return [...new Set(Array.from({ length: data.length / 4 }, (_, i) => Color3.FromArray(data, i * 4).toHexString().toLowerCase()))].sort();
+        };
+        const original = await colorsOf(view());
+        expect(original).toContain("#6cbf55"); // GLB の草の色
+        scene.meshes[0].dispose();
+        const painted = await colorsOf(new GroundTileView(scene, "#112233"));
+        expect(painted).toEqual(original.map((color) => (color === "#6cbf55" ? "#112233" : color)).sort());
+    });
+
     test("チャンクごとに 1 つのメッシュにまとめ、クリックは下の地面へ通す", async () => {
-        await view().set(ground(straight, { ...straight, z: 7 }, { ...straight, x: 7, rot: 1 }, { ...straight, z: 8 }, { ...straight, x: -1 }));
+        await view().set(ground(straight, { ...straight, z: 3 }, { ...straight, x: 3, rot: 1 }, { ...straight, z: 4 }, { ...straight, x: -1 }));
         expect(scene.meshes).toHaveLength(3); // (0, 0) のチャンクに 3 枚、南と西のチャンクに 1 枚ずつ
         for (const mesh of scene.meshes) {
             expect(mesh.material).toBeInstanceOf(StandardMaterial);

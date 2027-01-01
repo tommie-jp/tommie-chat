@@ -108,8 +108,8 @@ func TestGroundTiles_FirstRoomPathsJoin(t *testing.T) {
 			ends++
 		}
 	}
-	if ends != 6 {
-		t.Errorf("行き止まり = %d か所, want 6 (南の端、焚き火、宝箱 3 つ、ゾンビの手前)", ends)
+	if ends != 3 {
+		t.Errorf("行き止まり = %d か所, want 3 (南の端、東の端、ゾンビの手前)", ends)
 	}
 	// 開始地点は道のすぐ脇
 	if start, ok := at[[2]int{0, 0}]; !ok || !strings.HasSuffix(groundTileModels[start.Model], "Straight") {
@@ -135,26 +135,26 @@ func distToGroundPath(t *testing.T, tiles []groundTile, x, z float64) float64 {
 	return nearest
 }
 
-// 道の溝と土手 (まん中から 0.76 マスまで) に、景色の物も宝箱も載らない
+// 道の溝と土手 (まん中から 1.52 マスまで) に、景色の物も宝箱も載らない
 func TestGroundTiles_PathsAvoidSceneryAndTreasures(t *testing.T) {
 	tiles := makeFirstRoomTiles()
 	for _, item := range makeScenery() {
-		room := 0.9
+		room := 1.9
 		if item.Kind == "tree" || item.Kind == "rock" || item.Kind == "campfire" {
-			room = 1.5
+			room = 2.5
 		}
 		if d := distToGroundPath(t, tiles, item.X, item.Z); d < room {
 			t.Errorf("%s (%.1f, %.1f) が道に載る: まん中から %.2f マス", item.Kind, item.X, item.Z, d)
 		}
 	}
 	for _, chest := range treasures {
-		if d := distToGroundPath(t, tiles, chest.X, chest.Z); d < 1.4 {
+		if d := distToGroundPath(t, tiles, chest.X, chest.Z); d < 2.5 {
 			t.Errorf("%s が道に載る: まん中から %.2f マス", chest.ID, d)
 		}
 	}
-	// 手前の 3 つの宝箱は、道の行き止まりのすぐ先にある
+	// 手前の 3 つの宝箱は、道のすぐ脇に並ぶ
 	for _, chest := range treasures[:3] {
-		if d := distToGroundPath(t, tiles, chest.X, chest.Z); d > 2 {
+		if d := distToGroundPath(t, tiles, chest.X, chest.Z); d > 5 {
 			t.Errorf("%s が道から遠い: %.2f マス", chest.ID, d)
 		}
 	}
