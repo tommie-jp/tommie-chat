@@ -1387,7 +1387,12 @@ func isAdminByEmail(ctx context.Context, nk runtime.NakamaModule, uid string) bo
 	if jErr := json.Unmarshal([]byte(objs[0].Value), &ge); jErr != nil || ge.Email == "" {
 		return false
 	}
-	return adminEmails[strings.ToLower(ge.Email)]
+	if !adminEmails[strings.ToLower(ge.Email)] {
+		return false
+	}
+	// メールの記録だけでは信じない。Google 連携が実際にあるアカウントだけを管理者にする
+	acc, err := nk.AccountGetId(ctx, uid)
+	return err == nil && acc.GetUser().GetGoogleId() != ""
 }
 
 // isAdmin は管理者かどうかを判定する（ADMIN_UIDS || ADMIN_EMAILS）
@@ -5367,6 +5372,11 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		}
 		return in, nil
 	}); err != nil {
+		return err
+	}
+
+	// 利用者からの保存 API の書き込みと削除を断る
+	if err := registerStorageGuard(initializer); err != nil {
 		return err
 	}
 
