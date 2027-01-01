@@ -8,6 +8,7 @@ import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime, formatNumber } from "./utils";
 import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
+import { roomCreateFailureText } from "./RoomLimits";
 import { recheckVersion } from "./VersionCheck";
 import { GroundEditUI } from "./GroundEditUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
@@ -4509,7 +4510,10 @@ export function setupHtmlUI(game: GameScene): void {
                         await game.nakama.createRoom(name.trim(), size, size);
                         lastWorldListJson = "";
                         renderRoomList();
-                    } catch (e) { console.warn("createRoom:", e); }
+                    } catch (e) {
+                        console.warn("createRoom:", e);
+                        showToast({ text: roomCreateFailureText(e) }); // 部屋の数の上限などで断られたら、理由を出す
+                    }
                 });
             }
 

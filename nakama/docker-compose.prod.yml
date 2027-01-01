@@ -104,6 +104,8 @@ services:
             --runtime.env MAX_DISPLAY_NAME_LEN=30 \
             --runtime.env MAX_TEXTURE_URL_LEN=128 \
             --runtime.env MAX_ARRAY_SIZE=100 \
+            --runtime.env MAX_ROOMS_PER_USER=3 \
+            --runtime.env MAX_ROOMS=300 \
             --runtime.env SERVER_NAME=${COMPOSE_PROJECT_NAME:-} \
             --runtime.env NPC_AI_WORLDS=${NPC_AI_WORLDS:-} \
             --runtime.env NPC_AI_USER_INTERVAL_SEC=5 \

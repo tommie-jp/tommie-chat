@@ -163,6 +163,7 @@ func initRpcRateLimiter() *rpcRateLimiter {
 			time.Sleep(60 * time.Second)
 			rl.gc()
 			groundFillLimiter.gc()
+			roomCreateLimiter.gc()
 		}
 	}()
 	return rl
@@ -549,13 +550,7 @@ func createWorld(id int, chunkCountX, chunkCountZ int) *World {
 	if w, ok := worlds[id]; ok {
 		return w
 	}
-	w := &World{
-		ID:          id,
-		ChunkCountX: chunkCountX,
-		ChunkCountZ: chunkCountZ,
-		Chunks:      make(map[[2]int]*chunk),
-		loaded:      make(map[[2]int]bool),
-	}
+	w := newWorld(id, chunkCountX, chunkCountZ)
 	worlds[id] = w
 	return w
 }
@@ -574,8 +569,15 @@ type worldDef struct {
 // nextWorldID は次に割り当てるワールドID
 var nextWorldID int
 
+// worldsMetaSaveMu は、部屋の一覧の保存を 1 つずつにする
+var worldsMetaSaveMu sync.Mutex
+
 // saveWorldsMeta は全ワールド定義を Storage に保存する
 func saveWorldsMeta(ctx context.Context, nk runtime.NakamaModule) error {
+	// 一覧を写し取ってから書き終わるまでを、1 つずつにする。
+	// 同時に呼ばれて、古い一覧が新しい一覧の後に書かれると、再起動のときに部屋が消える
+	worldsMetaSaveMu.Lock()
+	defer worldsMetaSaveMu.Unlock()
 	worldsMu.RLock()
 	defs := make([]worldDef, 0, len(worlds))
 	for _, w := range worlds {
@@ -584,9 +586,12 @@ func saveWorldsMeta(ctx context.Context, nk runtime.NakamaModule) error {
 			Name: w.Name, OwnerUID: w.OwnerUID,
 		})
 	}
+	nextID := nextWorldID
 	worldsMu.RUnlock()
-	data, err := json.Marshal(map[string]interface{}{"worlds": defs, "nextId": nextWorldID})
-	if err != nil { return err }
+	data, err := json.Marshal(map[string]interface{}{"worlds": defs, "nextId": nextID})
+	if err != nil {
+		return err
+	}
 	_, err = nk.StorageWrite(ctx, []*runtime.StorageWrite{{
 		Collection: groundCollection, Key: worldsMetaKey, UserID: systemUserID,
 		Value: string(data), PermissionRead: 2, PermissionWrite: 0,
@@ -1343,6 +1348,9 @@ func initValidationConfig(ctx context.Context) {
 	readInt("MAX_DISPLAY_NAME_LEN", &maxDisplayNameLen)
 	readInt("MAX_TEXTURE_URL_LEN", &maxTextureUrlLen)
 	readInt("MAX_ARRAY_SIZE", &maxArraySize)
+	readInt("MAX_ROOMS_PER_USER", &maxRoomsPerUser)
+	readInt("MAX_ROOMS", &maxRooms)
+	logf("roomLimit: MAX_ROOMS_PER_USER=%d MAX_ROOMS=%d\n", maxRoomsPerUser, maxRooms)
 	// 管理者UID読込（カンマ区切り）— argv 非露出のため env_file→os.Getenv 経由
 	if v := os.Getenv("ADMIN_UIDS"); v != "" {
 		for _, uid := range strings.Split(v, ",") {
@@ -3313,20 +3321,23 @@ func rpcCreateRoom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 	if req.ChunkCountX > 64 { req.ChunkCountX = 64 }
 	if req.ChunkCountZ > 64 { req.ChunkCountZ = 64 }
 
-	worldsMu.Lock()
-	id := nextWorldID
-	nextWorldID++
-	worldsMu.Unlock()
-
-	w := createWorld(id, req.ChunkCountX, req.ChunkCountZ)
-	w.Name = name
-	w.OwnerUID = uid
+	// 部屋の数と、作る回数の上限 (room_limit.go)。管理者はかからない
+	w, err := addRoom(uid, name, req.ChunkCountX, req.ChunkCountZ, isAdmin(ctx, nk, uid))
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "room limit:") {
+			// サーバー全体の上限。ほかの人も作れなくなっているので、運用者が気づけるようにする
+			logger.Warn("createRoom 全体の上限で断りました owner=%s: %v", uid, err)
+		} else {
+			logger.Info("createRoom 断りました owner=%s: %v", uid, err)
+		}
+		return "", err
+	}
 
 	if err := saveWorldsMeta(ctx, nk); err != nil {
 		logger.Warn("createRoom saveWorldsMeta: %v", err)
 	}
-	logger.Info("createRoom id=%d name=%s size=%dx%d owner=%s", id, name, req.ChunkCountX, req.ChunkCountZ, uid)
-	b, _ := json.Marshal(map[string]interface{}{"worldId": id})
+	logger.Info("createRoom id=%d name=%s size=%dx%d owner=%s", w.ID, name, req.ChunkCountX, req.ChunkCountZ, uid)
+	b, _ := json.Marshal(map[string]interface{}{"worldId": w.ID})
 	return string(b), nil
 }
 

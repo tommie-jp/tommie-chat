@@ -161,6 +161,10 @@ export const en: Record<keyof typeof ja, string> = {
     "ground.area": "Fill a rectangle (tap two corners)",
     "ground.edit_failed": "Could not change the ground.",
     "ground.edit_full": "This room cannot hold that many ground tiles.",
+    "room.create_user_limit": "You can have up to {n} rooms. Delete a room you no longer use.",
+    "room.create_server_limit": "The server has reached its room limit. You cannot create one now.",
+    "room.create_rate_limit": "You are creating rooms too quickly. Wait a moment and try again.",
+    "room.create_failed": "Could not create the room.",
 
     // --- Debug Tool Labels ---
     "dbg.02c": "1.Display Lines",
