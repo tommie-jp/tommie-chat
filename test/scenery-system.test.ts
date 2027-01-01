@@ -58,17 +58,17 @@ describe("ScenerySystem", () => {
         expect(models.tree.set.mock.calls).toEqual([[[tree]]]); // モデルの読み込みに失敗していたら、ここでやり直せる
     });
 
-    test("部屋にある物を種類で探せる。ない部屋と、部屋を離れた後は見つからない", async () => {
-        const board = { ...tree, kind: "board", text: "plaza" };
-        const sys = new ScenerySystem({ set: vi.fn() }, async (worldId) => (worldId === 0 ? [tree, board] : [tree]));
-        expect(sys.find("board")).toBeUndefined();
+    test("部屋にある物を、種類でサーバーの並びのまま探せる。ない部屋と、部屋を離れた後は見つからない", async () => {
+        const boards = ["controls", "plaza"].map((text) => ({ ...tree, kind: "board", text }));
+        const sys = new ScenerySystem({ set: vi.fn() }, async (worldId) => (worldId === 0 ? [boards[0], tree, boards[1]] : [tree]));
+        expect(sys.findAll("board")).toEqual([]);
         await sys.load(0);
-        expect(sys.find("board")).toBe(board);
+        expect(sys.findAll("board")).toEqual(boards);
         await sys.load(1);
-        expect(sys.find("board")).toBeUndefined();
+        expect(sys.findAll("board")).toEqual([]);
         await sys.load(0);
         sys.clear();
-        expect(sys.find("board")).toBeUndefined();
+        expect(sys.findAll("board")).toEqual([]);
     });
 
     test("取り直しに失敗しても、出ている景色は残す", async () => {

@@ -37,6 +37,18 @@ describe("drawBoardText", () => {
         expect(hearts).toHaveLength(1);
     });
 
+    test.each(["board.controls", "board.controls.touch"] as const)("操作の文 (%s) は、どの言語でも 4 行で、遠くから読める大きさになる", (key) => {
+        for (const messages of [ja, en]) {
+            const { ctx, texts } = fakeContext();
+            drawBoardText(ctx, messages[key], picture);
+            expect(texts).toHaveLength(4);
+            for (const { text, px, right } of texts) {
+                expect(px, text).toBeGreaterThanOrEqual(56);
+                expect(right, text).toBeLessThan(PAPER_WIDTH);
+            }
+        }
+    });
+
     test("行を左右の中央にそろえ、上から順に並べる", () => {
         const { ctx, texts } = fakeContext();
         drawBoardText(ctx, "ああああ\nい", null);

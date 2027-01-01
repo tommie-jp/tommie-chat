@@ -1888,9 +1888,9 @@ export function setupHtmlUI(game: GameScene): void {
     /** リバーシの招待で開いたページか。最初のログインでは、掲示板よりリバーシを先に見せる */
     let isInvited = new URLSearchParams(location.search).has("ot");
 
-    /** ログインのたびに 1 回だけ掲示板の文を確かめ、前に見たときから変わっていれば大きく出す。景色の読み込みに失敗していたら、次に読み込めたときに確かめる */
+    /** ログインのたびに 1 回だけ掲示板の文を確かめ、前に見たときから変わった物があれば 1 枚だけ大きく出す。景色の読み込みに失敗していたら、次に読み込めたときに確かめる */
     const showPendingBoard = async (): Promise<void> => {
-        if (!isBoardPending || !game.scenerySystem.find("board")) return;
+        if (!isBoardPending || game.scenerySystem.findAll("board").length === 0) return;
         isBoardPending = false;
         await game.showBoardOnLogin();
     };

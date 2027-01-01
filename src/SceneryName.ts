@@ -11,9 +11,19 @@ export function nearbyText({ kind, text = "" }: SceneryItem): string {
     return kind === "sign" && key in ja ? t(key as MessageKey) : text;
 }
 
+/** 指で操作する端末か。index.html の「操作方法」の切り替えと同じ条件 */
+const touchQuery = typeof matchMedia === "function" ? matchMedia("(pointer: coarse) and (min-resolution: 2dppx)") : null;
+
+/** 掲示板の文の、i18n のキー。指で操作する端末向けの文 (.touch) があれば、そちらを使う */
+export function boardKey(text: string): string {
+    const key = `board.${text}`;
+    const touchKey = `${key}.touch`;
+    return touchQuery?.matches && touchKey in ja ? touchKey : key;
+}
+
 /** 掲示板に書く文。改行で行を分けてある */
 export function boardText({ text = "" }: SceneryItem): string {
-    const key = `board.${text}`;
+    const key = boardKey(text);
     return key in ja ? t(key as MessageKey) : text;
 }
 

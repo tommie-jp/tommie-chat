@@ -42,6 +42,7 @@ import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
 import { openBoardPanel, waitForOtherModals } from "./BoardPanel";
 import { isBoardNew, markBoardSeen } from "./BoardSeen";
+import { CAMERA_FOV, INITIAL_CAMERA_BETA, targetLift } from "./CameraFollow";
 import { BoardView, isReadingSide } from "./BoardView";
 import { boardText, nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem, type SceneryItem } from "./ScenerySystem";
@@ -178,7 +179,8 @@ export class GameScene {
     private dbHashes = new Map<string, string>();
     currentUserId: string | null = null;
 
-    camAutoRotate = true;
+    /** クリックで歩くとき、進む向きへカメラを回すか。手前をクリックすると視点が裏返って戸惑うので、初めは回さない */
+    camAutoRotate = false;
     // ブロックは Thin Instance 化（不透明・半透明で2つのソースメッシュ、per-instance 行列＋色）
     private blockSrcOpaque?: Mesh;
     private blockSrcAlpha?: Mesh;
@@ -328,7 +330,7 @@ export class GameScene {
         this.camera = new ArcRotateCamera(
             "camera",
             INITIAL_CAMERA_ALPHA,
-            Math.PI / 2.5,
+            INITIAL_CAMERA_BETA,
             10.0,
             new Vector3(0, 0.9, 0),
             this.scene
@@ -368,7 +370,7 @@ export class GameScene {
         }
 
         this.camera.maxZ = 200;
-        this.camera.fov = 60 * Math.PI / 180;
+        this.camera.fov = CAMERA_FOV;
 
         const hemiLight = new HemisphericLight("hemiLight", new Vector3(0, 1, 0), this.scene);
         hemiLight.intensity = 0.8;
@@ -1427,6 +1429,7 @@ export class GameScene {
                 const alpha = this.camera.alpha;
                 const beta = this.camera.beta;
                 const radius = this.camera.radius;
+                testTarget.y += targetLift(radius);
                 const camX = testTarget.x + radius * Math.sin(beta) * Math.cos(alpha);
                 const camY = testTarget.y + radius * Math.cos(beta);
                 const camZ = testTarget.z + radius * Math.sin(beta) * Math.sin(alpha);
@@ -1505,18 +1508,18 @@ export class GameScene {
             this.scene.onBeforeRenderObservable.add(() => {
                 const p = this.playerBox.position;
                 this.camera.target.x = p.x + this.panOffset.x;
-                this.camera.target.y = p.y;
+                this.camera.target.y = p.y + targetLift(this.camera.radius);
                 this.camera.target.z = p.z + this.panOffset.z;
             });
         }
     }
 
-    /** ログインしたとき、部屋の掲示板の文が、前に見たときから変わっていれば、大きく出す。表示名の入力中なら、閉じるのを待つ。もう何か書き始めていたら、じゃまをしない */
+    /** ログインしたとき、部屋の掲示板のうち、まだ見ていない文か、前に見たときから変わった文を、大きく出す。何枚もあれば、サーバーの並びの先頭から 1 枚だけ出し、残りは次のログインに回す。表示名の入力中なら、閉じるのを待つ。もう何か書き始めていたら、じゃまをしない */
     async showBoardOnLogin(): Promise<void> {
         await waitForOtherModals();
-        const board = this.scenerySystem.find("board"); // 待つ間にログアウトしていたら、もうない
+        const board = this.scenerySystem.findAll("board").find(isBoardNew); // 待つ間にログアウトしていたら、もうない
         const isTyping = document.activeElement?.matches("input:enabled, textarea:enabled") ?? false;
-        if (board && !isTyping && isBoardNew(board)) this.openBoard(board);
+        if (board && !isTyping) this.openBoard(board);
     }
 
     /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない */

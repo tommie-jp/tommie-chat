@@ -1275,8 +1275,8 @@ export function setupDebugOverlay(game: GameScene): void {
             if (game.camAutoRotate) camAutoRotBtn.classList.remove("off");
             else camAutoRotBtn.classList.add("off");
         }
-        markNonDefault(camAutoRotBtn, "On", camAutoRotBtn.innerText, () => {
-            game.camAutoRotate = true; camAutoRotBtn.innerText = "On"; camAutoRotBtn.classList.remove("off"); dbgSetCookie("dbgCamAutoRot", "1"); markNonDefault(camAutoRotBtn, "On", "On");
+        markNonDefault(camAutoRotBtn, "Off", camAutoRotBtn.innerText, () => {
+            game.camAutoRotate = false; camAutoRotBtn.innerText = "Off"; camAutoRotBtn.classList.add("off"); dbgSetCookie("dbgCamAutoRot", "0"); markNonDefault(camAutoRotBtn, "Off", "Off");
         });
         camAutoRotBtn.addEventListener("click", () => {
             game.camAutoRotate = !game.camAutoRotate;
@@ -1284,7 +1284,7 @@ export function setupDebugOverlay(game: GameScene): void {
             if (game.camAutoRotate) camAutoRotBtn.classList.remove("off");
             else camAutoRotBtn.classList.add("off");
             dbgSetCookie("dbgCamAutoRot", game.camAutoRotate ? "1" : "0");
-            markNonDefault(camAutoRotBtn, "On", camAutoRotBtn.innerText);
+            markNonDefault(camAutoRotBtn, "Off", camAutoRotBtn.innerText);
         });
     }
 

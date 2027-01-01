@@ -141,28 +141,41 @@ func TestRpgMap_TownHasShops(t *testing.T) {
 	}
 }
 
-// 広場の掲示板は 1 枚だけで、開始地点から文の側が見え、間に文を隠す物がない
-func TestRpgMap_BoardFacesTheStart(t *testing.T) {
-	boards := slices.DeleteFunc(slices.Clone(rpgScenery), func(item sceneryItem) bool { return item.Kind != "board" })
-	if len(boards) != 1 || boards[0].Text != "plaza" {
-		t.Fatalf("掲示板 = %+v, want 広場の 1 枚", boards)
-	}
-	board := boards[0]
-	distance := math.Hypot(board.X, board.Z)
+// assertBoardReadable は、掲示板の文の側が (fromX, fromZ) から読める近さと向きで見え、間に文を隠す物がないことを確かめる
+func assertBoardReadable(t *testing.T, board sceneryItem, fromX, fromZ float64) {
+	t.Helper()
+	toX, toZ := board.X-fromX, board.Z-fromZ
+	distance := math.Hypot(toX, toZ)
 	if distance > 15 {
-		t.Errorf("掲示板が開始地点から遠く、文が読めない: %.1f マス", distance)
+		t.Errorf("掲示板 %s が遠く、文が読めない: %.1f マス", board.Text, distance)
 	}
 	frontX, frontZ := -math.Sin(board.Rot), -math.Cos(board.Rot) // 向き 0 で、正面は北 (Z の小さいほう)
-	if cos := -(frontX*board.X + frontZ*board.Z) / distance; cos < 0.9 {
-		t.Errorf("掲示板が開始地点を向いていない: cos = %.2f", cos)
+	if cos := -(frontX*toX + frontZ*toZ) / distance; cos < 0.9 {
+		t.Errorf("掲示板 %s が読む人を向いていない: cos = %.2f", board.Text, cos)
 	}
 	for _, item := range rpgScenery {
-		along := (item.X*board.X + item.Z*board.Z) / distance
-		aside := math.Abs(item.X*board.Z-item.Z*board.X) / distance
+		x, z := item.X-fromX, item.Z-fromZ
+		along := (x*toX + z*toZ) / distance
+		aside := math.Abs(x*toZ-z*toX) / distance
 		isBefore := (item.X-board.X)*frontX+(item.Z-board.Z)*frontZ > 0
-		if item != board && isBefore && along > 0 && aside < boardHalfWidth*along/distance {
-			t.Errorf("%s%s (%.1f, %.1f) が掲示板の文を隠す", item.Kind, item.Model, item.X, item.Z)
+		isLow := item.Kind == "campfire" || item.Kind == "stump" // 文より低く、隠さない
+		if item != board && !isLow && isBefore && along > 0 && aside < boardHalfWidth*along/distance {
+			t.Errorf("%s%s (%.1f, %.1f) が掲示板 %s の文を隠す", item.Kind, item.Model, item.X, item.Z, board.Text)
 		}
+	}
+}
+
+// 操作の掲示板は開始地点から、クエストの掲示板は北の橋へ向かう大通りから読める。
+// 画面は、並びの先頭から、ログインのたびに 1 枚ずつ大きく出すので、操作の掲示板を先に並べる
+func TestRpgMap_BoardsFaceTheReaders(t *testing.T) {
+	boards := slices.DeleteFunc(slices.Clone(rpgScenery), func(item sceneryItem) bool { return item.Kind != "board" })
+	if len(boards) != 2 || boards[0].Text != "controls" || boards[1].Text != "plaza" {
+		t.Fatalf("掲示板 = %+v, want 操作、クエストの順に 2 枚", boards)
+	}
+	assertBoardReadable(t, boards[0], 0, 0)
+	assertBoardReadable(t, boards[1], 0, -12)
+	if south := float64((rpgRiverRow + 1) * groundTileSize); boards[1].Z < south || boards[1].Z > -rpgTownOuter {
+		t.Errorf("クエストの掲示板が、町と橋の間にない: z = %.1f", boards[1].Z)
 	}
 }
 

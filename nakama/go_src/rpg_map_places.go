@@ -81,12 +81,12 @@ const (
 	rpgSignEast  = -math.Pi / 2 // 東の出口
 )
 
-// rpgTown は、広場の四隅に、掲示板と井戸・酒場・道具屋・武器屋を置く。まん中と 4 つの出口を空ける。
+// rpgTown は、広場の四隅に、操作の掲示板と井戸・酒場・道具屋・武器屋を置く。まん中と 4 つの出口を空ける。
 // 建物は、広場へ正面を向ける (向き 0 で北を向く)。商品は、扉の前をふさがないよう、正面の左右に並べる
 func rpgTown() []sceneryItem {
 	return []sceneryItem{
-		// 北西: 掲示板と井戸。掲示板は、ログインした直後の画面で文が読めるよう、開始地点へ正面を向ける
-		boardAt("plaza", 8.8, -11.6, math.Pi-0.3),
+		// 北西: 操作の掲示板と井戸。掲示板は、ログインした直後の画面で文が読めるよう、開始地点へ正面を向ける
+		boardAt("controls", 8.8, -11.6, math.Pi-0.3),
 		propAt("well", 14.9, -9.4, 0.5, 2.6),
 		propAt("barrel", 12, -7.3, 0.3, 0.5),
 		kitAt("pot_large", 16.9, -7.6, 0.4, rpgKitScale),
@@ -160,6 +160,8 @@ func rpgRoadside() []sceneryItem {
 
 func rpgMeadow() []sceneryItem {
 	return []sceneryItem{
+		// クエストの掲示板。橋の手前の東側で、町から北へ歩いてくる人に正面を向ける
+		boardAt("plaza", -10, -21.8, round2(math.Pi+0.5)),
 		signAt("treasure", 5.2, -15.4, rpgSignNorth),
 		itemAt("coin", 9.6, -21.3, 0, 0.9),
 		itemAt("coin", 10.3, -21.8, 2, 0.9),

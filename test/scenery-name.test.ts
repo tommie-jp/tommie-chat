@@ -6,7 +6,12 @@ import { ja } from "../src/i18n/ja";
 import { boardText, nearbyText, sceneryName } from "../src/SceneryName";
 import type { SceneryItem } from "../src/ScenerySystem";
 
-vi.hoisted(() => vi.stubGlobal("localStorage", { getItem: () => "ja", setItem: () => {} })); // i18n が読み込み時に使う
+const touch = vi.hoisted(() => {
+    vi.stubGlobal("localStorage", { getItem: () => "ja", setItem: () => {} }); // i18n が読み込み時に使う
+    const query = { matches: false };
+    vi.stubGlobal("matchMedia", () => query);
+    return query;
+});
 
 const go = readFileSync("nakama/go_src/scenery.go", "utf8");
 const item = (kind: string, more: Partial<SceneryItem> = {}): SceneryItem => ({ kind, x: 0, z: 0, rot: 0, scale: 1, color: "#ffffff", ...more });
@@ -64,7 +69,7 @@ describe("sceneryName", () => {
     test("掲示板には、日本語と英語の文と名前がある", () => {
         const places = readFileSync("nakama/go_src/rpg_map_places.go", "utf8");
         const boards = [...places.matchAll(/boardAt\("(\w+)"/g)].map(([, text]) => text);
-        expect(boards).toEqual(["plaza"]);
+        expect(boards).toEqual(["controls", "plaza"]);
         for (const messages of [ja, en]) {
             for (const text of boards) expect(messages, text).toHaveProperty([`board.${text}`]);
             expect(messages).toHaveProperty(["scenery.board"]);
@@ -73,6 +78,20 @@ describe("sceneryName", () => {
         expect(boardText(item("board", { text: "plaza" }))).toContain("開発中");
         expect(boardText(item("board", { text: "unknown" }))).toBe("unknown");
         expect(sceneryName(item("board", { text: "plaza" }))).toContain("掲示板");
+    });
+
+    test("操作の掲示板は、PC ではマウス、スマホでは指の操作を書く。ほかの掲示板は同じ文", () => {
+        const [controls, plaza] = ["controls", "plaza"].map((text) => item("board", { text }));
+        const plazaText = boardText(plaza);
+        expect(boardText(controls)).toContain("クリック");
+        touch.matches = true;
+        try {
+            expect(boardText(controls)).toContain("タップ");
+            expect(boardText(controls)).not.toContain("クリック");
+            expect(boardText(plaza)).toBe(plazaText);
+        } finally {
+            touch.matches = false;
+        }
     });
 
     test("町の建物と小物には、役割が分かる日本語と英語の名前がある", () => {

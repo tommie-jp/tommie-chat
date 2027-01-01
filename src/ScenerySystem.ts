@@ -86,9 +86,9 @@ export class ScenerySystem {
         this.show([]);
     }
 
-    /** 今の部屋にある、その種類の物 (何個もあれば最初の 1 個) */
-    find(kind: string): SceneryItem | undefined {
-        return this.items.find((item) => item.kind === kind);
+    /** 今の部屋にある、その種類の物を、サーバーの並びのまま返す */
+    findAll(kind: string): readonly SceneryItem[] {
+        return this.items.filter((item) => item.kind === kind);
     }
 
     private show(items: readonly SceneryItem[]): void {
