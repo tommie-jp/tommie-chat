@@ -372,6 +372,7 @@ const (
 	opVitals           int64 = 25 // S→C     自分の HP と MP（{hp,mp}、本人の全画面へ）
 	opDied             int64 = 26 // S→C     HP が尽きた（{}、本人の全画面へ）
 	opGoldLost         int64 = 27 // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
+	opGroundPatch      int64 = 28 // S→C     地面の変わったタイル（{worldId,rev,tiles:[[x,z,番号,向き]]}、部屋の全員へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -467,6 +468,7 @@ type World struct {
 	mu          sync.RWMutex                // Chunks map の保護
 	Chunks      map[[2]int]*chunk
 	loaded      map[[2]int]bool             // Storage からロード試行済みか（遅延ロード用）
+	ground      roomGround                  // 利用者が敷いた地面のタイル（ground_edit.go）
 }
 
 // グローバル NakamaModule 参照（遅延ロード用、InitModule で設定）
@@ -1859,6 +1861,7 @@ func (m *worldMatch) MatchLeave(ctx context.Context, logger runtime.Logger, db *
 	// 最後のプレイヤーが退出したらダーティチャンクを即座に保存
 	if len(ms.Presences) == 0 {
 		flushDirtyChunks(ctx, nk, logger)
+		flushDirtyGround(ctx, nk)
 	}
 	return ms
 }
@@ -2643,6 +2646,7 @@ func (m *worldMatch) MatchLoop(ctx context.Context, logger runtime.Logger, db *s
 	// ダーティチャンクをDBにバッチ保存（60秒ごと）
 	if tick%600 == 0 {
 		flushDirtyChunks(ctx, nk, logger)
+		flushDirtyGround(ctx, nk)
 	}
 
 	return ms
@@ -2669,6 +2673,7 @@ func (m *worldMatch) MatchTerminate(ctx context.Context, logger runtime.Logger, 
 	}
 	// シャットダウン時: ダーティチャンクを保存
 	flushDirtyChunks(ctx, nk, logger)
+	flushDirtyGround(ctx, nk)
 	// グローバルプレイヤーリストからこのマッチの全プレイヤーを除去
 	worldMatchMu.Lock()
 	termMid := worldMatchIDs[ms.WorldID]
@@ -2710,6 +2715,11 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 			}
 		case "goldLost":
 			sendJSON(dispatcher, opGoldLost, sig.Payload, nil)
+		case "groundPatch":
+			// 地面の変わったタイル（ground_edit.go の setGroundTiles から届く）
+			if err := dispatcher.BroadcastMessage(opGroundPatch, sig.Payload, nil, nil, true); err != nil {
+				logf("ground: 部屋に配信できません: %v\n", err)
+			}
 		case "othelloUpdate":
 			// オセロ購読者のみに配信
 			var targets []runtime.Presence
@@ -3358,6 +3368,9 @@ func rpcDeleteRoom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 			})
 		}
 	}
+	// 利用者が敷いた地面も消す（この後は保存しないよう、先に止める）
+	w.ground.drop()
+	deletes = append(deletes, groundRegionDeletes(w)...)
 	if len(deletes) > 0 {
 		if err := nk.StorageDelete(ctx, deletes); err != nil {
 			logger.Warn("deleteRoom StorageDelete chunks: %v", err)
@@ -5298,6 +5311,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getTreasures", rpcGetTreasures},
 		{"getScenery", rpcGetScenery},
 		{"getGroundTiles", rpcGetGroundTiles},
+		{"setGroundTiles", rpcSetGroundTiles},
 		{"claimTreasure", rpcClaimTreasure},
 		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},

@@ -3,7 +3,7 @@ import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
-import { parseGroundTiles, type GroundTiles } from "./GroundTiles";
+import { parseGroundPatch, parseGroundState, type GroundPatch, type GroundState } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
@@ -40,6 +40,7 @@ const OP_MAGIC             = 24; // C→S→C   ゾンビに魔法を撃つ（C�
 const OP_VITALS            = 25; // S→C     自分の HP と MP（{hp,mp}、本人の全画面へ）
 const OP_DIED              = 26; // S→C     HP が尽きた（{}、本人の全画面へ）
 const OP_GOLD_LOST         = 27; // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
+const OP_GROUND_PATCH      = 28; // S→C     地面の変わったタイル（{worldId,rev,tiles:[[x,z,番号,向き]]}、部屋の全員へ）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -179,6 +180,8 @@ export class NakamaService {
     onNpcMove?: (npcId: string, x: number, z: number) => void;
     onTreasureTaken?: (taken: TreasureTaken) => void;
     onZombies?: (worldId: number, zombies: ZombieState[]) => void;
+    /** 部屋の地面の、変わったタイルが届いた */
+    onGroundPatch?: (patch: GroundPatch) => void;
     /** sid の人がゾンビに魔法を撃った */
     onMagic?: (zombieId: string, sid: string) => void;
     onVitals?: (vitals: Vitals) => void;
@@ -307,6 +310,11 @@ export class NakamaService {
             if (vitals) this.onVitals?.(vitals);
         }},
         [OP_DIED]: { name: "DIED", silent: true, fn: () => this.onDied?.() },
+        [OP_GROUND_PATCH]: { name: "GROUND_PATCH", silent: true, fn: (p) => {
+            const patch = parseGroundPatch(p);
+            if (patch) this.onGroundPatch?.(patch);
+            else console.warn("NakamaService: 地面の差分の形が違います:", p);
+        }},
         [OP_GOLD_LOST]: { name: "GOLD_LOST", silent: true, fn: (p) => {
             const msg = p as { uid: string; gold: number; lost: number };
             this.onGoldLost?.(msg.uid, msg.gold, msg.lost);
@@ -1116,16 +1124,32 @@ export class NakamaService {
         } finally { _end(); }
     }
 
-    /** 部屋の地面に敷くタイルを取得する。失敗したら null */
-    async getGroundTiles(worldId: number): Promise<GroundTiles | null> {
+    /** 部屋の地面に敷くタイルの全部と、その版を取得する。失敗したら null */
+    async getGroundTiles(worldId: number): Promise<GroundState | null> {
         const _end = prof("NakamaService.getGroundTiles");
         try {
             if (!this.socket) return null;
             const result = await this.socket.rpc("getGroundTiles", JSON.stringify({ worldId }));
-            return result?.payload ? parseGroundTiles(JSON.parse(result.payload)) : null;
+            return result?.payload ? parseGroundState(JSON.parse(result.payload)) : null;
         } catch (e) {
             console.warn("NakamaService.getGroundTiles:", e);
             return null;
+        } finally { _end(); }
+    }
+
+    /**
+     * 部屋の地面を変える。cells は [x, z, 種類] (種類は GROUND_KIND) で、1 回に 128 枚まで。
+     * 変わったタイルは、部屋の全員に OP_GROUND_PATCH で届く (自分にも)。断られたら false
+     */
+    async setGroundTiles(worldId: number, cells: readonly (readonly [number, number, number])[]): Promise<boolean> {
+        const _end = prof("NakamaService.setGroundTiles");
+        try {
+            if (!this.socket) return false;
+            await this.socket.rpc("setGroundTiles", JSON.stringify({ worldId, cells }));
+            return true;
+        } catch (e) {
+            console.warn("NakamaService.setGroundTiles:", e);
+            return false;
         } finally { _end(); }
     }
 

@@ -149,6 +149,15 @@ export const ja = {
     "buildmode.indicator": "🔨 ビルドモード（B/ESCキーで解除）",
     "buildmode.indicator.click": "🔨 ビルドモード（B/ESC/クリックで解除）",
 
+    // --- 地面の編集 ---
+    "menu.groundEdit": "地面の編集",
+    "ground.edit_title": "🛤️ 地面の編集",
+    "ground.kind_path": "道",
+    "ground.kind_river": "川",
+    "ground.kind_erase": "消す",
+    "ground.edit_close": "編集をやめる",
+    "ground.edit_failed": "地面を変えられませんでした。",
+
     // --- デバッグツール ラベル ---
     "dbg.02c": "1.表示行数",
     "dbg.02d": "2.背景",

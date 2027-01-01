@@ -215,7 +215,10 @@ describe("GroundTileView", () => {
 
         test("同じ形の区画は 1 つの形を使い回し、区画ごとの範囲で画面の外を省ける", async () => {
             await setup("tile_grass", [straight]);
-            expect(layers().filter((mesh) => mesh instanceof InstancedMesh)).toHaveLength(62); // 残りは、元の形と、道のある区画
+            expect(layers().filter((mesh) => mesh instanceof InstancedMesh)).toHaveLength(63); // 残りは、道のある区画
+            // 複製の元の形は、どの区画にも置かず、それ自体は描かない
+            const source = scene.getMeshByName("groundDefaultSource")!;
+            expect([source.isVisible, source.isPickable]).toEqual([false, false]);
             for (const mesh of layers()) {
                 const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
                 expect([maximumWorld.x - minimumWorld.x, maximumWorld.z - minimumWorld.z]).toEqual([128, 128]);
@@ -287,6 +290,117 @@ describe("GroundTileView", () => {
             await tileView.set({ tileSize: SIZE, defaultTile: "tile_nothing", tiles: [] });
             expect(layers()).toHaveLength(0);
             expect(warn).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("変わった所だけを作り直す (patch)", () => {
+        const grassRoom = (...tiles: GroundTile[]): GroundTiles => ({ tileSize: SIZE, defaultTile: "tile_grass", tiles });
+        const far: GroundTile = { x: 100, z: -90, model: "tile_riverStraight", rot: 1 }; // straight とは別のチャンク、別の草の区画
+        const drawn = () => scene.meshes.filter((mesh) => mesh.name !== "groundDefaultSource");
+        /** 描く物の全部の頂点 (部屋の中の位置)。作り方が違っても、同じ地面なら同じになる */
+        const snapshot = (of: Scene = scene) => of.meshes.filter((mesh) => mesh.name !== "groundDefaultSource").flatMap((mesh) => {
+            const data = (mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh).getVerticesData(VertexBuffer.PositionKind)!;
+            return Array.from({ length: data.length / 3 }, (_, i) =>
+                [data[i * 3] + mesh.position.x, data[i * 3 + 1], data[i * 3 + 2] + mesh.position.z].map((v) => v.toFixed(3)).join(","));
+        }).sort();
+        /** 同じ地面を、別の場面に最初から作ったときの頂点 */
+        const fresh = async (ground: GroundTiles, roomSize = 1024) => {
+            const other = new Scene(engine);
+            await new GroundTileView(other, () => roomSize).set(ground);
+            const vertices = snapshot(other);
+            other.dispose();
+            return vertices;
+        };
+
+        test("タイルを足すと、そのチャンクと草の区画だけを作り直し、ほかのメッシュには触らない", async () => {
+            const tileView = view();
+            await tileView.set(grassRoom(straight, far));
+            const before = new Set(drawn());
+            const added: GroundTile = { ...straight, x: 1 };
+            const ground = grassRoom(straight, far, added);
+            expect(tileView.patch(ground, [added])).toBeUndefined(); // 待たずに、その場で作り直す
+
+            const kept = drawn().filter((mesh) => before.has(mesh));
+            const made = drawn().filter((mesh) => !before.has(mesh));
+            expect([...before].filter((mesh) => mesh.isDisposed()).map((mesh) => mesh.name).sort()).toEqual(["groundDefault", "groundTiles"]);
+            expect(made.map((mesh) => mesh.name).sort()).toEqual(["groundDefault", "groundTiles"]);
+            expect(kept).toHaveLength(before.size - 2);
+            expect(mocks.importMesh).toHaveBeenCalledTimes(1); // GLB は読み直さない
+            expect(snapshot()).toEqual(await fresh(ground));
+        });
+
+        test("チャンクの境目をまたいで変わったら、両方のチャンクを作り直す", async () => {
+            const tileView = view();
+            const edge: GroundTile = { ...straight, x: 3 }; // チャンク (4×4 枚) の端
+            await tileView.set(grassRoom(edge));
+            const next: GroundTile = { ...straight, x: 4 };
+            const ground = grassRoom({ ...edge, model: "tile_pathEnd" }, next);
+            tileView.patch(ground, [edge, next]);
+            expect(scene.meshes.filter((mesh) => mesh.name === "groundTiles")).toHaveLength(2);
+            expect(snapshot()).toEqual(await fresh(ground));
+        });
+
+        test("全部が草の区画に道を敷き、また消しても、ほかの区画の草は消えない", async () => {
+            const tileView = view();
+            await tileView.set(grassRoom());
+            const instances = () => drawn().filter((mesh) => mesh instanceof InstancedMesh);
+            expect(instances()).toHaveLength(64);
+
+            tileView.patch(grassRoom(straight), [straight]);
+            expect(instances()).toHaveLength(63);
+            expect(drawn().filter((mesh) => mesh.name === "groundDefault" && !(mesh instanceof InstancedMesh))[0].getTotalVertices()).toBe((32 * 32 - 1) * 4);
+            expect(snapshot()).toEqual(await fresh(grassRoom(straight)));
+
+            tileView.patch(grassRoom(), [straight]);
+            expect(instances()).toHaveLength(64); // 全部が草に戻った区画は、複製に戻す
+            expect(drawn().some((mesh) => mesh.isDisposed())).toBe(false);
+            expect(scene.meshes.filter((mesh) => mesh.name === "groundTiles")).toHaveLength(0); // タイルのなくなったチャンクは消す
+            expect(snapshot()).toEqual(await fresh(grassRoom()));
+        });
+
+        test("何度も足したり消したりした結果が、最初から作った地面と同じになる", async () => {
+            const tileView = view();
+            const tiles = new Map<string, GroundTile>();
+            await tileView.set(grassRoom());
+            let seed = 7;
+            const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+            const names = ["tile_pathStraight", "tile_pathBend", "tile_riverEndClosed", "tile_pathCross"];
+            for (let step = 0; step < 60; step++) {
+                const changed = Array.from({ length: 1 + random(3) }, () => ({ x: random(12) - 6 + (random(2) ? 0 : 60), z: random(12) - 6 }));
+                for (const at of changed) {
+                    const key = `${at.x},${at.z}`;
+                    if (random(3) === 0) tiles.delete(key);
+                    else tiles.set(key, { ...at, model: names[random(names.length)], rot: random(4) });
+                }
+                tileView.patch(grassRoom(...tiles.values()), changed);
+            }
+            expect(snapshot()).toEqual(await fresh(grassRoom(...tiles.values())));
+        });
+
+        test("全部を作っている途中に届いたら、届いた地面で全部を作り直す", async () => {
+            const tileView = view();
+            const setting = tileView.set(grassRoom(straight));
+            const ground = grassRoom(straight, far);
+            await Promise.all([setting, tileView.patch(ground, [far])]);
+            expect(snapshot()).toEqual(await fresh(ground));
+        });
+
+        test("部屋の大きさが変わっていたら、全部を作り直す", async () => {
+            let roomSize = 1024;
+            const tileView = new GroundTileView(scene, () => roomSize);
+            await tileView.set(grassRoom(straight));
+            roomSize = 32;
+            const ground = grassRoom(straight, { ...straight, x: 1 });
+            await tileView.patch(ground, [{ x: 1, z: 0 }]);
+            expect(snapshot()).toEqual(await fresh(ground, 32));
+        });
+
+        test("部屋を出た後に届いても、何も作らない", async () => {
+            const tileView = view();
+            await tileView.set(grassRoom(straight));
+            await tileView.set(ground());
+            await tileView.patch(ground(), [straight]);
+            expect(scene.meshes).toHaveLength(0);
         });
     });
 });

@@ -8,7 +8,7 @@ const TILE_CELLS = 4;
 const CELL_LINE_VISIBILITY = 0.55;
 const OPACITY = 0.6;
 
-/** ビルドモードの間だけ、ブロックを置くマス目を地面の上に出す。地面のタイルは平面を覆うので、線だけを別に描く */
+/** ビルドモードと地面の編集の間だけ、マス目を地面の上に出す。地面のタイルは平面を覆うので、線だけを別に描く */
 export class BuildGrid {
     private mesh: Mesh | null = null;
     private readonly material: GridMaterial;

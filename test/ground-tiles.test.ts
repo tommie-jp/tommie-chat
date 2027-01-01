@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { GroundTileSystem, parseGroundTiles, type GroundTiles } from "../src/GroundTiles";
+import { GroundTileSystem, parseGroundPatch, parseGroundState, parseGroundTiles, type GroundPatch, type GroundState, type GroundTiles } from "../src/GroundTiles";
 
 const models = ["", "tile_grass", "tile_pathStraight", "tile_riverOpen"];
 const road: GroundTiles = { tileSize: 2, defaultTile: "tile_grass", tiles: [{ x: 0, z: -3, model: "tile_pathStraight", rot: 1 }] };
@@ -38,13 +38,48 @@ describe("parseGroundTiles", () => {
     });
 });
 
+describe("parseGroundState", () => {
+    test("タイルに加えて、番号の表・版・編集できるかを取り出す", () => {
+        const state = parseGroundState({ tileSize: 2, models, default: 1, tiles: [[0, -3, 2, 1]], rev: 1767290000123, canEdit: true });
+        expect(state).toEqual({ ground: road, models, rev: 1767290000123, canEdit: true });
+    });
+
+    test("版と編集できるかがなければ、0 と false にする", () => {
+        for (const extra of [{}, { rev: "5", canEdit: "true" }, { rev: 1.5, canEdit: 1 }, { rev: null, canEdit: null }]) {
+            expect(parseGroundState({ tileSize: 2, models, default: 1, tiles: [], ...extra }), JSON.stringify(extra)).toMatchObject({ rev: 0, canEdit: false });
+        }
+        expect(parseGroundState(null)).toEqual({ ground: empty, models: [], rev: 0, canEdit: false });
+    });
+});
+
+describe("parseGroundPatch", () => {
+    test("形が合っていれば、そのまま取り出す", () => {
+        const patch = { worldId: 3, rev: 58, tiles: [[0, -3, 2, 1], [1, -3, 0, 0]] };
+        expect(parseGroundPatch(patch)).toEqual(patch);
+        expect(parseGroundPatch({ worldId: 3, rev: 58, tiles: [] })).toEqual({ worldId: 3, rev: 58, tiles: [] });
+    });
+
+    test("形が違えば null", () => {
+        const tiles = [[0, -3, 2, 1]];
+        for (const data of [null, "x", { rev: 1, tiles }, { worldId: 3, tiles }, { worldId: 3, rev: 1 }, { worldId: 3, rev: 1.5, tiles }, { worldId: "3", rev: 1, tiles },
+            { worldId: 3, rev: 1, tiles: [[0, -3, 2]] }, { worldId: 3, rev: 1, tiles: [[0, -3, 2, 0.5]] }, { worldId: 3, rev: 1, tiles: [null] }]) {
+            expect(parseGroundPatch(data), JSON.stringify(data)).toBeNull();
+        }
+    });
+});
+
 describe("GroundTileSystem", () => {
     afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
-    const setup = (fetch: (worldId: number) => Promise<GroundTiles | null>) => {
-        const view = { set: vi.fn() };
-        const fetchTiles = vi.fn(fetch);
-        return { sys: new GroundTileSystem(view, fetchTiles), view, fetchTiles };
+    /** fetch が返す地面に、番号の表と版 (rev) を付けて渡す */
+    const setup = (fetch: (worldId: number) => Promise<GroundTiles | null>, rev: () => number = () => 0, canEdit = false) => {
+        const view = { set: vi.fn(), patch: vi.fn() };
+        const onCanEdit = vi.fn();
+        const fetchTiles = vi.fn(async (worldId: number): Promise<GroundState | null> => {
+            const ground = await fetch(worldId);
+            return ground && { ground, models, rev: rev(), canEdit };
+        });
+        return { sys: new GroundTileSystem(view, fetchTiles, onCanEdit), view, fetchTiles, onCanEdit };
     };
 
     test("部屋のタイルを読み込んで敷く", async () => {
@@ -118,5 +153,136 @@ describe("GroundTileSystem", () => {
         await loading;
         expect(view.set).toHaveBeenLastCalledWith(empty);
         expect(view.set).not.toHaveBeenCalledWith(road);
+    });
+
+    describe("差分", () => {
+        const river = { x: 1, z: -3, model: "tile_riverOpen", rot: 2 };
+        const patch = (rev: number, tiles: GroundPatch["tiles"], worldId = 3): GroundPatch => ({ worldId, rev, tiles });
+        /** 部屋 3 に、版 10 の地面 (road) を読み込んだところ */
+        const loaded = async (rev: () => number = () => 10) => {
+            const made = setup(async () => ({ ...road, tiles: [...road.tiles] }), rev);
+            await made.sys.load(3);
+            made.view.set.mockClear();
+            made.fetchTiles.mockClear();
+            return made;
+        };
+
+        test("次の版なら、変わったタイルだけを当てて、その位置を表示に知らせる", async () => {
+            const { sys, view, fetchTiles } = await loaded();
+            sys.applyPatch(patch(11, [[1, -3, 3, 2]]));
+            expect(view.patch.mock.calls).toEqual([[{ ...road, tiles: [road.tiles[0], river] }, [{ x: 1, z: -3 }]]]);
+            expect(view.set).not.toHaveBeenCalled(); // 全部は作り直さない
+            expect(fetchTiles).not.toHaveBeenCalled(); // 取り直しもしない
+        });
+
+        test("番号 0 はタイルを消し、同じ位置は新しいタイルに置き換える", async () => {
+            const { sys, view } = await loaded();
+            sys.applyPatch(patch(11, [[1, -3, 3, 2]]));
+            sys.applyPatch(patch(12, [[0, -3, 0, 0], [1, -3, 2, 0]]));
+            expect(view.patch).toHaveBeenLastCalledWith(
+                { ...road, tiles: [{ x: 1, z: -3, model: "tile_pathStraight", rot: 0 }] }, [{ x: 0, z: -3 }, { x: 1, z: -3 }],
+            );
+        });
+
+        test("手元の版以下の知らせは捨てる", async () => {
+            const { sys, view, fetchTiles } = await loaded();
+            sys.applyPatch(patch(10, [[1, -3, 3, 2]]));
+            sys.applyPatch(patch(4, [[1, -3, 3, 2]]));
+            expect(view.patch).not.toHaveBeenCalled();
+            expect(fetchTiles).not.toHaveBeenCalled();
+        });
+
+        test("版が飛んでいたら当てずに、全部を取り直す", async () => {
+            let rev = 10;
+            const { sys, view, fetchTiles } = await loaded(() => rev);
+            rev = 12;
+            sys.applyPatch(patch(12, [[1, -3, 3, 2]]));
+            expect(view.patch).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(view.set).toHaveBeenCalledTimes(1));
+            expect(fetchTiles).toHaveBeenCalledTimes(1);
+            // 取り直した後は、その次の版から当てられる
+            sys.applyPatch(patch(13, [[1, -3, 3, 2]]));
+            expect(view.patch).toHaveBeenCalledTimes(1);
+        });
+
+        test("知らない番号や向きがあれば、1 枚も当てずに取り直す", async () => {
+            for (const tile of [[1, -3, 9, 0], [1, -3, 3, 4], [1, -3, 3, -1]] as const) {
+                const { sys, view, fetchTiles } = await loaded();
+                sys.applyPatch(patch(11, [[5, 5, 2, 0], tile]));
+                expect(view.patch, String(tile)).not.toHaveBeenCalled();
+                await vi.waitFor(() => expect(fetchTiles).toHaveBeenCalledTimes(1));
+            }
+        });
+
+        test("ほかの部屋の知らせと、部屋にいないときの知らせは無視する", async () => {
+            const { sys, view, fetchTiles } = await loaded();
+            sys.applyPatch(patch(11, [[1, -3, 3, 2]], 4));
+            sys.clear();
+            sys.applyPatch(patch(11, [[1, -3, 3, 2]]));
+            expect(view.patch).not.toHaveBeenCalled();
+            expect(fetchTiles).not.toHaveBeenCalled();
+        });
+
+        test("読み込みの途中に届いた知らせは、読み込みが終わってから、版の順に当てる", async () => {
+            let finish!: (tiles: GroundTiles) => void;
+            const { sys, view, fetchTiles } = setup(() => new Promise((resolve) => { finish = resolve; }), () => 10);
+            const loading = sys.load(3);
+            sys.applyPatch(patch(12, [[0, -3, 0, 0]])); // 届く順が前後しても、版の順に当てる
+            sys.applyPatch(patch(11, [[1, -3, 3, 2]]));
+            sys.applyPatch(patch(9, [[7, 7, 2, 0]])); // 取った地面に、もう入っている
+            expect(view.patch).not.toHaveBeenCalled();
+            finish({ ...road, tiles: [...road.tiles] });
+            await loading;
+            expect(view.set.mock.calls).toEqual([[empty], [road]]); // 入る前の地面を消してから、取った地面を敷く
+            expect(view.patch.mock.calls.map(([ground, changed]) => [ground.tiles, changed])).toEqual([
+                [[road.tiles[0], river], [{ x: 1, z: -3 }]],
+                [[river], [{ x: 0, z: -3 }]],
+            ]);
+            expect(fetchTiles).toHaveBeenCalledTimes(1);
+        });
+
+        test("読み込みの途中に届いた知らせに抜けがあれば、もう 1 回取り直す", async () => {
+            const revs = [10, 12]; // 1 回目に取った地面は版 10、取り直すと版 12
+            const { sys, view, fetchTiles } = setup(async () => road, () => revs.shift()!);
+            const loading = sys.load(3);
+            sys.applyPatch(patch(12, [[1, -3, 3, 2]])); // 11 が届いていない
+            await loading;
+            await vi.waitFor(() => expect(fetchTiles).toHaveBeenCalledTimes(2));
+            await vi.waitFor(() => expect(view.set).toHaveBeenCalledTimes(3)); // 入る前に消す、敷く、取り直して敷く
+            expect(view.patch).not.toHaveBeenCalled();
+            sys.applyPatch(patch(13, [[1, -3, 3, 2]]));
+            expect(view.patch).toHaveBeenCalledTimes(1);
+        });
+
+        test("取得できなかった後に知らせが届いたら、取り直す", async () => {
+            vi.useFakeTimers();
+            vi.spyOn(console, "warn").mockImplementation(() => {});
+            let fail = true;
+            const { sys, view, fetchTiles } = setup(async () => (fail ? null : road), () => 10);
+            const loading = sys.load(3);
+            await vi.advanceTimersByTimeAsync(60_000);
+            await loading;
+            expect(view.set).not.toHaveBeenCalledWith(road);
+            fail = false;
+            fetchTiles.mockClear();
+            sys.applyPatch(patch(10, [[1, -3, 3, 2]]));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(fetchTiles).toHaveBeenCalledTimes(1);
+            expect(view.set).toHaveBeenLastCalledWith(road);
+        });
+    });
+
+    test("編集できるかどうかが変わったら知らせる", async () => {
+        const { sys, onCanEdit } = setup(async () => road, () => 0, true);
+        expect(sys.canEdit).toBe(false);
+        await sys.load(3);
+        expect(sys.canEdit).toBe(true);
+        expect(sys.tileSize).toBe(2);
+        await sys.load(3); // 変わらなければ、知らせない
+        expect(onCanEdit.mock.calls).toEqual([[true]]);
+        sys.clear();
+        expect(sys.canEdit).toBe(false);
+        expect(sys.tileSize).toBeNull();
+        expect(onCanEdit.mock.calls).toEqual([[true], [false]]);
     });
 });

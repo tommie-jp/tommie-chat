@@ -12,8 +12,7 @@ import (
 )
 
 // 地面のタイル。草・道・川の絵柄を、格子にそろえて敷く。当たり判定はない。
-// 今は最初の部屋の道と川だけを、ここで決めて置く。利用者が敷けるようにするときは、チャンクごとに保存する
-// (1 枚 2 バイト: groundTileModels の番号と向き)。
+// 最初の部屋の道と川は、ここで決めて置く。ほかの部屋は、作成者と管理者が敷く (ground_edit.go)。
 
 // groundTileSize は、タイル 1 枚の辺の長さ (マス)。チャンク (16 マス) に 4×4 枚が収まる。
 // 道の底の幅は 1.76 マスで、アバターの幅とほぼ同じになる
@@ -151,8 +150,9 @@ func groundLineCells(lines [][4]int) map[[2]int]bool {
 }
 
 // rpcGetGroundTiles は、部屋の地面に敷くタイルを返す。payload: {"worldId": N}
-// 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "default": 何も敷いていない所の番号, "tiles": [[x, z, 番号, 向き], ...]}
-func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
+// 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "default": 何も敷いていない所の番号, "tiles": [[x, z, 番号, 向き], ...],
+// "rev": 地面の版 (この後に届く opGroundPatch と比べる), "canEdit": 呼んだ人が編集できるか}
+func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
 	defer prof("rpcGetGroundTiles")()
 	var req struct {
 		WorldID int `json:"worldId"`
@@ -160,18 +160,31 @@ func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, _ runti
 	if err := json.Unmarshal([]byte(payload), &req); err != nil {
 		return "", runtime.NewError("invalid payload", 3)
 	}
-	tiles := [][4]int{} // ないときも null でなく [] にする
-	if req.WorldID == 0 {
-		laid := firstRoomTiles
+	var laid []groundTile
+	var rev int64
+	w := getWorld(req.WorldID)
+	switch {
+	case req.WorldID == defaultWorldID:
+		laid = firstRoomTiles
 		if env, _ := ctx.Value(runtime.RUNTIME_CTX_ENV).(map[string]string); hasRpgMap(env) {
 			laid = rpgTiles
 		}
-		for _, tile := range laid {
-			tiles = append(tiles, [4]int{tile.X, tile.Z, tile.Model, tile.Rot})
+	case w != nil:
+		var err error
+		if laid, rev, err = w.ground.snapshot(ctx, nk, w); err != nil {
+			// 空の地面を返すと、画面が「何も敷いていない」と思い込む。画面は、少し待ってやり直す
+			logf("ground: 読めません world=%d: %v\n", req.WorldID, err)
+			return "", runtime.NewError("ground tiles unavailable", 13)
 		}
 	}
+	tiles := make([][4]int, len(laid)) // ないときも null でなく [] にする
+	for i, tile := range laid {
+		tiles[i] = [4]int{tile.X, tile.Z, tile.Model, tile.Rot}
+	}
+	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	out, err := json.Marshal(map[string]any{
 		"tileSize": groundTileSize, "models": groundTileModels, "default": slices.Index(groundTileModels, groundDefaultModel), "tiles": tiles,
+		"rev": rev, "canEdit": canEditGround(ctx, nk, w, uid),
 	})
 	if err != nil {
 		return "", fmt.Errorf("marshal ground tiles: %w", err)

@@ -8,6 +8,7 @@ import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime, formatNumber } from "./utils";
 import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
+import { GroundEditUI } from "./GroundEditUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import type { Notification } from "@heroiclabs/nakama-js";
 import QRCode from "qrcode";
@@ -2420,6 +2421,9 @@ export function setupHtmlUI(game: GameScene): void {
         }
     };
     game.nakama.onZombies = (worldId, zombies) => game.zombieSystem.onStates(worldId, zombies);
+    game.nakama.onGroundPatch = (patch) => game.groundTileSystem.applyPatch(patch);
+    const groundEditUI = new GroundEditUI(game.groundEditor);
+    game.onGroundCanEdit = (canEdit) => groundEditUI.setCanEdit(canEdit);
     game.nakama.onMagic = (zombieId, sid) => game.showMagic(zombieId, sid);
     game.nakama.onVitals = (vitals) => game.setVitals(vitals);
     game.nakama.onDied = () => game.returnToOrigin();

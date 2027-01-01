@@ -151,6 +151,15 @@ export const en: Record<keyof typeof ja, string> = {
     "buildmode.indicator": "🔨 Build Mode (B/ESC to exit)",
     "buildmode.indicator.click": "🔨 Build Mode (B/ESC/click to exit)",
 
+    // --- 地面の編集 ---
+    "menu.groundEdit": "Edit Ground",
+    "ground.edit_title": "🛤️ Edit Ground",
+    "ground.kind_path": "Path",
+    "ground.kind_river": "River",
+    "ground.kind_erase": "Erase",
+    "ground.edit_close": "Stop editing",
+    "ground.edit_failed": "Could not change the ground.",
+
     // --- Debug Tool Labels ---
     "dbg.02c": "1.Display Lines",
     "dbg.02d": "2.BG",

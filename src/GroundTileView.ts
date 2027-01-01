@@ -1,7 +1,7 @@
 import { Color3, Mesh, Texture, VertexData, type Scene, type StandardMaterial } from "@babylonjs/core";
 import { DefaultGroundLayer } from "./DefaultGroundLayer";
 import { dirtUv, grassUv, isAtlasPath, pathUv, WHITE_UV, type GroundUv } from "./GroundAtlas";
-import type { GroundTile, GroundTiles, GroundTileViewLike } from "./GroundTiles";
+import type { GroundTile, GroundTiles, GroundTileViewLike, TilePosition } from "./GroundTiles";
 import { createFlatKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
 import { CHUNK_SIZE } from "./WorldConstants";
 
@@ -24,14 +24,20 @@ const ATLAS_ANISOTROPY = 8;
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
 
-/** 地面のタイルの表示。敷いたタイルはチャンクごとに 1 つのメッシュにまとめ、残りは部屋の全面をデフォルトのタイルで埋める */
+/**
+ * 地面のタイルの表示。敷いたタイルはチャンクごとに 1 つのメッシュにまとめ、残りは部屋の全面をデフォルトのタイルで埋める。
+ * 入室のときは全部を作り (set)、タイルが変わったときは、そのチャンクと草の区画だけを作り直す (patch)
+ */
 export class GroundTileView implements GroundTileViewLike {
     private loading: Promise<Map<string, KitShape>> | null = null;
     private material: StandardMaterial | null = null;
     /** 貼る絵。読み込む前と、読み込めなかったときは null で、頂点の色だけで描く */
     private atlas: Texture | null = null;
-    private meshes: Mesh[] = [];
+    /** チャンクの位置 → そのチャンクに敷いたタイルのメッシュ */
+    private meshes = new Map<string, Mesh>();
     private setSeq = 0;
+    /** 最後に全部を作り終えたときの状態。作っている途中と、何も敷いていないときは null で、patch できない */
+    private built: { seq: number; tileSize: number; defaultTile: string | null; roomSize: number; shapes: Map<string, KitShape> } | null = null;
     private readonly grass: Color3 | null;
     private readonly defaultLayer: DefaultGroundLayer;
 
@@ -55,6 +61,7 @@ export class GroundTileView implements GroundTileViewLike {
     /** 今あるタイルをすべて置き換える。GLB は、初めて敷くときに 1 回だけ読み込む */
     async set(ground: GroundTiles): Promise<void> {
         const seq = ++this.setSeq;
+        this.built = null;
         if (ground.tiles.length === 0 && ground.defaultTile === null) {
             this.clear();
             return;
@@ -65,17 +72,40 @@ export class GroundTileView implements GroundTileViewLike {
             if (seq !== this.setSeq) return; // 待つ間に敷き直された
             this.clear();
             const chunks = groupByChunk(ground, shapes);
-            this.meshes = chunks.map((tiles) => this.createMesh(tiles, ground.tileSize, shapes));
-            this.setDefault(ground, chunks.flat(), shapes);
+            for (const [key, tiles] of chunks) this.meshes.set(key, this.createMesh(tiles, ground.tileSize, shapes));
+            this.setDefault(ground, [...chunks.values()].flat(), shapes);
+            this.built = { seq, tileSize: ground.tileSize, defaultTile: ground.defaultTile, roomSize: this.getRoomSize(), shapes };
         } catch (e) {
             console.warn(`GroundTileView: ${this.url} を読み込めないため、敷きません:`, e);
             this.loading = null; // 次に敷くときにやり直す
         }
     }
 
+    /**
+     * changed の位置のタイルだけが変わったときに、そのチャンクのメッシュと、草の区画だけを作り直す。ground は変わった後の全部。
+     * 全部を作っている途中か、タイルの大きさなどが前と違えば、全部を作り直す
+     */
+    patch(ground: GroundTiles, changed: readonly TilePosition[]): Promise<void> | void {
+        const built = this.built;
+        if (!built || built.seq !== this.setSeq || built.tileSize !== ground.tileSize || built.defaultTile !== ground.defaultTile || built.roomSize !== this.getRoomSize()) {
+            return this.set(ground);
+        }
+        const keys = new Set(changed.map((tile) => chunkKey(tile, ground.tileSize)));
+        const chunks = groupByChunk(ground, built.shapes, keys);
+        for (const key of keys) {
+            this.meshes.get(key)?.dispose();
+            this.meshes.delete(key);
+            const tiles = chunks.get(key);
+            if (tiles) this.meshes.set(key, this.createMesh(tiles, ground.tileSize, built.shapes));
+        }
+        if (ground.defaultTile !== null && built.shapes.has(ground.defaultTile)) {
+            this.defaultLayer.patch(ground.tiles.filter((tile) => built.shapes.has(tile.model)), changed);
+        }
+    }
+
     private clear(): void {
-        for (const mesh of this.meshes) mesh.dispose();
-        this.meshes = [];
+        for (const mesh of this.meshes.values()) mesh.dispose();
+        this.meshes.clear();
         this.defaultLayer.clear();
         this.onCover(false);
     }
@@ -136,21 +166,27 @@ export class GroundTileView implements GroundTileViewLike {
     }
 }
 
-function groupByChunk({ tileSize, tiles }: GroundTiles, shapes: Map<string, KitShape>): GroundTile[][] {
+function chunkKey({ x, z }: TilePosition, tileSize: number): string {
+    return `${Math.floor(x * tileSize / CHUNK_SIZE)},${Math.floor(z * tileSize / CHUNK_SIZE)}`;
+}
+
+/** タイルを、チャンクの位置ごとに分ける。only があれば、そのチャンクの分だけを集める。形を知らないタイルは除く */
+function groupByChunk({ tileSize, tiles }: GroundTiles, shapes: Map<string, KitShape>, only?: ReadonlySet<string>): Map<string, GroundTile[]> {
     const chunks = new Map<string, GroundTile[]>();
     const unknown = new Set<string>();
     for (const tile of tiles) {
+        const key = chunkKey(tile, tileSize);
+        if (only && !only.has(key)) continue;
         if (!shapes.has(tile.model)) {
             unknown.add(tile.model);
             continue;
         }
-        const key = `${Math.floor(tile.x * tileSize / CHUNK_SIZE)},${Math.floor(tile.z * tileSize / CHUNK_SIZE)}`;
         const chunk = chunks.get(key);
         if (chunk) chunk.push(tile);
         else chunks.set(key, [tile]);
     }
     if (unknown.size > 0) console.warn("GroundTileView: 知らないタイルは敷きません:", [...unknown].join(", "));
-    return [...chunks.values()];
+    return chunks;
 }
 
 /** 1 枚ずつの向きと場所を焼き込み、1 つの形にまとめる。横には tileSize 倍に広げ、高さは GLB のままにする。grass があれば、草をその色の市松模様で塗る */

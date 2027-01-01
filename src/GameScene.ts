@@ -48,7 +48,8 @@ import { SceneryKinds, ScenerySystem, type SceneryItem } from "./ScenerySystem";
 import { loadLeafTexture } from "./LeafTexture";
 import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
-import { GroundTileSystem } from "./GroundTiles";
+import { GroundEditor } from "./GroundEditor";
+import { GROUND_KIND, GroundTileSystem, type GroundKindName } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
 import { setThinInstanceCount } from "./ThinInstanceCount";
@@ -97,6 +98,8 @@ const GROUND_LINE_COLOR = "#8ec984";
 const GROUND_MARK_Y = 0.04;
 /** ビルドモードのマス目の高さ。タイルの草の面より上、足元の印より下 */
 const BUILD_GRID_Y = 0.035;
+/** 地面の編集の枠の高さ。足元の印より上、足元の台の上面 (0.06) より下 */
+const GROUND_EDIT_Y = 0.045;
 
 /** 木をまとめて描く区画の大きさ (マス)。木は部屋の全面に 50 マスおきに立つ */
 const TREE_REGION_SIZE = 100;
@@ -197,7 +200,8 @@ export class GameScene {
     /** 切り替える所が多いので、マス目はここで一緒に出し入れする */
     set buildMode(isOn: boolean) {
         this.isBuildMode = isOn;
-        this.buildGrid?.setVisible(isOn);
+        if (isOn) this.groundEditor?.stop(); // ブロックと地面は、同時に編集しない
+        this.buildGrid?.setVisible(isOn || !!this.groundEditor?.isOn);
     }
     latestPingAvg: number | null = null;
     /** 右上バッジの接続状態: "connected" | "retry" | "disconnected" */
@@ -246,6 +250,10 @@ export class GameScene {
     treasureSystem!: TreasureSystem;
     scenerySystem!: ScenerySystem;
     groundTileSystem!: GroundTileSystem;
+    /** 地面の編集モード (道・川を敷く)。画面の操作は GroundEditUI */
+    groundEditor!: GroundEditor;
+    /** 今いる部屋の地面を、自分が編集できるかが変わったら呼ばれる */
+    onGroundCanEdit?: (canEdit: boolean) => void;
     zombieSystem!: ZombieSystem;
     private vitals: Vitals | null = null;
     private lastMagicAt = -Infinity;
@@ -829,6 +837,24 @@ export class GameScene {
         this._elCdPos = null;
     }
 
+    /** ビルドモードをやめ、上の帯とデバッグツールのボタンを元に戻す */
+    private exitBuildMode(): void {
+        if (!this.buildMode) return;
+        this.buildMode = false;
+        const indicator = document.getElementById("build-mode-indicator");
+        if (indicator) indicator.style.display = "none";
+        const btn = document.getElementById("buildModeBtn") as HTMLButtonElement | null;
+        if (btn) { btn.textContent = "Off"; btn.classList.add("off"); }
+        this.previewBlock.isVisible = false;
+    }
+
+    /** タイル (x, z) を kind に変えるよう、サーバーに頼む。変わったタイルは、部屋の全員に差分で届く (自分にも) */
+    private placeGroundTile(x: number, z: number, kind: GroundKindName): void {
+        this.nakama.setGroundTiles(this.currentWorldId, [[x, z, GROUND_KIND[kind]]])
+            .then((isDone) => { if (!isDone) showToast({ text: t("ground.edit_failed") }); })
+            .catch((e) => console.warn("GameScene.placeGroundTile:", e));
+    }
+
     /** 地面メッシュを現在のワールドサイズで再作成 */
     private rebuildGround(): void {
         if (this.ground) this.ground.dispose();
@@ -967,7 +993,20 @@ export class GameScene {
                 new URLSearchParams(location.search).get("ground") === "kenney" ? null : PIPOYA_GROUND_URL,
             ),
             (worldId) => this.nakama.getGroundTiles(worldId),
+            (canEdit) => this.onGroundCanEdit?.(canEdit),
         );
+        this.groundEditor = new GroundEditor(
+            this.scene, GROUND_EDIT_Y, () => this.groundTileSystem.tileSize, () => this.currentWorldSize,
+            (x, z, kind) => this.placeGroundTile(x, z, kind),
+        );
+        this.groundEditor.listen((kind) => {
+            if (kind !== null && this.buildMode) this.exitBuildMode();
+            this.buildGrid?.setVisible(this.isBuildMode || kind !== null); // タイル 1 枚 (4 マス) ごとの線が、敷く所の目安になる
+            if (kind !== null) {
+                this.hoverMarker.isVisible = false;
+                this.previewBlock.isVisible = false;
+            }
+        });
 
         // ゾンビ（位置も HP もサーバーが決める）
         this.zombieSystem = new ZombieSystem(
@@ -1056,15 +1095,7 @@ export class GameScene {
             }
         });
 
-        document.getElementById("build-mode-indicator")?.addEventListener("click", () => {
-            if (!this.buildMode) return;
-            this.buildMode = false;
-            const indicator = document.getElementById("build-mode-indicator");
-            if (indicator) indicator.style.display = "none";
-            const btn = document.getElementById("buildModeBtn") as HTMLButtonElement | null;
-            if (btn) { btn.textContent = "Off"; btn.classList.add("off"); }
-            this.previewBlock.isVisible = false;
-        });
+        document.getElementById("build-mode-indicator")?.addEventListener("click", () => this.exitBuildMode());
 
         // ビルドモード: ネイティブ canvas click でブロック設置/撤去
         const _canvas = this.engine.getRenderingCanvas();
@@ -1107,7 +1138,12 @@ export class GameScene {
                     (mesh) => mesh.name === "ground"
                 );
 
-                if (pick && pick.hit && pick.pickedPoint) {
+                if (this.groundEditor.isOn) {
+                    // 地面の編集中は、1 マスの印の代わりに、タイル 1 枚分の枠を出す
+                    this.groundEditor.hover(pick?.hit ? pick.pickedPoint : null);
+                    this.hoverMarker.isVisible = false;
+                    this.previewBlock.isVisible = false;
+                } else if (pick && pick.hit && pick.pickedPoint) {
                     const px = Math.floor(pick.pickedPoint.x) + 0.5;
                     const pz = Math.floor(pick.pickedPoint.z) + 0.5;
                     this.hoverMarker.position.x = px;
@@ -1125,6 +1161,12 @@ export class GameScene {
                 if (this.buildMode) return; // ビルドモードはネイティブ click で処理
                 // 右クリックはパン操作なので移動しない
                 if (pointerInfo.event && (pointerInfo.event as PointerEvent).button === 2) return;
+                if (this.groundEditor.isOn) {
+                    // 地面の編集中は、歩かずに、タップした所のタイルを変える。木や宝箱の上をタップしても、その下の地面を選ぶ
+                    const ground = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.name === "ground");
+                    this.groundEditor.tap(ground?.hit ? ground.pickedPoint : null);
+                    return;
+                }
                 // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる
                 if (this.openTappedBoard()) return;
                 const zombieId = this.zombieSystem.tap((x, z) => tapMissPx(this.scene, ZOMBIE_TARGET, x, z));
