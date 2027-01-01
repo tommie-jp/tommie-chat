@@ -158,7 +158,9 @@ export const en: Record<keyof typeof ja, string> = {
     "ground.kind_river": "River",
     "ground.kind_erase": "Erase",
     "ground.edit_close": "Stop editing",
+    "ground.area": "Fill a rectangle (tap two corners)",
     "ground.edit_failed": "Could not change the ground.",
+    "ground.edit_full": "This room cannot hold that many ground tiles.",
 
     // --- Debug Tool Labels ---
     "dbg.02c": "1.Display Lines",

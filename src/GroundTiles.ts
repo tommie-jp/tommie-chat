@@ -45,6 +45,17 @@ export interface GroundPatch {
 /** 地面の編集で選ぶ種類。番号はサーバーの保存に使う (ground_edit.go の groundKind*) */
 export const GROUND_KIND = { erase: 0, path: 1, river: 2 } as const;
 export type GroundKindName = keyof typeof GROUND_KIND;
+/** 地面を変える RPC の結果。full は、1 部屋に敷ける枚数を超えるので断られた */
+export type GroundEditResult = "ok" | "full" | "failed";
+
+/** 地面を変える RPC が断られたときのエラーから、理由を決める。サーバーの文 (ground_edit.go の changeGround) と合わせる */
+export function groundEditFailure(error: unknown): Exclude<GroundEditResult, "ok"> {
+    const message = (error as { message?: unknown } | null)?.message;
+    return typeof message === "string" && message.includes("too many ground tiles") ? "full" : "failed";
+}
+
+/** 四角でまとめて変えられる枚数 (32×32 枚)。サーバー (ground_edit.go の groundFillMaxCells) と同じ数にする。超える四角は、サーバーが断る */
+export const GROUND_FILL_MAX_TILES = 1024;
 
 /** タイルの表示 */
 export interface GroundTileViewLike {

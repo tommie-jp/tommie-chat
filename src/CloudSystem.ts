@@ -4,6 +4,8 @@ import { prof } from "./Profiler";
 export class CloudSystem {
     private cloudMesh: Mesh | null = null;
     private _enabled = true;
+    /** 設定とは別に、一時的に隠しているか */
+    private isHidden = false;
 
     constructor(private scene: Scene, private engine: Engine) {}
 
@@ -19,7 +21,18 @@ export class CloudSystem {
             schedule(() => { if (this._enabled) this.create(); }, { timeout: 2000 });
             return;
         }
-        if (this.cloudMesh) this.cloudMesh.setEnabled(on);
+        this.show();
+    }
+
+    /** 雲の設定 (setEnabled) は変えずに、一時的に隠す。地面の編集中は、上から見下ろすのに雲が邪魔になる */
+    setHidden(isHidden: boolean): void {
+        this.isHidden = isHidden;
+        this.show();
+    }
+
+    /** 設定で出していて、隠してもいないときだけ、雲を描く */
+    private show(): void {
+        this.cloudMesh?.setEnabled(this._enabled && !this.isHidden);
     }
 
     create(): void {
@@ -92,6 +105,7 @@ export class CloudSystem {
                 mergedClouds.material = cloudMaterial;
                 mergedClouds.isPickable = false;
                 this.cloudMesh = mergedClouds;
+                this.show();
 
                 this.scene.onBeforeRenderObservable.add(() => {
                     const deltaTime = this.engine.getDeltaTime() / 1000;

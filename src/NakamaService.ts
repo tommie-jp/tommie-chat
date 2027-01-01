@@ -3,7 +3,7 @@ import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
-import { parseGroundPatch, parseGroundState, type GroundPatch, type GroundState } from "./GroundTiles";
+import { groundEditFailure, parseGroundPatch, parseGroundState, type GroundEditResult, type GroundPatch, type GroundState, type TilePosition } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
@@ -1139,17 +1139,30 @@ export class NakamaService {
 
     /**
      * 部屋の地面を変える。cells は [x, z, 種類] (種類は GROUND_KIND) で、1 回に 128 枚まで。
-     * 変わったタイルは、部屋の全員に OP_GROUND_PATCH で届く (自分にも)。断られたら false
+     * 変わったタイルは、部屋の全員に OP_GROUND_PATCH で届く (自分にも)。断られたら、その理由を返す
      */
-    async setGroundTiles(worldId: number, cells: readonly (readonly [number, number, number])[]): Promise<boolean> {
-        const _end = prof("NakamaService.setGroundTiles");
+    setGroundTiles(worldId: number, cells: readonly (readonly [number, number, number])[]): Promise<GroundEditResult> {
+        return this.editGround("setGroundTiles", { worldId, cells });
+    }
+
+    /**
+     * from と to を角にした四角の全部を、kind (GROUND_KIND) に変える。1 回に GROUND_FILL_MAX_TILES 枚まで。
+     * 変わったタイルは、setGroundTiles と同じく OP_GROUND_PATCH で届く。断られたら、その理由を返す
+     */
+    fillGroundTiles(worldId: number, from: TilePosition, to: TilePosition, kind: number): Promise<GroundEditResult> {
+        return this.editGround("fillGroundTiles", { worldId, from: [from.x, from.z], to: [to.x, to.z], kind });
+    }
+
+    /** 地面を変える RPC を呼ぶ */
+    private async editGround(name: "setGroundTiles" | "fillGroundTiles", payload: object): Promise<GroundEditResult> {
+        const _end = prof(`NakamaService.${name}`);
         try {
-            if (!this.socket) return false;
-            await this.socket.rpc("setGroundTiles", JSON.stringify({ worldId, cells }));
-            return true;
+            if (!this.socket) return "failed";
+            await this.socket.rpc(name, JSON.stringify(payload));
+            return "ok";
         } catch (e) {
-            console.warn("NakamaService.setGroundTiles:", e);
-            return false;
+            console.warn(`NakamaService.${name}:`, e);
+            return groundEditFailure(e);
         } finally { _end(); }
     }
 

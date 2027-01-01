@@ -3043,12 +3043,25 @@
             background: #fff;
             font-weight: bold;
         }
+        /* 「四角で敷く」の切り替え。種類を選ぶボタンとは別の組なので、少し離す。絵は文字の色で描く */
+        #ground-edit-area {
+            margin-left: 4px;
+        }
+        #ground-edit-area svg {
+            display: block;
+            margin: 0 auto;
+        }
         /* 幅の狭い画面では、まん中に置くと右上の HP・MP・ゴールドの行に重なる。見出しを省き、その行の下に、左へ寄せて出す */
         @media (max-width: 800px) {
             #ground-edit-bar {
                 top: 36px;
                 left: 8px;
                 transform: none;
+                /* 右のミニマップ (幅 120px) に届く長さになったら、折り返す */
+                flex-wrap: wrap;
+                row-gap: 4px;
+                box-sizing: border-box;
+                max-width: calc(100vw - 138px);
             }
             #ground-edit-bar > span {
                 display: none;
@@ -3285,6 +3298,10 @@
                 transform: none;
                 gap: 4px;
                 padding: 3px 6px;
+                /* 右のミニマップ (幅 120px) に届く長さになったら、折り返す (幅 360 の英語の表示) */
+                flex-wrap: wrap;
+                box-sizing: border-box;
+                max-width: calc(100vw - 138px);
             }
             #ground-edit-bar > span {
                 display: none;
@@ -5086,6 +5103,7 @@
         <button type="button" data-ground-kind="path" data-i18n="ground.kind_path">道</button>
         <button type="button" data-ground-kind="river" data-i18n="ground.kind_river">川</button>
         <button type="button" data-ground-kind="erase" data-i18n="ground.kind_erase">消す</button>
+        <button type="button" id="ground-edit-area" aria-label="四角で敷く（角を 2 回タップ）" title="四角で敷く（角を 2 回タップ）"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/></svg></button>
         <button type="button" id="ground-edit-close" aria-label="編集をやめる">✕</button>
     </div>
     <div id="build-mode-indicator" data-i18n="buildmode.indicator.click" style="display:none;position:fixed;top:4px;left:50%;transform:translateX(-50%);font-size:13px;font-family:monospace;color:#fff;background:rgba(30,100,220,0.75);padding:2px 12px;border-radius:6px;text-shadow:0 1px 2px rgba(0,0,0,0.6);z-index:9999;pointer-events:auto;cursor:pointer;" title="クリックでビルドモード解除">🔨 ビルドモード（B/ESC/クリックで解除）</div>

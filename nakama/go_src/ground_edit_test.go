@@ -277,7 +277,7 @@ func TestGroundEdit_RejectsWithoutChanging(t *testing.T) {
 		t.Error("壊れた payload を拒否するはず")
 	}
 	// 要素の数が 3 つでないものは、足りない所を 0 (消す) と読まずに断る
-	for _, cells := range []string{`[[1]]`, `[[0,0]]`, `[[0,0,1,2]]`, `[[]]`, `[null]`, `[[0,0,1],[1]]`} {
+	for _, cells := range []string{`[[1]]`, `[[0,0]]`, `[[0,0,1,2]]`, `[[]]`, `[null]`, `[[0,0,1],[1]]`, `[[null,null,null]]`, `[[0,0,null]]`, `[[null,0,1]]`} {
 		_, err := rpcSetGroundTiles(treasureCtx(groundOwner), nil, nil, nk, fmt.Sprintf(`{"worldId":%d,"cells":%s}`, w.ID, cells))
 		var rtErr *runtime.Error
 		if !errors.As(err, &rtErr) || rtErr.Code != 3 {

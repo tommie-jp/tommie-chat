@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { GroundTileSystem, parseGroundPatch, parseGroundState, parseGroundTiles, type GroundPatch, type GroundState, type GroundTiles } from "../src/GroundTiles";
+import { GroundTileSystem, groundEditFailure, parseGroundPatch, parseGroundState, parseGroundTiles, type GroundPatch, type GroundState, type GroundTiles } from "../src/GroundTiles";
 
 const models = ["", "tile_grass", "tile_pathStraight", "tile_riverOpen"];
 const road: GroundTiles = { tileSize: 2, defaultTile: "tile_grass", tiles: [{ x: 0, z: -3, model: "tile_pathStraight", rot: 1 }] };
@@ -284,5 +284,16 @@ describe("GroundTileSystem", () => {
         expect(sys.canEdit).toBe(false);
         expect(sys.tileSize).toBeNull();
         expect(onCanEdit.mock.calls).toEqual([[true], [false]]);
+    });
+});
+
+describe("groundEditFailure", () => {
+    test("1 部屋に敷ける枚数を超えて断られたときだけ、full にする", () => {
+        expect(groundEditFailure({ code: 7, message: "too many ground tiles in this room" })).toBe("full");
+        expect(groundEditFailure({ code: 7, message: "permission denied" })).toBe("failed");
+        expect(groundEditFailure({ code: 7, message: "rate limit exceeded" })).toBe("failed");
+        for (const error of [null, undefined, "too many ground tiles", { message: 1 }, new Error("socket closed")]) {
+            expect(groundEditFailure(error)).toBe("failed");
+        }
     });
 });

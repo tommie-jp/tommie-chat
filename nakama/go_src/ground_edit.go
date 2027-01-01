@@ -11,9 +11,9 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-// 地面の編集。部屋の作成者と管理者が、道と川を 1 枚ずつ敷く。
+// 地面の編集。部屋の作成者と管理者が、道と川を 1 枚ずつ (setGroundTiles)、または四角でまとめて (fillGroundTiles) 敷く。
 //
-//	setGroundTiles RPC → 検査 → メモリを変更 (版を進める) → MatchSignal("groundPatch") → 部屋の全員へ opGroundPatch
+//	setGroundTiles / fillGroundTiles RPC → 検査 → メモリを変更 (版を進める) → MatchSignal("groundPatch") → 部屋の全員へ opGroundPatch
 //
 // 保存するのは「道」「川」の種類だけで、形と向きは、まわりのタイルから毎回決める (ground_area.go の shapeLaidTile)。
 // 2×2 枚より広くまとまった所は、広場や池の形になる。部屋の全員へ送るのは、変わったタイルだけ。保存は ground_store.go、設計は docs/design/60-設計-地面の編集.md
@@ -32,9 +32,22 @@ const (
 	// groundEditMaxCells は、1 回に変えられる枚数。本番は、画面から WebSocket で送れるのが 1 通 4,096 バイトまで
 	// (socket.max_message_size_bytes の初期値) なので、余裕を持って収まる数にする
 	groundEditMaxCells = 128
+	// groundFillMaxCells は、四角でまとめて変えられる枚数 (32×32 枚)。角を 2 つ送るだけなので、1 通の大きさには縛られない。
+	// 画面側 (src/GroundTiles.ts の GROUND_FILL_MAX_TILES) と同じ数にする
+	groundFillMaxCells = 1024
 	// groundRoomMaxTiles は、1 部屋に敷ける枚数。入室のときに全部を 1 回で返すので、その応答の大きさを抑える
 	groundRoomMaxTiles = 4000
 )
+
+// groundFillRate と groundFillBurst は、1 人が四角を敷ける回数 (毎秒の補充と、続けて呼べる回数)。
+// 四角は 1 回で 1,000 枚を超えるタイルを変え、その知らせ (20 キロバイトほど) が部屋の全員に届くので、
+// RPC 共通の制限 (毎秒 10 回) より少なくする。手で角を 2 回タップする分には、届かない
+const (
+	groundFillRate  = 2
+	groundFillBurst = 5
+)
+
+var groundFillLimiter = &rpcRateLimiter{buckets: map[string]*rpcBucket{}, rate: groundFillRate, burst: groundFillBurst}
 
 var (
 	errGroundTooMany = errors.New("ground: 1 部屋に敷ける枚数を超える")
@@ -43,6 +56,7 @@ var (
 
 // roomGround は、部屋に利用者が敷いた地面。World に 1 つずつ持ち、ゼロ値のまま使える
 type roomGround struct {
+	sendMu  sync.Mutex // 変更と、その知らせを、版の順に部屋へ送る (changeGround)。mu より先に取る
 	mu      sync.Mutex
 	loaded  bool             // 保存した地面を読み込んだか
 	deleted bool             // 部屋が消された (この後は保存しない)
@@ -221,6 +235,21 @@ func canEditGround(ctx context.Context, nk runtime.NakamaModule, w *World, uid s
 	return w.OwnerUID == uid || isAdmin(ctx, nk, uid)
 }
 
+// groundInts は、JSON の配列が、ちょうど n 個の整数 (null でない) なら、その値を返す
+func groundInts(raw []*int, n int) ([]int, bool) {
+	if len(raw) != n {
+		return nil, false
+	}
+	vals := make([]int, n)
+	for i, v := range raw {
+		if v == nil {
+			return nil, false
+		}
+		vals[i] = *v
+	}
+	return vals, true
+}
+
 // rpcSetGroundTiles は、部屋の地面を変える。payload: {"worldId": N, "cells": [[x, z, 種類], ...]}
 // 種類は 0 が「消す」、1 が道、2 が川。1 つでも決まりに外れたら、何も変えない。
 // 応答: {"rev": 変えた後の版, "changed": 変わったタイルの枚数 (形の変わった隣も数える)}
@@ -228,8 +257,8 @@ func rpcSetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 	defer prof("rpcSetGroundTiles")()
 	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	var req struct {
-		WorldID int     `json:"worldId"`
-		Cells   [][]int `json:"cells"` // [3]int で受けると、要素の足りない所が 0 (消す) になるので、数もここで確かめる
+		WorldID int      `json:"worldId"`
+		Cells   [][]*int `json:"cells"` // [3]int で受けると、要素の足りない所と null が 0 (消す) になるので、ここで確かめる
 	}
 	if err := json.Unmarshal([]byte(payload), &req); err != nil {
 		return "", runtime.NewError("invalid payload", 3)
@@ -245,13 +274,74 @@ func rpcSetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 		return "", runtime.NewError("cells must be 1-128", 3)
 	}
 	edits := make([][3]int, len(req.Cells))
-	for i, c := range req.Cells {
-		if len(c) != 3 || !isGroundCellInRoom(w, [2]int{c[0], c[1]}) || c[2] < groundKindNone || c[2] >= len(groundKindNames) {
+	for i, raw := range req.Cells {
+		c, ok := groundInts(raw, 3)
+		if !ok || !isGroundCellInRoom(w, [2]int{c[0], c[1]}) || c[2] < groundKindNone || c[2] >= len(groundKindNames) {
 			return "", runtime.NewError("invalid cell", 3)
 		}
 		edits[i] = [3]int{c[0], c[1], c[2]}
 	}
 
+	return changeGround(ctx, nk, w, uid, "set", edits)
+}
+
+// rpcFillGroundTiles は、向かい合う角を 2 つ受け取り、その四角の全部を 1 つの種類にする。
+// payload: {"worldId": N, "from": [x, z], "to": [x, z], "kind": 種類}。角はどの向きに渡してもよく、両方とも四角に入る。
+// 種類は setGroundTiles と同じ (0 は「消す」)。四角は groundFillMaxCells 枚まで。決まりに外れたら、何も変えない。
+// 応答は setGroundTiles と同じで、変わったタイルは 1 回の知らせで届く
+func rpcFillGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	defer prof("rpcFillGroundTiles")()
+	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
+	var req struct {
+		WorldID int    `json:"worldId"`
+		From    []*int `json:"from"` // [2]int で受けると、要素の足りない所と null が 0 になるので、ここで確かめる
+		To      []*int `json:"to"`
+		Kind    *int   `json:"kind"` // 書き忘れを 0 (消す) と読まない
+	}
+	if err := json.Unmarshal([]byte(payload), &req); err != nil {
+		return "", runtime.NewError("invalid payload", 3)
+	}
+	w := getWorld(req.WorldID)
+	if w == nil {
+		return "", runtime.NewError("world not found", 5)
+	}
+	if !canEditGround(ctx, nk, w, uid) {
+		return "", runtime.NewError("permission denied", 7)
+	}
+	from, isFrom := groundInts(req.From, 2)
+	to, isTo := groundInts(req.To, 2)
+	if !isFrom || !isTo || !isGroundCellInRoom(w, [2]int{from[0], from[1]}) || !isGroundCellInRoom(w, [2]int{to[0], to[1]}) {
+		return "", runtime.NewError("invalid corner", 3)
+	}
+	if req.Kind == nil || *req.Kind < groundKindNone || *req.Kind >= len(groundKindNames) {
+		return "", runtime.NewError("invalid kind", 3)
+	}
+	// 角は部屋の中なので、掛け算はあふれない
+	minX, maxX := min(from[0], to[0]), max(from[0], to[0])
+	minZ, maxZ := min(from[1], to[1]), max(from[1], to[1])
+	if (maxX-minX+1)*(maxZ-minZ+1) > groundFillMaxCells {
+		return "", runtime.NewError("area must be 1-1024 tiles", 3)
+	}
+	// 決まりに合う呼び出しだけを数える (外れたものは、何も変えないので軽い)
+	if !groundFillLimiter.allow(uid) {
+		return "", runtime.NewError("rate limit exceeded", 8)
+	}
+	edits := make([][3]int, 0, (maxX-minX+1)*(maxZ-minZ+1))
+	for x := minX; x <= maxX; x++ {
+		for z := minZ; z <= maxZ; z++ {
+			edits = append(edits, [3]int{x, z, *req.Kind})
+		}
+	}
+	return changeGround(ctx, nk, w, uid, "fill", edits)
+}
+
+// changeGround は、検査の済んだ edits ([x, z, 種類]) のとおりに地面を変え、変わったタイルを部屋の全員に知らせる。
+// what は、ログに残す呼び出しの種類
+func changeGround(ctx context.Context, nk runtime.NakamaModule, w *World, uid, what string, edits [][3]int) (string, error) {
+	// 変えてから知らせるまでを 1 つずつにする。同時に呼ばれて知らせの順が入れ替わると、版が飛んで、部屋の全員が地面を取り直す。
+	// mu を持ったまま知らせると、保存 (flushDirtyGround) を待たせるので、別の鍵にする
+	w.ground.sendMu.Lock()
+	defer w.ground.sendMu.Unlock()
 	patch, err := w.ground.apply(ctx, nk, w, edits)
 	if errors.Is(err, errGroundTooMany) {
 		return "", runtime.NewError("too many ground tiles in this room", 8)
@@ -266,7 +356,7 @@ func rpcSetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 	if patch == nil { // 今と同じだった
 		return `{"changed":0}`, nil
 	}
-	logf("ground: set world=%d uid=%s%s cells=%d changed=%d rev=%d\n", w.ID, uid, dn(uid), len(req.Cells), len(patch.Tiles), patch.Rev)
+	logf("ground: %s world=%d uid=%s%s cells=%d changed=%d rev=%d\n", what, w.ID, uid, dn(uid), len(edits), len(patch.Tiles), patch.Rev)
 	// 知らせを送れなくても、変更は取り消さない。届かなかった画面は、次の知らせで版が飛ぶので、そこで全部を取り直す
 	if _, err := signalRoom(ctx, nk, w.ID, "groundPatch", patch); err != nil {
 		logf("ground: 部屋に知らせられません: %v\n", err)

@@ -156,7 +156,9 @@ export const ja = {
     "ground.kind_river": "川",
     "ground.kind_erase": "消す",
     "ground.edit_close": "編集をやめる",
+    "ground.area": "四角で敷く（角を 2 回タップ）",
     "ground.edit_failed": "地面を変えられませんでした。",
+    "ground.edit_full": "この部屋に敷ける枚数を超えます。",
 
     // --- デバッグツール ラベル ---
     "dbg.02c": "1.表示行数",

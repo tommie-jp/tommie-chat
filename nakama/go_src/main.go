@@ -162,6 +162,7 @@ func initRpcRateLimiter() *rpcRateLimiter {
 		for {
 			time.Sleep(60 * time.Second)
 			rl.gc()
+			groundFillLimiter.gc()
 		}
 	}()
 	return rl
@@ -5320,6 +5321,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getScenery", rpcGetScenery},
 		{"getGroundTiles", rpcGetGroundTiles},
 		{"setGroundTiles", rpcSetGroundTiles},
+		{"fillGroundTiles", rpcFillGroundTiles},
 		{"claimTreasure", rpcClaimTreasure},
 		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},

@@ -50,7 +50,7 @@ import { loadLeafTexture } from "./LeafTexture";
 import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
 import { GroundEditor } from "./GroundEditor";
-import { GROUND_KIND, GroundTileSystem, type GroundKindName } from "./GroundTiles";
+import { GROUND_KIND, GroundTileSystem, type GroundEditResult, type GroundKindName, type TilePosition } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
 import { setThinInstanceCount } from "./ThinInstanceCount";
@@ -853,8 +853,21 @@ export class GameScene {
     /** タイル (x, z) を kind に変えるよう、サーバーに頼む。変わったタイルは、部屋の全員に差分で届く (自分にも) */
     private placeGroundTile(x: number, z: number, kind: GroundKindName): void {
         this.nakama.setGroundTiles(this.currentWorldId, [[x, z, GROUND_KIND[kind]]])
-            .then((isDone) => { if (!isDone) showToast({ text: t("ground.edit_failed") }); })
+            .then((result) => this.showGroundEditResult(result))
             .catch((e) => console.warn("GameScene.placeGroundTile:", e));
+    }
+
+    /** from と to を角にした四角の全部を kind に変えるよう、サーバーに頼む */
+    private fillGroundTiles(from: TilePosition, to: TilePosition, kind: GroundKindName): void {
+        this.nakama.fillGroundTiles(this.currentWorldId, from, to, GROUND_KIND[kind])
+            .then((result) => this.showGroundEditResult(result))
+            .catch((e) => console.warn("GameScene.fillGroundTiles:", e));
+    }
+
+    /** 地面を変えられなかったら、理由を知らせる */
+    private showGroundEditResult(result: GroundEditResult): void {
+        if (result === "full") showToast({ text: t("ground.edit_full") });
+        else if (result === "failed") showToast({ text: t("ground.edit_failed") });
     }
 
     /** 地面メッシュを現在のワールドサイズで再作成 */
@@ -999,10 +1012,12 @@ export class GameScene {
         this.groundEditor = new GroundEditor(
             this.scene, GROUND_EDIT_Y, () => this.groundTileSystem.tileSize, () => this.currentWorldSize,
             (x, z, kind) => this.placeGroundTile(x, z, kind),
+            (from, to, kind) => this.fillGroundTiles(from, to, kind),
         );
         this.groundEditor.listen((kind) => {
             if (kind !== null && this.buildMode) this.exitBuildMode();
             this.buildGrid?.setVisible(this.isBuildMode || kind !== null); // タイル 1 枚 (4 マス) ごとの線が、敷く所の目安になる
+            this.cloudSystem.setHidden(kind !== null); // 上から見下ろして敷くのに、雲が邪魔になる
             if (kind !== null) {
                 this.hoverMarker.isVisible = false;
                 this.previewBlock.isVisible = false;
@@ -1158,14 +1173,17 @@ export class GameScene {
                 }
             }
 
-            if (pointerInfo.type === PointerEventTypes.POINTERTAP) {
+            // 続けて速くタップすると、Babylon は 2 回目をダブルタップとして知らせる。地面の編集中は、それも 1 回のタップとして扱う
+            // (扱わないと、速く敷いたときに 1 枚おきに抜け、四角の 2 つ目の角も決まらない)
+            const isQuickSecondTap = pointerInfo.type === PointerEventTypes.POINTERDOUBLETAP && this.groundEditor.isOn;
+            if (pointerInfo.type === PointerEventTypes.POINTERTAP || isQuickSecondTap) {
                 if (this.buildMode) return; // ビルドモードはネイティブ click で処理
                 // 右クリックはパン操作なので移動しない
                 if (pointerInfo.event && (pointerInfo.event as PointerEvent).button === 2) return;
                 if (this.groundEditor.isOn) {
                     // 地面の編集中は、歩かずに、タップした所のタイルを変える。木や宝箱の上をタップしても、その下の地面を選ぶ
                     const ground = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.name === "ground");
-                    this.groundEditor.tap(ground?.hit ? ground.pickedPoint : null);
+                    this.groundEditor.tap(ground?.hit ? ground.pickedPoint : null, isQuickSecondTap);
                     return;
                 }
                 // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる

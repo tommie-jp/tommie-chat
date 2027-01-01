@@ -1,7 +1,7 @@
-import { NullEngine, Scene } from "@babylonjs/core";
+import { NullEngine, Scene, type StandardMaterial } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { GroundEditor } from "../src/GroundEditor";
-import type { GroundKindName } from "../src/GroundTiles";
+import { GROUND_FILL_MAX_TILES, type GroundKindName } from "../src/GroundTiles";
 
 vi.hoisted(() => vi.stubGlobal("localStorage", { getItem: () => "ja", setItem: () => {} })); // i18n が読み込み時に使う
 
@@ -19,10 +19,13 @@ describe("GroundEditor", () => {
 
     const setup = (roomSize = 32, tileSize: number | null = SIZE) => {
         const place = vi.fn();
+        const fill = vi.fn();
         const size = { tile: tileSize, room: roomSize };
-        const editor = new GroundEditor(scene, HEIGHT, () => size.tile, () => size.room, place);
+        const editor = new GroundEditor(scene, HEIGHT, () => size.tile, () => size.room, place, fill);
         const cursor = () => scene.getMeshByName("groundEditCursor");
-        return { editor, place, size, cursor };
+        /** 枠の色 (#rrggbb) */
+        const color = () => (cursor()!.material as StandardMaterial).emissiveColor.toHexString().toLowerCase();
+        return { editor, place, fill, size, cursor, color };
     };
 
     test("選ぶまでは、タップしても枠を出しても何もしない", () => {
@@ -84,6 +87,145 @@ describe("GroundEditor", () => {
         expect(scene.meshes.filter((m) => m.name === "groundEditCursor")).toHaveLength(1); // 使い回す
     });
 
+    test("四角で敷くときは、1 回目のタップで角を決め、2 回目のタップで四角を頼む", () => {
+        const { editor, place, fill } = setup();
+        expect(editor.isAreaMode).toBe(false);
+        editor.setAreaMode(true);
+        editor.start("river");
+        editor.tap({ x: 1, z: 1 }); // タイル (0, 0)
+        expect(editor.areaAnchor).toEqual({ x: 0, z: 0 });
+        expect([place.mock.calls.length, fill.mock.calls.length]).toEqual([0, 0]);
+
+        editor.tap({ x: -5, z: 9 }); // タイル (-2, 2)
+        expect(fill.mock.calls).toEqual([[{ x: 0, z: 0 }, { x: -2, z: 2 }, "river"]]);
+        expect(editor.areaAnchor).toBeNull();
+
+        // 続けて次の四角を敷ける。同じ所を 2 回タップすれば 1 枚
+        editor.start("erase");
+        editor.tap({ x: 13, z: 13 });
+        editor.tap({ x: 13, z: 13 });
+        expect(fill.mock.calls[1]).toEqual([{ x: 3, z: 3 }, { x: 3, z: 3 }, "erase"]);
+        expect(place).not.toHaveBeenCalled();
+    });
+
+    test("角を決めた直後に、同じ所を続けて速くタップしても、その 1 枚を敷かない", () => {
+        const { editor, fill } = setup();
+        editor.setAreaMode(true);
+        editor.start("erase");
+        editor.tap({ x: 1, z: 1 });
+        editor.tap({ x: 2, z: 2 }, true); // 指がはねた 2 回目 (同じタイル)。角は決まったまま
+        expect(fill).not.toHaveBeenCalled();
+        expect(editor.areaAnchor).toEqual({ x: 0, z: 0 });
+
+        editor.tap({ x: 9, z: 1 }, true); // 別の所なら、速く続けても 2 つ目の角
+        expect(fill.mock.calls).toEqual([[{ x: 0, z: 0 }, { x: 2, z: 0 }, "erase"]]);
+
+        editor.tap({ x: 1, z: 1 }, true); // 敷いた直後の速いタップは、次の 1 つ目の角
+        expect(editor.areaAnchor).toEqual({ x: 0, z: 0 });
+        editor.tap({ x: 1, z: 1 }); // 間を空けた 2 回目は、1 枚の四角
+        expect(fill.mock.calls[1]).toEqual([{ x: 0, z: 0 }, { x: 0, z: 0 }, "erase"]);
+    });
+
+    test("四角で敷くときも、部屋の外のタップは角にしない", () => {
+        const { editor, fill } = setup(32);
+        editor.setAreaMode(true);
+        editor.start("path");
+        editor.tap({ x: 99, z: 0 });
+        expect(editor.areaAnchor).toBeNull();
+        editor.tap({ x: 1, z: 1 });
+        editor.tap(null); // 2 つ目の角が地面の外なら、1 つ目を持ったまま待つ
+        editor.tap({ x: 99, z: 0 });
+        expect(editor.areaAnchor).toEqual({ x: 0, z: 0 });
+        expect(fill).not.toHaveBeenCalled();
+    });
+
+    test("角を決めると、そこからマウスの下までの四角に枠を出す", () => {
+        const { editor, cursor } = setup();
+        editor.setAreaMode(true);
+        editor.start("path");
+        editor.hover({ x: 1, z: 1 });
+        const mesh = cursor()!;
+        expect([mesh.scaling.x, mesh.scaling.z]).toEqual([1, 1]); // 角を決める前は 1 枚分
+
+        editor.tap({ x: 1, z: 1 }); // タッチの画面はマウスが動かないので、タップした所に 1 枚分の枠を出す
+        expect([mesh.isEnabled(), mesh.position.x, mesh.position.z, mesh.scaling.x, mesh.scaling.z]).toEqual([true, 2, 2, 1, 1]);
+
+        editor.hover({ x: 9, z: -1 }); // タイル (2, -1)。四角は x が 0〜2、z が -1〜0
+        expect([mesh.position.x, mesh.position.y, mesh.position.z]).toEqual([6, HEIGHT, 0]);
+        expect([mesh.scaling.x, mesh.scaling.z]).toEqual([3, 2]);
+
+        editor.hover(null); // 地面の外へ出たら、決めた角だけを見せる
+        expect([mesh.isEnabled(), mesh.position.x, mesh.position.z, mesh.scaling.x, mesh.scaling.z]).toEqual([true, 2, 2, 1, 1]);
+
+        editor.hover({ x: 9, z: -1 });
+        editor.tap({ x: 9, z: -1 }); // 敷いた後は、また 1 枚分
+        expect([mesh.position.x, mesh.position.z, mesh.scaling.x, mesh.scaling.z]).toEqual([10, -2, 1, 1]);
+    });
+
+    test("広すぎる四角は頼まず、枠の色で知らせる", () => {
+        const { editor, fill, color } = setup(256); // 64 枚四方。位置は -32〜31
+        editor.setAreaMode(true);
+        editor.start("path");
+        editor.tap({ x: -128, z: -128 }); // タイル (-32, -32)
+        editor.hover({ x: -1, z: -1 }); // (-1, -1) まで。32×32 枚でちょうど上限
+        expect(GROUND_FILL_MAX_TILES).toBe(32 * 32);
+        const pathColor = color();
+        editor.hover({ x: 1, z: -1 }); // (0, -1) まで。33×32 枚
+        const tooLargeColor = color();
+        expect(tooLargeColor).not.toBe(pathColor);
+        editor.tap({ x: 1, z: -1 });
+        expect(fill).not.toHaveBeenCalled();
+        expect(editor.areaAnchor).toEqual({ x: -32, z: -32 }); // 角は持ったまま。狭め直せる
+        editor.start("river"); // 種類を選び直しても、敷けない四角の色のまま (タッチの画面は、次にマウスが動くことがない)
+        expect(color()).toBe(tooLargeColor);
+        editor.start("path");
+
+        editor.hover({ x: -1, z: -1 });
+        expect(color()).toBe(pathColor);
+        editor.tap({ x: -1, z: -1 });
+        expect(fill.mock.calls).toEqual([[{ x: -32, z: -32 }, { x: -1, z: -1 }, "path"]]);
+    });
+
+    test("決めた角は、取り消し・四角をやめる・編集をやめる、で忘れる", () => {
+        const { editor, fill, place } = setup();
+        editor.setAreaMode(true);
+        editor.start("path");
+        expect(editor.cancelArea()).toBe(false); // 角がなければ何もしない
+        const forgets = [() => editor.cancelArea(), () => editor.setAreaMode(false), () => editor.stop()];
+        for (const forget of forgets) {
+            editor.setAreaMode(true);
+            editor.start("path");
+            editor.tap({ x: 1, z: 1 });
+            expect(editor.areaAnchor).not.toBeNull();
+            forget();
+            expect(editor.areaAnchor).toBeNull();
+        }
+        // 種類を選び直しても、角は残る (道で角を決めてから、川に変えられる)
+        editor.setAreaMode(true);
+        editor.start("path");
+        editor.tap({ x: 1, z: 1 });
+        editor.start("river");
+        editor.tap({ x: 5, z: 1 });
+        expect(fill.mock.calls).toEqual([[{ x: 0, z: 0 }, { x: 1, z: 0 }, "river"]]);
+
+        // 四角をやめた後は、1 枚ずつに戻る
+        editor.setAreaMode(false);
+        editor.tap({ x: 1, z: 1 });
+        expect(place.mock.calls).toEqual([[0, 0, "river"]]);
+    });
+
+    test("四角で敷くかどうかを切り替えたら知らせる。編集をやめても、切り替えは残る", () => {
+        const { editor } = setup();
+        const seen: string[] = [];
+        editor.listen((kind) => seen.push(`${kind} ${editor.isAreaMode}`));
+        editor.start("path");
+        editor.setAreaMode(true);
+        editor.setAreaMode(true);
+        editor.stop();
+        editor.start("river");
+        expect(seen).toEqual(["path false", "path true", "null true", "river true"]);
+    });
+
     test("選んだ種類が変わるたびに知らせ、同じ物を選び直しても知らせない", () => {
         const { editor } = setup();
         const seen: (GroundKindName | null)[] = [];
@@ -115,14 +257,15 @@ describe("GroundEditUI", () => {
         const menuItem = element();
         const bar = element();
         const close = element();
+        const area = element();
         const buttons = (["path", "river", "erase"] as const).map((kind) => element({ groundKind: kind }));
         const keyHandlers: ((e: { key: string }) => void)[] = [];
         vi.stubGlobal("document", {
-            getElementById: (id: string) => ({ "menu-ground-edit": menuItem, "ground-edit-bar": bar, "ground-edit-close": close })[id] ?? null,
+            getElementById: (id: string) => ({ "menu-ground-edit": menuItem, "ground-edit-bar": bar, "ground-edit-close": close, "ground-edit-area": area })[id] ?? null,
             querySelectorAll: () => buttons,
         });
         vi.stubGlobal("window", { addEventListener: (_type: string, fn: (e: { key: string }) => void) => keyHandlers.push(fn) });
-        return { menuItem, bar, close, buttons, pressKey: (key: string) => keyHandlers.forEach((fn) => fn({ key })) };
+        return { menuItem, bar, close, area, buttons, pressKey: (key: string) => keyHandlers.forEach((fn) => fn({ key })) };
     };
     let engine: NullEngine;
     beforeEach(() => { engine = new NullEngine(); });
@@ -176,5 +319,28 @@ describe("GroundEditUI", () => {
         editor.start("river");
         pressKey("a");
         expect(editor.isOn).toBe(true);
+    });
+
+    test("「四角」を押すたびに、四角で敷くかどうかが切り替わる", async () => {
+        const { area, editor, ui } = await setup();
+        ui.setCanEdit(true);
+        editor.start("path");
+        expect([area.isSelected(), area.title]).toEqual([false, "四角で敷く（角を 2 回タップ）"]);
+        area.click();
+        expect([editor.isAreaMode, area.isSelected()]).toEqual([true, true]);
+        area.click();
+        expect([editor.isAreaMode, area.isSelected()]).toEqual([false, false]);
+    });
+
+    test("角を決めた後の ESC は、角だけを取り消す。もう一度押すと、編集をやめる", async () => {
+        const { area, editor, ui, pressKey } = await setup();
+        ui.setCanEdit(true);
+        editor.start("path");
+        area.click();
+        editor.tap({ x: 1, z: 1 });
+        pressKey("Escape");
+        expect([editor.isOn, editor.areaAnchor]).toEqual([true, null]);
+        pressKey("Escape");
+        expect(editor.isOn).toBe(false);
     });
 });
