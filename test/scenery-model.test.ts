@@ -1,0 +1,103 @@
+import { readFileSync } from "node:fs";
+import { FreeCamera, Matrix, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import "@babylonjs/loaders";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { SceneryModel } from "../src/SceneryModel";
+import type { SceneryItem } from "../src/ScenerySystem";
+
+const mocks = vi.hoisted(() => ({ importMesh: vi.fn() }));
+vi.mock("@babylonjs/core", async (load) => {
+    const actual = await load<typeof import("@babylonjs/core")>();
+    mocks.importMesh.mockImplementation(actual.ImportMeshAsync);
+    return {
+        ...actual,
+        ImportMeshAsync: (url: string, scene: Scene) =>
+            mocks.importMesh(new Uint8Array(readFileSync(`public${url}`)), scene, { pluginExtension: ".glb" }),
+    };
+});
+
+const URL = "/models/nature/tree_oak.glb";
+const green: SceneryItem = { kind: "tree", x: 10, z: -4, rot: 0, scale: 2, color: "#00ff00" };
+const pink: SceneryItem = { ...green, x: -6, scale: 3, color: "#ff8080" };
+
+describe("SceneryModel", () => {
+    let engine: NullEngine;
+    let scene: Scene;
+    beforeEach(() => {
+        mocks.importMesh.mockClear();
+        engine = new NullEngine();
+        scene = new Scene(engine);
+        new FreeCamera("cam", Vector3.Zero(), scene);
+    });
+    afterEach(() => { vi.restoreAllMocks(); engine.dispose(); });
+
+    const meshes = () => scene.meshes as Mesh[];
+    const shown = () => meshes().filter((m) => m.isEnabled());
+    const byMaterial = (name: string) => meshes().find((m) => m.material?.name === name)!;
+
+    test("置く物があるまで読み込まず、何度置き直しても読み込みは 1 回だけ", async () => {
+        const model = new SceneryModel(scene, URL);
+        await model.set([]);
+        expect(mocks.importMesh).not.toHaveBeenCalled();
+        await model.set([green]);
+        await model.set([green, pink]);
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1);
+        expect(shown()).toHaveLength(2); // 葉と幹だけ。何本置いても増えない
+        expect(shown().map((m) => m.thinInstanceCount)).toEqual([2, 2]);
+    });
+
+    test("軽い材質に替え、クリックは下の地面へ通す", async () => {
+        await new SceneryModel(scene, URL).set([green]);
+        for (const mesh of shown()) {
+            expect(mesh.material).toBeInstanceOf(StandardMaterial);
+            expect(mesh.isPickable).toBe(false);
+        }
+        expect(scene.materials.every((m) => m instanceof StandardMaterial)).toBe(true);
+    });
+
+    test("色は tint の部品だけに付ける", async () => {
+        await new SceneryModel(scene, URL).set([green, pink]);
+        const colorsOf = (name: string) => byMaterial(name)._userThinInstanceBuffersStorage?.data.instanceColor;
+        expect([...colorsOf("tint")].map((v) => Math.round(v * 100) / 100)).toEqual([0, 1, 0, 1, 1, 0.5, 0.5, 1]);
+        expect(colorsOf("bark")).toBeUndefined();
+    });
+
+    test("指定した位置と大きさで、地面に立つ", async () => {
+        await new SceneryModel(scene, URL).set([green]);
+        const mesh = byMaterial("bark");
+        expect(mesh.computeWorldMatrix(true).equals(Matrix.Identity())).toBe(true); // 向きや反転は形に焼き込み済み
+        const [at] = mesh.thinInstanceGetWorldMatrices();
+        const ys: number[] = [];
+        const pos = [...byMaterial("tint").getVerticesData(VertexBuffer.PositionKind)!];
+        for (let i = 0; i < pos.length; i += 3) ys.push(Vector3.TransformCoordinates(Vector3.FromArray(pos, i), at).y);
+        expect(Math.max(...ys)).toBeCloseTo(2 * 1.176, 1);
+        expect(at.getTranslation().asArray()).toEqual([10, 0, -4]);
+    });
+
+    test("空にすると消え、また置くと出る", async () => {
+        const model = new SceneryModel(scene, URL);
+        await model.set([green]);
+        await model.set([]);
+        expect(shown()).toHaveLength(0);
+        await model.set([pink]);
+        expect(shown()).toHaveLength(2);
+    });
+
+    test("読み込みを待つ間に空になったら、出さない", async () => {
+        const model = new SceneryModel(scene, URL);
+        const first = model.set([green]);
+        await Promise.all([first, model.set([])]);
+        expect(shown()).toHaveLength(0);
+    });
+
+    test("読み込めなければ警告を出し、次に置くときにやり直す", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        mocks.importMesh.mockRejectedValueOnce(new Error("404"));
+        const model = new SceneryModel(scene, URL);
+        await model.set([green]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(shown()).toHaveLength(0);
+        await model.set([green]);
+        expect(shown()).toHaveLength(2);
+    });
+});

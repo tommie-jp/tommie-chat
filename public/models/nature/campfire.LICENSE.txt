@@ -1,0 +1,19 @@
+ファイル   : campfire.glb
+元の素材   : campfire_logs.glb と campfire_stones.glb (Kenney : Nature Kit 2.1)
+作者       : Kenney (https://www.kenney.nl)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kenney.nl/assets/nature-kit
+入手元     : https://opengameart.org/content/nature-kit
+配布ファイル : https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip
+  SHA-256  : fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d
+ファイル 1 : Models/GLTF format/campfire_logs.glb (配布ファイルの中)
+  SHA-256  : 98d87cdcf9095b94fd348d0946e911dd4ca6c0956bac3318cfd2b0030b86055a
+ファイル 2 : Models/GLTF format/campfire_stones.glb (配布ファイルの中)
+  SHA-256  : 54869db23243a3f4905bc00bd4cd93b1037b28556ab3ef93e7a893a093791e35
+ライセンス原文 : 配布ファイルの中の License.txt
+入手日     : 2027-01-01
+
+変更点     : 薪 (logs) と石 (stones) を 1 つのファイルにまとめた
+             使わない UV を外し、材質の名前と色を置き換えた (元から画像はない)

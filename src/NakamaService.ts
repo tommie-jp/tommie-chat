@@ -3,6 +3,7 @@ import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
+import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
 import { formatBuildDate, unescapeHtml, unescapeNames } from "./utils";
@@ -1109,6 +1110,19 @@ export class NakamaService {
         } catch (e) {
             console.warn("NakamaService.getTreasures:", e);
             return [];
+        } finally { _end(); }
+    }
+
+    /** 部屋の景色を取得する。失敗したら null */
+    async getScenery(worldId: number): Promise<SceneryItem[] | null> {
+        const _end = prof("NakamaService.getScenery");
+        try {
+            if (!this.socket) return null;
+            const result = await this.socket.rpc("getScenery", JSON.stringify({ worldId }));
+            return result?.payload ? parseScenery(JSON.parse(result.payload)) : null;
+        } catch (e) {
+            console.warn("NakamaService.getScenery:", e);
+            return null;
         } finally { _end(); }
     }
 

@@ -34,6 +34,9 @@ import { shootMagicBolt } from "./MagicBolt";
 import { playBattleSound } from "./BattleSound";
 import { showVitals, type Vitals } from "./VitalsDisplay";
 import { playTreasureSound } from "./TreasureSound";
+import { CampfireView } from "./CampfireView";
+import { SceneryModel } from "./SceneryModel";
+import { ScenerySystem } from "./ScenerySystem";
 import { showGold } from "./GoldDisplay";
 import { showToast } from "./Toast";
 import { AOIManager } from "./AOIManager";
@@ -191,6 +194,7 @@ export class GameScene {
     npcSystem!: NPCSystem;
     aiNpcSystem!: AiNpcSystem;
     treasureSystem!: TreasureSystem;
+    scenerySystem!: ScenerySystem;
     zombieSystem!: ZombieSystem;
     private vitals: Vitals | null = null;
     private lastMagicAt = -Infinity;
@@ -864,6 +868,16 @@ export class GameScene {
                 this.showOwnGold(gold);
             },
             () => playTreasureSound(true),
+        );
+
+        // 景色（木、花、焚き火。置き場所はサーバーが決める）
+        this.scenerySystem = new ScenerySystem(
+            {
+                tree: new SceneryModel(this.scene, "/models/nature/tree_oak.glb"),
+                flower: new SceneryModel(this.scene, "/models/nature/flower.glb"),
+                campfire: new CampfireView(this.scene, new SceneryModel(this.scene, "/models/nature/campfire.glb")),
+            },
+            (worldId) => this.nakama.getScenery(worldId),
         );
 
         // ゾンビ（位置も HP もサーバーが決める）

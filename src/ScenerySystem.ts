@@ -1,0 +1,69 @@
+/** 部屋に置く飾り 1 個。置き場所も色もサーバーが決める */
+export interface SceneryItem {
+    kind: string;
+    x: number;
+    z: number;
+    /** 縦の軸まわりの向き (ラジアン) */
+    rot: number;
+    /** 元のモデルに対する倍率 */
+    scale: number;
+    /** 色を変えられる部品 (木なら葉、花なら花びら、焚き火なら炎) の色。#rrggbb */
+    color: string;
+}
+
+/** 1 種類の飾りの表示。set は今ある物をすべて置き換える */
+export interface SceneryModelView {
+    set(items: readonly SceneryItem[]): unknown;
+}
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function parseItem(data: unknown): SceneryItem | null {
+    const { kind, x, z, rot, scale, color } = (data ?? {}) as Partial<SceneryItem>;
+    if (typeof kind !== "string" || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+    if (!isFiniteNumber(x) || !isFiniteNumber(z) || !isFiniteNumber(rot) || !isFiniteNumber(scale) || scale <= 0) return null;
+    return { kind, x, z, rot, scale, color };
+}
+
+/** getScenery RPC の応答から飾りを取り出す。形が違う物は除く */
+export function parseScenery(data: unknown): SceneryItem[] {
+    const items = (data as { items?: unknown } | null)?.items;
+    return Array.isArray(items) ? items.map(parseItem).filter((item) => item !== null) : [];
+}
+
+/** 部屋の景色 (木など)。当たり判定のない飾りで、部屋にいる間は変わらない */
+export class ScenerySystem {
+    /** 表示している部屋 */
+    private worldId: number | null = null;
+    private loadSeq = 0;
+
+    constructor(
+        private readonly models: Readonly<Record<string, SceneryModelView>>,
+        /** 通信に失敗したら null を返す */
+        private readonly fetchScenery: (worldId: number) => Promise<SceneryItem[] | null>,
+    ) {}
+
+    /**
+     * 部屋の景色を読み込んで表示する。入室・再接続・部屋の移動のたびに呼ぶ。
+     * 同じ部屋なら、出ている景色を消さずに取り直す (通信が切れて出せなかった物は、ここでやり直せる)
+     */
+    async load(worldId: number): Promise<void> {
+        if (worldId !== this.worldId) this.clear();
+        this.worldId = worldId;
+        const seq = ++this.loadSeq;
+        const items = await this.fetchScenery(worldId);
+        if (items && seq === this.loadSeq) this.show(items); // 取得中に読み直したり移ったりしたら、古い返事は使わない
+    }
+
+    clear(): void {
+        this.loadSeq++;
+        this.worldId = null;
+        this.show([]);
+    }
+
+    private show(items: readonly SceneryItem[]): void {
+        for (const [kind, model] of Object.entries(this.models)) model.set(items.filter((item) => item.kind === kind));
+        const unknown = new Set(items.map((item) => item.kind).filter((kind) => !(kind in this.models)));
+        if (unknown.size > 0) console.warn("ScenerySystem: 知らない種類の飾りは出しません:", [...unknown].join(", "));
+    }
+}

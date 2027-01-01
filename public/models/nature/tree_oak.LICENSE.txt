@@ -1,0 +1,17 @@
+ファイル   : tree_oak.glb
+元の素材   : tree_oak.glb (Kenney : Nature Kit 2.1)
+作者       : Kenney (https://www.kenney.nl)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kenney.nl/assets/nature-kit
+入手元     : https://opengameart.org/content/nature-kit
+配布ファイル : https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip
+  SHA-256  : fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d
+ファイル 1 : Models/GLTF format/tree_oak.glb (配布ファイルの中)
+  SHA-256  : d7fd8773674928c50c11b66d12c636d49bdcc15a8b1c7fbb98e6f63a3439a3f3
+ライセンス原文 : 配布ファイルの中の License.txt
+入手日     : 2027-01-01
+
+変更点     : 葉の材質を、コードで色を付けるための白い材質 tint にした
+             使わない UV を外し、材質の名前と色を置き換えた (元から画像はない)

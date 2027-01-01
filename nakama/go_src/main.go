@@ -5296,6 +5296,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getRecentChat", rpcGetRecentChat},
 		{"getNpcs", rpcGetNpcs},
 		{"getTreasures", rpcGetTreasures},
+		{"getScenery", rpcGetScenery},
 		{"claimTreasure", rpcClaimTreasure},
 		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},

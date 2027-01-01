@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ScenerySystem, parseScenery, type SceneryItem } from "../src/ScenerySystem";
+
+const tree: SceneryItem = { kind: "tree", x: 10, z: -4.5, rot: 1.2, scale: 3, color: "#5fbf4a" };
+
+describe("parseScenery", () => {
+    test("正しい物だけを取り出し、形が違う物は除く", () => {
+        const bad = [null, { ...tree, x: "1" }, { ...tree, scale: 0 }, { ...tree, rot: null }, { ...tree, color: "red" }, { ...tree, kind: 3 }];
+        expect(parseScenery({ items: [tree, ...bad] })).toEqual([tree]);
+    });
+
+    test("一覧がなければ空にする", () => {
+        expect(parseScenery(null)).toEqual([]);
+        expect(parseScenery({ items: 1 })).toEqual([]);
+    });
+});
+
+describe("ScenerySystem", () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    const setup = (fetch: (worldId: number) => Promise<SceneryItem[] | null>) => {
+        const models = { tree: { set: vi.fn() } };
+        const fetchScenery = vi.fn(fetch);
+        return { sys: new ScenerySystem(models, fetchScenery), models, fetchScenery };
+    };
+
+    test("部屋の景色を、種類ごとにまとめて表示する", async () => {
+        const { sys, models } = setup(async () => [tree, { ...tree, x: 20 }]);
+        await sys.load(0);
+        expect(models.tree.set).toHaveBeenLastCalledWith([tree, { ...tree, x: 20 }]);
+    });
+
+    test("同じ部屋で読み直すと、出ている景色を消さずに置き直す", async () => {
+        const { sys, models } = setup(async () => [tree]);
+        await sys.load(0);
+        models.tree.set.mockClear();
+        await sys.load(0);
+        expect(models.tree.set.mock.calls).toEqual([[[tree]]]); // モデルの読み込みに失敗していたら、ここでやり直せる
+    });
+
+    test("取り直しに失敗しても、出ている景色は残す", async () => {
+        const { sys, models, fetchScenery } = setup(async () => [tree]);
+        await sys.load(0);
+        models.tree.set.mockClear();
+        fetchScenery.mockResolvedValueOnce(null);
+        await sys.load(0);
+        expect(models.tree.set).not.toHaveBeenCalled();
+    });
+
+    test("取得中につながり直したら取り直し、切れる前の失敗には影響されない", async () => {
+        let fail: (items: null) => void = () => {};
+        const { sys, models, fetchScenery } = setup(async () => [tree]);
+        fetchScenery.mockImplementationOnce(() => new Promise((r) => { fail = r; }));
+        const cut = sys.load(0);
+        const again = sys.load(0);
+        fail(null);
+        await Promise.all([cut, again]);
+        expect(models.tree.set).toHaveBeenLastCalledWith([tree]);
+    });
+
+    test("別の部屋へ移ると前の景色をすぐ消し、遅れて届いた前の部屋の返事は使わない", async () => {
+        let reply: (items: SceneryItem[]) => void = () => {};
+        const { sys, models, fetchScenery } = setup(async () => []);
+        fetchScenery.mockImplementationOnce(() => new Promise((r) => { reply = r; }));
+        const slow = sys.load(0);
+        const next = sys.load(1);
+        expect(models.tree.set).toHaveBeenLastCalledWith([]);
+        reply([tree]);
+        await Promise.all([slow, next]);
+        expect(models.tree.set).not.toHaveBeenCalledWith([tree]);
+    });
+
+    test("消したあとに届いた返事は使わない", async () => {
+        const { sys, models } = setup(async () => [tree]);
+        const late = sys.load(0);
+        sys.clear();
+        await late;
+        expect(models.tree.set).toHaveBeenLastCalledWith([]);
+    });
+
+    test("知らない種類は、警告を 1 度だけ出して飛ばす", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const { sys, models } = setup(async () => [{ ...tree, kind: "castle" }, tree, { ...tree, kind: "castle" }]);
+        await sys.load(0);
+        expect(models.tree.set).toHaveBeenLastCalledWith([tree]);
+        expect(warn).toHaveBeenCalledTimes(1);
+    });
+});

@@ -1882,10 +1882,11 @@ export function setupHtmlUI(game: GameScene): void {
         });
     };
 
-    /** 部屋にサーバーが置いた物 (AI の NPC と宝物) を読み込む */
+    /** 部屋にサーバーが置いた物 (AI の NPC、宝物、景色) を読み込む */
     const loadRoomObjects = () => {
         game.aiNpcSystem.load(game.currentWorldId).catch((e) => console.warn("aiNpcSystem.load:", e));
         game.treasureSystem.load(game.currentWorldId).catch((e) => console.warn("treasureSystem.load:", e));
+        game.scenerySystem.load(game.currentWorldId).catch((e) => console.warn("scenerySystem.load:", e));
     };
 
     /** 自分のゴールドの所持数を読み込んで、画面右上に出す。取得できなければ (呼び出し回数の制限など) 少し待ってやり直す */
@@ -3966,6 +3967,7 @@ export function setupHtmlUI(game: GameScene): void {
         game.remoteAvatars.clear();
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         game.treasureSystem.clear();
+        game.scenerySystem.clear();
         game.zombieSystem.clear();
         game.setVitals(null);
         game.showOwnGold(null);
