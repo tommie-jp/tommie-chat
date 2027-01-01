@@ -22,6 +22,7 @@ import "@babylonjs/loaders";
 import { NakamaService } from "./NakamaService";
 import { loadAllChunks, saveChunks, ChunkRecord } from "./ChunkDB";
 import { CHUNK_SIZE, CHUNK_COUNT } from "./WorldConstants";
+import { BuildGrid } from "./BuildGrid";
 import { CloudSystem } from "./CloudSystem";
 import { AvatarSystem } from "./AvatarSystem";
 import { SpriteAvatarSystem } from "./SpriteAvatarSystem";
@@ -86,6 +87,8 @@ const GROUND_COLOR = "#a2d897";
 const GROUND_LINE_COLOR = "#8ec984";
 /** 足元に出す印の高さ。地面に敷くタイルの草の面 (0.03) より上、自分の足元の台の上面 (0.06) より下 */
 const GROUND_MARK_Y = 0.04;
+/** ビルドモードのマス目の高さ。タイルの草の面より上、足元の印より下 */
+const BUILD_GRID_Y = 0.035;
 
 /** 看板の文と、Nature Kit の見本の名前を出す距離 (マス) */
 const SIGN_READ_DISTANCE = 3;
@@ -171,7 +174,14 @@ export class GameScene {
     private blockFreeSlotsAlpha: number[] = [];
     private blockSlotByKey = new Map<number, { alpha: boolean; slot: number }>();
     private static readonly BLOCK_BUF_INITIAL = 256;
-    buildMode = false;
+    private isBuildMode = false;
+    private buildGrid: BuildGrid | null = null;
+    get buildMode(): boolean { return this.isBuildMode; }
+    /** 切り替える所が多いので、マス目はここで一緒に出し入れする */
+    set buildMode(isOn: boolean) {
+        this.isBuildMode = isOn;
+        this.buildGrid?.setVisible(isOn);
+    }
     latestPingAvg: number | null = null;
     /** 右上バッジの接続状態: "connected" | "retry" | "disconnected" */
     connectionState: "connected" | "retry" | "disconnected" = "disconnected";
@@ -819,6 +829,8 @@ export class GameScene {
         this.ground.material = this.gridMaterial;
         this.ground.freezeWorldMatrix();
         this.setGroundCovered(this.isGroundCovered);
+        this.buildGrid ??= new BuildGrid(this.scene, BUILD_GRID_Y);
+        this.buildGrid.setRoomSize(ws);
     }
 
     /** タイルが全面を覆っている間は、下の平面を描かない (二重に塗らない)。isVisible を使わないのは、クリックの判定に平面を残すため */
