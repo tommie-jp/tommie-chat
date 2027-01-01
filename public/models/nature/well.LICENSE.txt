@@ -1,0 +1,19 @@
+ファイル   : well.glb
+元の素材   : building_well_blue.gltf (KayKit : Medieval Hexagon Pack 1.0)
+作者       : Kay Lousberg (https://www.kaylousberg.com)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kaylousberg.itch.io/kaykit-medieval-hexagon
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0
+ファイル 1 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_well_blue.gltf
+  SHA-256  : 66305823322b2e6a7f1cb8d8bf0d91ed9b94b8d96f61d0f7af77bd0d09f6463e
+ファイル 2 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_well_blue.bin
+  SHA-256  : 5c50811c6666df2a9b43afc1a83ccccf19678c0f8e40c3ca0bf341722dc5133f
+ファイル 3 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/hexagons_medieval.png
+  SHA-256  : 5301a06866ba3be68dcc14cc429bd6d0f69004b72884283715d7e233f2e9782e
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/blob/84fa4e91af6a88989be7c99e0891cede11f2ca38/LICENSE.txt
+入手日     : 2027-01-01
+
+変更点     : glTF を 1 つの GLB にした
+             テクスチャを 1024x1024 から 256x256 に縮小し、使わないデータを外した

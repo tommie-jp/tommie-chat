@@ -1,0 +1,19 @@
+ファイル   : lantern.glb
+元の素材   : post_lantern.gltf (KayKit : Halloween Bits 1.0)
+作者       : Kay Lousberg (https://www.kaylousberg.com)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kaylousberg.itch.io/halloween-bits
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
+ファイル 1 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0/6dc69bf6b2fa766a985754f35ec6a0324090e6c6/addons/kaykit_halloween_bits/Assets/gltf/post_lantern.gltf
+  SHA-256  : e2db415a575458f7c4077ed45349d33327a2f431479123e2b276736484dd45bb
+ファイル 2 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0/6dc69bf6b2fa766a985754f35ec6a0324090e6c6/addons/kaykit_halloween_bits/Assets/gltf/post_lantern.bin
+  SHA-256  : 4fe74fc99942043312a311e013d0d9e82135b896f4c7ab6289abbc93738638b8
+ファイル 3 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0/6dc69bf6b2fa766a985754f35ec6a0324090e6c6/addons/kaykit_halloween_bits/Assets/gltf/halloweenbits_texture.png
+  SHA-256  : 1e671e9b176b290a35ce8f5f22c773b3f5e9c7a9cf0e1991de51e44dd3a23e7c
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0/blob/6dc69bf6b2fa766a985754f35ec6a0324090e6c6/LICENSE.txt
+入手日     : 2027-01-01
+
+変更点     : glTF を 1 つの GLB にし、柱とランタンを 1 つの部品にまとめた
+             テクスチャを 1024x1024 から 256x256 に縮小し、使わないデータを外した

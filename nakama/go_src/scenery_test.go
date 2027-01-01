@@ -77,11 +77,14 @@ func TestScenery_BlossomAndCampfireAreSeenFromStart(t *testing.T) {
 
 func TestScenery_FlowersGrowInClumps(t *testing.T) {
 	flowers, fire := sceneryOf("flower"), sceneryOf("campfire")[0]
-	if len(flowers) != flowerCount {
-		t.Fatalf("花の数 = %d, want %d", len(flowers), flowerCount)
+	if want := flowerCount + gardenRows*gardenColumns; len(flowers) != want {
+		t.Fatalf("花の数 = %d, want %d", len(flowers), want)
 	}
 	colors, byFire := map[string]int{}, 0
 	for i, flower := range flowers {
+		if isInGarden(flower) {
+			continue
+		}
 		colors[flower.Color]++
 		nearest := math.Inf(1)
 		for _, tree := range sceneryOf("tree") {
@@ -105,11 +108,112 @@ func TestScenery_FlowersGrowInClumps(t *testing.T) {
 	}
 }
 
+func isInGarden(item sceneryItem) bool {
+	return math.Abs(item.X-gardenX) < fenceLength && math.Abs(item.Z-gardenZ) < fenceLength
+}
+
+// 花畑は四角い柵で囲み、開始地点の側の 1 枚分を入り口として空ける
+func TestScenery_GardenIsFenced(t *testing.T) {
+	fences, inside := sceneryOf("fence"), 0
+	if len(fences) != 7 {
+		t.Errorf("柵の数 = %d", len(fences))
+	}
+	for i, fence := range fences {
+		if d := math.Max(math.Abs(fence.X-gardenX), math.Abs(fence.Z-gardenZ)); math.Abs(d-fenceLength) > 0.01 {
+			t.Errorf("柵 %d が花畑のふちにない: %+v", i, fence)
+		}
+	}
+	for _, flower := range sceneryOf("flower") {
+		if isInGarden(flower) {
+			inside++
+		}
+	}
+	if inside != gardenRows*gardenColumns {
+		t.Errorf("花畑の花 = %d 本", inside)
+	}
+}
+
+func TestScenery_MushroomsGrowByTrees(t *testing.T) {
+	mushrooms := sceneryOf("mushroom")
+	if len(mushrooms) != mushroomCount {
+		t.Fatalf("きのこの数 = %d, want %d", len(mushrooms), mushroomCount)
+	}
+	for i, mushroom := range mushrooms {
+		nearest := math.Inf(1)
+		for _, tree := range sceneryOf("tree") {
+			nearest = math.Min(nearest, math.Hypot(mushroom.X-tree.X, mushroom.Z-tree.Z))
+		}
+		if nearest < 0.7 || nearest > 1.5 {
+			t.Errorf("きのこ %d と木の距離 = %.2f マス", i, nearest)
+		}
+	}
+}
+
+func TestScenery_EveryKindIsPlaced(t *testing.T) {
+	for kind, want := range map[string]int{"rock": rockCount, "well": 1, "lantern": 6, "barrel": 2, "sign": 3} {
+		if got := len(sceneryOf(kind)); got != want {
+			t.Errorf("%s の数 = %d, want %d", kind, got, want)
+		}
+	}
+	for _, sign := range sceneryOf("sign") {
+		if sign.Text == "" {
+			t.Errorf("文字のない看板がある: %+v", sign)
+		}
+	}
+}
+
+// 大きさのある物どうしが、重なったり埋まったりしない
+func TestScenery_NothingOverlaps(t *testing.T) {
+	radius := map[string]float64{
+		"tree": 0.5, "campfire": 1.0, "well": 1.1, "lantern": 0.3, "barrel": 1.0, "sign": 0.4, "rock": 1.1, "stump": 0.4,
+		"mushroom": 0.15, "flower": 0.1,
+	}
+	items := makeScenery()
+	for i, a := range items {
+		for _, b := range items[:i] {
+			if radius[a.Kind] == 0 || radius[b.Kind] == 0 || a.Kind == "flower" && b.Kind == "flower" {
+				continue // 柵はつながっていて、花は群れで咲く
+			}
+			if d := math.Hypot(a.X-b.X, a.Z-b.Z); d < radius[a.Kind]+radius[b.Kind] {
+				t.Errorf("%s (%.1f, %.1f) と %s (%.1f, %.1f) が重なる", a.Kind, a.X, a.Z, b.Kind, b.X, b.Z)
+			}
+		}
+	}
+}
+
 func TestScenery_CampfireHasRoom(t *testing.T) {
 	fire := sceneryOf("campfire")[0]
 	for _, tree := range sceneryOf("tree") {
 		if d := math.Hypot(tree.X-fire.X, tree.Z-fire.Z); d < 4 {
 			t.Errorf("木が焚き火に近すぎる: %.1f マス", d)
+		}
+	}
+}
+
+// 切り株は焚き火を囲む。開始地点から歩いてくる側は空けておく
+func TestScenery_StumpsSurroundCampfire(t *testing.T) {
+	stumps, fire := sceneryOf("stump"), sceneryOf("campfire")[0]
+	if len(stumps) < 3 {
+		t.Fatalf("切り株の数 = %d", len(stumps))
+	}
+	entrance := math.Atan2(-fire.Z, -fire.X)
+	for i, stump := range stumps {
+		dx, dz := stump.X-fire.X, stump.Z-fire.Z
+		if d := math.Hypot(dx, dz); d < 1.5 || d > 2.2 {
+			t.Errorf("切り株 %d と焚き火の距離 = %.2f マス", i, d)
+		}
+		if turn := math.Abs(math.Remainder(math.Atan2(dz, dx)-entrance, 2*math.Pi)); turn < 0.9 {
+			t.Errorf("切り株 %d が入り口をふさぐ: %.2f ラジアン", i, turn)
+		}
+		for _, other := range stumps[:i] {
+			if d := math.Hypot(stump.X-other.X, stump.Z-other.Z); d < 1.2 {
+				t.Errorf("切り株どうしが近すぎる: %.2f マス", d)
+			}
+		}
+		for _, flower := range sceneryOf("flower") {
+			if d := math.Hypot(stump.X-flower.X, stump.Z-flower.Z); d < 0.55 {
+				t.Errorf("花が切り株 %d に埋まっている: %.2f マス", i, d)
+			}
 		}
 	}
 }
@@ -135,6 +239,17 @@ func TestScenery_KeepsTreasuresAndPathsClear(t *testing.T) {
 	}
 }
 
+// 背の低い物や細い物も、道のまん中には置かない
+func TestScenery_PropsStandBesideThePaths(t *testing.T) {
+	for _, item := range makeScenery() {
+		for _, chest := range treasures {
+			if d := distToPath(item.X, item.Z, chest.X, chest.Z); d < 1.5 {
+				t.Errorf("%s (%.1f, %.1f) が %s への道の上にある: %.1f マス", item.Kind, item.X, item.Z, chest.ID, d)
+			}
+		}
+	}
+}
+
 func TestScenery_RPC(t *testing.T) {
 	get := func(payload string) []sceneryItem {
 		t.Helper()
@@ -153,7 +268,7 @@ func TestScenery_RPC(t *testing.T) {
 		}
 		return res.Items
 	}
-	if got := get(`{"worldId":0}`); len(got) != treeCount+flowerCount+1 {
+	if got := get(`{"worldId":0}`); len(got) != len(makeScenery()) {
 		t.Errorf("最初の部屋の景色 = %d 個", len(got))
 	}
 	if got := get(`{"worldId":5}`); len(got) != 0 {

@@ -9,6 +9,8 @@ export interface SceneryItem {
     scale: number;
     /** 色を変えられる部品 (木なら葉、花なら花びら、焚き火なら炎) の色。#rrggbb */
     color: string;
+    /** 看板の文の名前 */
+    text?: string;
 }
 
 /** 1 種類の飾りの表示。set は今ある物をすべて置き換える */
@@ -19,10 +21,10 @@ export interface SceneryModelView {
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function parseItem(data: unknown): SceneryItem | null {
-    const { kind, x, z, rot, scale, color } = (data ?? {}) as Partial<SceneryItem>;
+    const { kind, x, z, rot, scale, color, text } = (data ?? {}) as Partial<SceneryItem>;
     if (typeof kind !== "string" || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     if (!isFiniteNumber(x) || !isFiniteNumber(z) || !isFiniteNumber(rot) || !isFiniteNumber(scale) || scale <= 0) return null;
-    return { kind, x, z, rot, scale, color };
+    return { kind, x, z, rot, scale, color, ...(typeof text === "string" && { text }) };
 }
 
 /** getScenery RPC の応答から飾りを取り出す。形が違う物は除く */

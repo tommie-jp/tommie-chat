@@ -1,0 +1,17 @@
+ファイル   : barrel.glb
+元の素材   : barrel_large.gltf.glb と box_large.gltf.glb (KayKit : Dungeon Remastered 1.0)
+作者       : Kay Lousberg (https://www.kaylousberg.com)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kaylousberg.itch.io/kaykit-dungeon-remastered
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+ファイル 1 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/addons/kaykit_dungeon_remastered/Assets/gltf/barrel_large.gltf.glb
+  SHA-256  : 9fae6a79056241baf253fe9272dc7a7ddb174e1caf153eb5013c58a596722148
+ファイル 2 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/addons/kaykit_dungeon_remastered/Assets/gltf/box_large.gltf.glb
+  SHA-256  : 6dacda267f04769f8ebbb7e991885785054923ea3d5eb19e833768a911d5b661
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/blob/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/LICENSE.txt
+入手日     : 2027-01-01
+
+変更点     : 樽と木箱を横に並べ、1 つの部品にまとめた
+             テクスチャを 1024x1024 から 256x256 に縮小し、使わないデータを外した

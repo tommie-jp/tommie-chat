@@ -4,6 +4,11 @@ import { ScenerySystem, parseScenery, type SceneryItem } from "../src/ScenerySys
 const tree: SceneryItem = { kind: "tree", x: 10, z: -4.5, rot: 1.2, scale: 3, color: "#5fbf4a" };
 
 describe("parseScenery", () => {
+    test("看板の文の名前は、文字列のときだけ読む", () => {
+        const sign = { kind: "sign", x: 1, z: 2, rot: 0, scale: 1, color: "#ffffff" };
+        expect(parseScenery({ items: [{ ...sign, text: "zombie" }, { ...sign, text: 3 }] })).toEqual([{ ...sign, text: "zombie" }, sign]);
+    });
+
     test("正しい物だけを取り出し、形が違う物は除く", () => {
         const bad = [null, { ...tree, x: "1" }, { ...tree, scale: 0 }, { ...tree, rot: null }, { ...tree, color: "red" }, { ...tree, kind: 3 }];
         expect(parseScenery({ items: [tree, ...bad] })).toEqual([tree]);

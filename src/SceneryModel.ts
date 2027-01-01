@@ -57,7 +57,9 @@ export class SceneryModel implements SceneryModelView {
     }
 
     private async loadParts(): Promise<void> {
-        const { meshes } = await ImportMeshAsync(this.url, this.scene);
+        const { meshes } = await ImportMeshAsync(this.url, this.scene, {
+            pluginOptions: { gltf: { useSRGBBuffers: false } }, // 付けないと、StandardMaterial では画像が暗くなる
+        });
         const parts = meshes.filter((mesh): mesh is Mesh => mesh instanceof Mesh && mesh.getTotalVertices() > 0);
         for (const part of parts) this.preparePart(part);
         for (const mesh of meshes as AbstractMesh[]) if (!parts.includes(mesh as Mesh)) mesh.dispose();
@@ -77,7 +79,8 @@ export class SceneryModel implements SceneryModelView {
 
         const pbr = part.material as PBRMaterial;
         const material = new StandardMaterial(pbr.name, this.scene);
-        material.diffuseColor = pbr.albedoColor.clone(); // 画像のないモデル用。GLB の色は画面の色で書いてある
+        material.diffuseColor = pbr.albedoColor.clone(); // GLB の色は画面の色で書いてある
+        material.diffuseTexture = pbr.albedoTexture; // 画像のないモデルでは null
         material.emissiveColor = GLOW;
         material.specularColor = Color3.Black();
         part.material = material;

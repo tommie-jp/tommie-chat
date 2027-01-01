@@ -34,16 +34,19 @@ import { shootMagicBolt } from "./MagicBolt";
 import { playBattleSound } from "./BattleSound";
 import { showVitals, type Vitals } from "./VitalsDisplay";
 import { playTreasureSound } from "./TreasureSound";
+import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { ScenerySystem } from "./ScenerySystem";
+import { SignView } from "./SignView";
+import { TreasureLabel } from "./TreasureLabel";
 import { showGold } from "./GoldDisplay";
 import { showToast } from "./Toast";
 import { AOIManager } from "./AOIManager";
 import { setupHtmlUI } from "./UIPanel";
 import { setupDebugOverlay } from "./DebugOverlay";
 import { prof } from "./Profiler";
-import { t } from "./i18n";
+import { t, type MessageKey } from "./i18n";
 import { DEFAULT_AVATAR_URL, isAvatarUrl } from "./utils";
 
 /** カメラの初期の向き (-z 方向を見る) */
@@ -870,12 +873,21 @@ export class GameScene {
             () => playTreasureSound(true),
         );
 
-        // 景色（木、花、焚き火。置き場所はサーバーが決める）
+        // 景色（木、焚き火、看板など。置き場所はサーバーが決める）
+        const natureModel = (name: string) => new SceneryModel(this.scene, `/models/nature/${name}.glb`);
+        const playerPosition = () => this.playerBox.position;
         this.scenerySystem = new ScenerySystem(
             {
-                tree: new SceneryModel(this.scene, "/models/nature/tree_oak.glb"),
-                flower: new SceneryModel(this.scene, "/models/nature/flower.glb"),
-                campfire: new CampfireView(this.scene, new SceneryModel(this.scene, "/models/nature/campfire.glb")),
+                tree: natureModel("tree_oak"),
+                flower: natureModel("flower"),
+                campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
+                sign: new SignView(
+                    this.scene, natureModel("sign"), (anchor) => new TreasureLabel(this.scene, anchor),
+                    (name) => t(`sign.${name}` as MessageKey), playerPosition,
+                ),
+                ...Object.fromEntries(
+                    ["stump", "rock", "mushroom", "fence", "lantern", "well", "barrel"].map((name) => [name, natureModel(name)]),
+                ),
             },
             (worldId) => this.nakama.getScenery(worldId),
         );

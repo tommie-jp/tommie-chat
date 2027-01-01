@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"slices"
 
 	"github.com/heroiclabs/nakama-common/runtime"
 )
@@ -20,9 +21,10 @@ type sceneryItem struct {
 	Kind  string  `json:"kind"` // 画面側の ScenerySystem が知っている種類
 	X     float64 `json:"x"`
 	Z     float64 `json:"z"`
-	Rot   float64 `json:"rot"`   // 縦の軸まわりの向き (ラジアン)
-	Scale float64 `json:"scale"` // 元のモデルに対する倍率
-	Color string  `json:"color"` // 木なら葉、花なら花びら、焚き火なら炎の色
+	Rot   float64 `json:"rot"`            // 縦の軸まわりの向き (ラジアン)
+	Scale float64 `json:"scale"`          // 元のモデルに対する倍率
+	Color string  `json:"color"`          // 木なら葉、花なら花びら、焚き火なら炎の色。色を変えられない物は noTint
+	Text  string  `json:"text,omitempty"` // 看板の文の名前。文そのものは画面側が言語ごとに持つ
 }
 
 const (
@@ -38,19 +40,68 @@ const (
 	blossomCount = 4 // 桜色の木。うち 1 本は firstBlossom
 
 	flowerCount    = 60
-	flowersByFire  = 3   // 焚き火のそばの花の株。残りは木の根元
+	flowersByFire  = 3   // 焚き火のそばの花の株。残りは木の根元。花畑の花は別に数える
 	flowerMinScale = 1.7 // 元の高さは 0.29 マス
 	flowerMaxScale = 2.5
 	flowerGap      = 0.3
+	flowerRoom     = 1.3 // 切り株や看板など、ほかの物の中心から空ける幅
+
+	stumpDist  = 1.8 // 焚き火からの距離
+	stumpScale = 2.2
+
+	// 花畑。柵 2 枚分の四角で、中に花を並べる
+	gardenX       = -11.5
+	gardenZ       = -17.0
+	gardenRows    = 3
+	gardenColumns = 5
+	fenceLength   = 2.0 // 柵 1 枚の長さ。元のモデルは 1 マス
+
+	mushroomCount    = 18
+	mushroomNear     = 0.8 // 木の中心からの距離
+	mushroomFar      = 1.2
+	mushroomMinScale = 1.8 // 元の高さは 0.25 マス
+	mushroomMaxScale = 2.6
+
+	rockCount    = 16
+	rockMinScale = 1.2 // 元の高さは 0.26 マス
+	rockMaxScale = 2.2
+	rockNear     = 11.0 // 開始地点から、これより内側には置かない
+	rockGap      = 4.0
+	rockPropRoom = 2.5
+
+	signFacing = 3.14 // 看板の文の側を、開始地点から来る人へ向ける
+
+	noTint = "#ffffff"
 )
 
 var (
 	treeGreens   = []string{"#5fbf4a", "#4aa043", "#2f7d3a"}
 	flowerColors = []string{"#e0443e", "#f5c93b", "#9a6bd8"}
+	mushroomCaps = []string{"#d9433a", "#c98a4b"}
+	rockGrays    = []string{"#9a9ca0", "#84878c", "#a9a69c"}
 
 	// campfire と firstBlossom は、ログインした直後の画面に入る所に置く (画面は z の小さいほうを向く)
 	campfire     = sceneryItem{Kind: "campfire", X: -4, Z: -7, Scale: 2.4, Color: "#ff7a2a"}
 	firstBlossom = sceneryItem{Kind: "tree", X: -2.5, Z: -14.5, Rot: 0.6, Scale: 3.4, Color: blossomColor}
+
+	// stumpAngles は、焚き火から見た切り株の方角。開始地点から歩いてくる側を空けて囲む
+	stumpAngles = []float64{2.2, 3.25, -1.15, -0.1}
+
+	// props は、置く場所を 1 つずつ決めた物。焚き火の奥に井戸、宝箱への道沿いに街灯、分かれ道に看板
+	props = []sceneryItem{
+		{Kind: "well", X: -8, Z: -12, Rot: 0.5, Scale: 2.6, Color: noTint},
+		{Kind: "barrel", X: -11, Z: -12.5, Rot: 0.3, Scale: 0.5, Color: noTint},
+		{Kind: "barrel", X: 22.5, Z: -24.5, Rot: 2.6, Scale: 0.5, Color: noTint},
+		{Kind: "lantern", X: -1, Z: -11, Rot: 1.2, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: -7.5, Z: -4, Rot: 2.6, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: 1.2, Z: -20, Rot: 1.2, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: 11.5, Z: -18.5, Rot: 1.2, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: 22, Z: -21, Rot: 1.2, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: -0.5, Z: 10, Rot: 3.1, Scale: 0.7, Color: noTint},
+		{Kind: "sign", X: -0.3, Z: -8, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "treasure"},
+		{Kind: "sign", X: -1.2, Z: -5.2, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "campfire"},
+		{Kind: "sign", X: 11.8, Z: -29.5, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "zombie"},
+	}
 )
 
 // 宝箱までの道と、宝箱や焚き火の周りに空ける幅 (マス)。ゾンビのいる箱は、ゾンビが動く範囲も空ける
@@ -65,7 +116,90 @@ var scenery = makeScenery()
 func makeScenery() []sceneryItem {
 	rng := rand.New(rand.NewPCG(scenerySeed, 0))
 	trees := makeTrees(rng)
-	return append(append([]sceneryItem{campfire}, trees...), makeFlowers(rng, trees)...)
+	placed := slices.Concat(props, makeStumps(), makeFences())
+	flowers := makeFlowers(rng, trees, placed)
+	mushrooms := makeMushrooms(rng, trees, flowers)
+	rocks := makeRocks(rng, trees, placed)
+	return slices.Concat([]sceneryItem{campfire}, trees, placed, flowers, makeGarden(rng), mushrooms, rocks)
+}
+
+func makeStumps() []sceneryItem {
+	stumps := make([]sceneryItem, 0, len(stumpAngles))
+	for _, angle := range stumpAngles {
+		stumps = append(stumps, sceneryItem{
+			Kind: "stump", X: round2(campfire.X + stumpDist*math.Cos(angle)), Z: round2(campfire.Z + stumpDist*math.Sin(angle)),
+			Rot: round2(angle), Scale: stumpScale, Color: noTint,
+		})
+	}
+	return stumps
+}
+
+// makeFences は、花畑の四方に柵を 2 枚ずつ立てる。開始地点の側の 1 枚は、入り口として省く
+func makeFences() []sceneryItem {
+	fences := []sceneryItem{}
+	for _, side := range []float64{-1, 1} {
+		for _, half := range []float64{-0.5, 0.5} {
+			along, edge := half*fenceLength, side*fenceLength
+			fence := sceneryItem{Kind: "fence", X: gardenX + edge, Z: gardenZ + along, Rot: round2(math.Pi / 2), Scale: fenceLength, Color: noTint}
+			fences = append(fences, fence)
+			if side > 0 && half > 0 {
+				continue
+			}
+			fence.X, fence.Z, fence.Rot = gardenX+along, gardenZ+edge, 0
+			fences = append(fences, fence)
+		}
+	}
+	return fences
+}
+
+// makeGarden は、花畑の花を色ごとの列に並べる
+func makeGarden(rng *rand.Rand) []sceneryItem {
+	flowers := make([]sceneryItem, 0, gardenRows*gardenColumns)
+	for row := range gardenRows {
+		for column := range gardenColumns {
+			flowers = append(flowers, sceneryItem{
+				Kind: "flower", X: round2(gardenX + (float64(column)-(gardenColumns-1)/2.0)*0.65 + between(rng, -0.1, 0.1)),
+				Z:   round2(gardenZ + (float64(row)-(gardenRows-1)/2.0)*1.1 + between(rng, -0.1, 0.1)),
+				Rot: round2(between(rng, 0, 2*math.Pi)), Scale: round2(between(rng, flowerMinScale, flowerMaxScale)),
+				Color: flowerColors[row%len(flowerColors)],
+			})
+		}
+	}
+	return flowers
+}
+
+// makeMushrooms は、木の根元に、花を避けてきのこを生やす。幹に隠れないよう、最初の画面から見て手前の側にする
+func makeMushrooms(rng *rand.Rand, trees, flowers []sceneryItem) []sceneryItem {
+	mushrooms := make([]sceneryItem, 0, mushroomCount)
+	for len(mushrooms) < mushroomCount {
+		tree, angle, dist := trees[rng.IntN(len(trees))], between(rng, 0, math.Pi), between(rng, mushroomNear, mushroomFar)
+		x, z := round2(tree.X+dist*math.Cos(angle)), round2(tree.Z+dist*math.Sin(angle))
+		if !isApart(flowers, x, z, 0.4) || !isApart(mushrooms, x, z, 0.5) {
+			continue
+		}
+		mushrooms = append(mushrooms, sceneryItem{
+			Kind: "mushroom", X: x, Z: z, Rot: round2(between(rng, 0, 2*math.Pi)),
+			Scale: round2(between(rng, mushroomMinScale, mushroomMaxScale)), Color: mushroomCaps[rng.IntN(len(mushroomCaps))],
+		})
+	}
+	return mushrooms
+}
+
+// makeRocks は、木のある範囲の空いた所に岩を散らす
+func makeRocks(rng *rand.Rand, trees, placed []sceneryItem) []sceneryItem {
+	rocks := make([]sceneryItem, 0, rockCount)
+	for len(rocks) < rockCount {
+		dist, angle := math.Sqrt(between(rng, rockNear*rockNear, treeFar*treeFar)), between(rng, 0, 2*math.Pi)
+		x, z := round2(dist*math.Cos(angle)), round2(dist*math.Sin(angle))
+		if !isTreeRoom(trees, x, z) || !isApart(rocks, x, z, rockGap) || !isApart(placed, x, z, rockPropRoom) {
+			continue
+		}
+		rocks = append(rocks, sceneryItem{
+			Kind: "rock", X: x, Z: z, Rot: round2(between(rng, 0, 2*math.Pi)),
+			Scale: round2(between(rng, rockMinScale, rockMaxScale)), Color: rockGrays[rng.IntN(len(rockGrays))],
+		})
+	}
+	return rocks
 }
 
 func makeTrees(rng *rand.Rand) []sceneryItem {
@@ -92,19 +226,19 @@ func makeTrees(rng *rand.Rand) []sceneryItem {
 }
 
 // makeFlowers は、同じ色の花を 3〜7 本ずつ、焚き火のそばと木の根元にまとめて植える
-func makeFlowers(rng *rand.Rand, trees []sceneryItem) []sceneryItem {
+func makeFlowers(rng *rand.Rand, trees, placed []sceneryItem) []sceneryItem {
 	flowers := make([]sceneryItem, 0, flowerCount)
 	for clump := 0; len(flowers) < flowerCount; clump++ {
 		center, near, far := trees[rng.IntN(len(trees))], 0.9, 1.7
 		if clump < flowersByFire {
-			center, near, far = campfire, 2.0, 2.8
+			center, near, far = campfire, 2.6, 3.3
 		}
 		color := flowerColors[clump%len(flowerColors)]
 		side := between(rng, 0, 2*math.Pi)
 		for range 3 + rng.IntN(5) {
 			angle, dist := side+between(rng, -0.5, 0.5), between(rng, near, far)
 			x, z := round2(center.X+dist*math.Cos(angle)), round2(center.Z+dist*math.Sin(angle))
-			if len(flowers) == flowerCount || !isApart(flowers, x, z, flowerGap) {
+			if len(flowers) == flowerCount || !isApart(flowers, x, z, flowerGap) || !isApart(placed, x, z, flowerRoom) {
 				continue
 			}
 			flowers = append(flowers, sceneryItem{

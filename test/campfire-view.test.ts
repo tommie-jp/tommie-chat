@@ -1,4 +1,4 @@
-import { FreeCamera, NullEngine, Scene, Vector3, type Mesh } from "@babylonjs/core";
+import { FreeCamera, NullEngine, Scene, Vector3 } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CampfireView } from "../src/CampfireView";
 import type { SceneryItem } from "../src/ScenerySystem";
@@ -8,7 +8,11 @@ const fire: SceneryItem = { kind: "campfire", x: -6, z: -7, rot: 0, scale: 2, co
 describe("CampfireView", () => {
     let engine: NullEngine;
     let scene: Scene;
+    const wood = { set: vi.fn() };
+    const sound = { setVolume: vi.fn() };
+    const player = { x: 0, z: 0 };
     beforeEach(() => {
+        vi.clearAllMocks();
         vi.useFakeTimers({ toFake: ["performance"] });
         engine = new NullEngine();
         scene = new Scene(engine);
@@ -16,43 +20,47 @@ describe("CampfireView", () => {
     });
     afterEach(() => { vi.useRealTimers(); engine.dispose(); });
 
-    const wood = { set: vi.fn() };
-    const flame = () => scene.getMeshByName("campfireFlame") as Mesh;
-    const matrices = () => [...flame()._thinInstanceDataStorage.matrixData!];
+    const volumeAt = (x: number, z: number) => {
+        Object.assign(player, { x, z });
+        vi.advanceTimersByTime(1000);
+        scene.render();
+        return sound.setVolume.mock.lastCall![0] as number;
+    };
 
-    test("薪と石に加えて、火の数だけ炎を出す。描画は 1 回で済ませる", () => {
-        const view = new CampfireView(scene, wood);
-        view.set([fire, { ...fire, x: 5 }]);
-        expect(wood.set).toHaveBeenLastCalledWith([fire, { ...fire, x: 5 }]);
-        expect(scene.meshes).toHaveLength(1);
-        expect(flame().thinInstanceCount % 2).toBe(0);
-        for (const at of flame().thinInstanceGetWorldMatrices().slice(0, flame().thinInstanceCount / 2)) {
-            expect(Vector3.Distance(at.getTranslation(), new Vector3(-6, 0, -7))).toBeLessThan(1);
-        }
-        expect(flame().isPickable).toBe(false);
+    test("薪と石に、炎を足して出す", () => {
+        new CampfireView(scene, wood, sound, () => player).set([fire]);
+        expect(wood.set).toHaveBeenLastCalledWith([fire]);
+        expect(scene.getMeshByName("campfireFlame")?.isEnabled()).toBe(true);
     });
 
-    test("炎は時間でゆれるが、根元の場所は動かない", () => {
-        new CampfireView(scene, wood).set([fire]);
-        scene.render();
-        const before = matrices();
-        vi.advanceTimersByTime(130);
-        scene.render();
-        const after = matrices();
-        expect(after).not.toEqual(before);
-        expect(after.slice(12, 15)).toEqual(before.slice(12, 15));
+    test("音は近いほど大きく、離れると止まる", () => {
+        new CampfireView(scene, wood, sound, () => player).set([fire]);
+        const [beside, near, far] = [volumeAt(-6, -6), volumeAt(-6, 0), volumeAt(20, 20)];
+        expect(beside).toBe(1);
+        expect(near).toBeGreaterThan(0);
+        expect(near).toBeLessThan(beside);
+        expect(far).toBe(0);
     });
 
-    test("火がなくなったら炎を消し、計算も止める", () => {
-        const view = new CampfireView(scene, wood);
-        view.set([]);
-        expect(scene.meshes).toHaveLength(0); // 火がない部屋では何も作らない
+    test("焚き火がいくつあっても、いちばん近い火の音だけを聞かせる", () => {
+        new CampfireView(scene, wood, sound, () => player).set([{ ...fire, x: 50 }, fire]);
+        expect(volumeAt(-6, -7)).toBe(1);
+    });
+
+    test("音の大きさは、毎フレームではなく間を置いて変える", () => {
+        new CampfireView(scene, wood, sound, () => player).set([fire]);
+        volumeAt(0, 0);
+        sound.setVolume.mockClear();
+        for (let i = 0; i < 5; i++) { vi.advanceTimersByTime(16); scene.render(); }
+        expect(sound.setVolume).not.toHaveBeenCalled();
+    });
+
+    test("火がなくなったら音を止め、計算も止める", () => {
+        const view = new CampfireView(scene, wood, sound, () => player);
         view.set([fire]);
         expect(scene.onBeforeRenderObservable.hasObservers()).toBe(true);
         view.set([]);
-        expect(flame().isEnabled()).toBe(false);
+        expect(sound.setVolume).toHaveBeenLastCalledWith(0);
         expect(scene.onBeforeRenderObservable.hasObservers()).toBe(false);
-        view.set([fire]);
-        expect(flame().isEnabled()).toBe(true);
     });
 });

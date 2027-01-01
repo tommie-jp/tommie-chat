@@ -90,6 +90,20 @@ describe("SceneryModel", () => {
         expect(shown()).toHaveLength(0);
     });
 
+    test.each(["lantern", "well", "barrel"])("画像のあるモデル %s は、画像を引き継いで 1 回で描く", async (name) => {
+        await new SceneryModel(scene, `/models/nature/${name}.glb`).set([green, pink]);
+        expect(shown()).toHaveLength(1);
+        expect((shown()[0].material as StandardMaterial).diffuseTexture).not.toBeNull();
+    });
+
+    test.each([["stump", 2], ["rock", 1], ["mushroom", 2], ["fence", 1], ["sign", 3]])("%s は、%i 回の描画で地面の上に立つ", async (name, parts) => {
+        await new SceneryModel(scene, `/models/nature/${name}.glb`).set([green]);
+        expect(shown()).toHaveLength(parts);
+        const lowest = Math.min(...shown().map((m) => m.getBoundingInfo().boundingBox.minimumWorld.y));
+        expect(lowest).toBeCloseTo(0, 2);
+        expect(shown().some((m) => m.material?.name === "tint")).toBe(name === "rock" || name === "mushroom");
+    });
+
     test("読み込めなければ警告を出し、次に置くときにやり直す", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         mocks.importMesh.mockRejectedValueOnce(new Error("404"));
