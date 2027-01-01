@@ -1,7 +1,8 @@
 import { Color3, Mesh, VertexData, type Ray, type Scene, type StandardMaterial } from "@babylonjs/core";
 import { createKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
 import { pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
-import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
+import type { SeeThroughModels } from "./SeeThroughView";
+import type { SceneryItem } from "./ScenerySystem";
 
 /** Kenney の Nature Kit の 329 個を 1 つにまとめた物。入手元とライセンスは、同じ場所の .LICENSE.txt */
 const KIT_URL = "/models/nature/nature_kit.glb";
@@ -23,13 +24,15 @@ export interface KitPart {
 }
 
 /** 何種類ものモデルを 1 つにまとめた GLB (Nature Kit など) の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
-export class NatureKitView implements SceneryModelView {
+export class NatureKitView implements SeeThroughModels {
     private loading: Promise<Map<string, KitShape>> | null = null;
     private material: StandardMaterial | null = null;
     private placed: readonly KitPart[] = [];
     private items: readonly SceneryItem[] = [];
     private shapes: Map<string, KitShape> | null = null;
     private setSeq = 0;
+    /** takeOut で、まとめたメッシュから抜き出してある物 */
+    private readonly takenOut = new Map<SceneryItem, Mesh>();
 
     constructor(
         private readonly scene: Scene,
@@ -70,7 +73,39 @@ export class NatureKitView implements SceneryModelView {
         }
     }
 
+    /** 出している item を、まとめたメッシュから抜き出し、それだけのメッシュにする。もともと 1 個だけのメッシュなら、そのまま返す */
+    takeOut(item: SceneryItem): readonly Mesh[] {
+        const part = this.partOf(item);
+        if (part.items.length === 1) return [part.mesh];
+        const mesh = this.takenOut.get(item) ?? this.createMesh([item], this.shapes!);
+        this.takenOut.set(item, mesh);
+        this.redraw(part);
+        return [mesh];
+    }
+
+    /** takeOut した item を、まとめたメッシュへ戻す */
+    putBack(item: SceneryItem): void {
+        const mesh = this.takenOut.get(item);
+        if (!mesh) return;
+        mesh.dispose();
+        this.takenOut.delete(item);
+        this.redraw(this.partOf(item));
+    }
+
+    private partOf(item: SceneryItem): KitPart {
+        const part = this.placed.find(({ items }) => items.includes(item));
+        if (!part) throw new Error(`NatureKitView: 出していない物です: ${item.model}`);
+        return part;
+    }
+
+    /** 抜き出した物を除いて、まとめたメッシュを描き直す。頂点はそのままで、面の番号だけを変える */
+    private redraw({ mesh, items }: KitPart): void {
+        mesh.updateIndices(mergeIndices(items, this.shapes!, (item) => this.takenOut.has(item)));
+    }
+
     private clear(): void {
+        for (const mesh of this.takenOut.values()) mesh.dispose();
+        this.takenOut.clear();
         for (const { mesh } of this.placed) mesh.dispose();
         this.placed = [];
         this.items = [];
@@ -112,6 +147,21 @@ function isLeafColor(colors: ArrayLike<number>, at: number): boolean {
         Math.abs(colors[at] - r) < SAME_COLOR && Math.abs(colors[at + 1] - g) < SAME_COLOR && Math.abs(colors[at + 2] - b) < SAME_COLOR);
 }
 
+/** まとめた形の、面の番号。isHidden の物は、長さを変えずに、つぶれた (見えない) 面にする */
+function mergeIndices(items: readonly SceneryItem[], shapes: Map<string, KitShape>, isHidden: (item: SceneryItem) => boolean = () => false): Uint32Array {
+    const ownShapes = items.map((item) => shapes.get(item.model!)!);
+    const merged = new Uint32Array(ownShapes.reduce((sum, { indices }) => sum + indices.length, 0));
+    let [at, firstVertex] = [0, 0];
+    ownShapes.forEach(({ indices, positions }, n) => {
+        if (!isHidden(items[n])) {
+            for (let i = 0; i < indices.length; i++) merged[at + i] = firstVertex + indices[i];
+        }
+        at += indices.length;
+        firstVertex += positions.length / 3;
+    });
+    return merged;
+}
+
 /** 1 個ずつの大きさ・向き・場所・色を焼き込み、1 つの形にまとめる */
 function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>): VertexData {
     const placed = items.map((item) => ({ item, shape: shapes.get(item.model!)! }));
@@ -119,15 +169,12 @@ function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>
     const positions = new Float32Array(vertexCount * 3);
     const normals = new Float32Array(vertexCount * 3);
     const colors = new Float32Array(vertexCount * 4);
-    const indices = new Uint32Array(placed.reduce((sum, { shape }) => sum + shape.indices.length, 0));
     let vertex = 0;
-    let index = 0;
     for (const { item, shape } of placed) {
         const [sin, cos] = [Math.sin(item.rot), Math.cos(item.rot)];
         const { r, g, b } = Color3.FromHexString(item.color);
         const tint = [r, g, b, 1];
         const isTree = item.kind === "tree"; // 木は、色を掛けると幹まで変わり、暗くしかならないので、葉の色を置き換える
-        for (let i = 0; i < shape.indices.length; i++) indices[index++] = vertex + shape.indices[i];
         for (let i = 0; i < shape.positions.length; i += 3) {
             const at = vertex * 3;
             const [x, z] = [shape.positions[i] * item.scale, shape.positions[i + 2] * item.scale];
@@ -147,6 +194,6 @@ function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>
         }
     }
     const data = new VertexData();
-    Object.assign(data, { positions, normals, colors, indices });
+    Object.assign(data, { positions, normals, colors, indices: mergeIndices(items, shapes) });
     return data;
 }

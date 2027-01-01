@@ -2,7 +2,8 @@ import {
     Color3, ImportMeshAsync, Matrix, Mesh, PBRMaterial, Quaternion, StandardMaterial, Vector3, VertexBuffer, type AbstractMesh, type Ray, type Scene,
 } from "@babylonjs/core";
 import { createPickShape, pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
-import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
+import type { SeeThroughModels } from "./SeeThroughView";
+import type { SceneryItem } from "./ScenerySystem";
 
 /** 1 個ずつ色を変える部品の、GLB の中での材質名 */
 const TINT_MATERIAL = "tint";
@@ -13,10 +14,10 @@ const UP = Vector3.Up();
 const REGION_SIZE = 100;
 
 /** 1 種類の飾り。GLB を 1 回だけ読み、近くの物は、いくつ置いても部品の数だけの描画で済ませる (thin instance) */
-export class SceneryModel implements SceneryModelView {
+export class SceneryModel implements SeeThroughModels {
     /** GLB の部品。複製の元にするだけで、これ自体は描かない */
-    private parts: Mesh[] = [];
-    private meshes: Mesh[] = [];
+    private sources: Mesh[] = [];
+    private placed: readonly { items: readonly SceneryItem[]; meshes: readonly Mesh[] }[] = [];
     private shape: PickShape | undefined;
     private loading: Promise<void> | null = null;
     private items: readonly SceneryItem[] = [];
@@ -25,7 +26,26 @@ export class SceneryModel implements SceneryModelView {
         private readonly scene: Scene,
         /** 素材の入手元とライセンスは、同じ場所の .LICENSE.txt */
         private readonly url: string,
+        /** まとめる広さ。null なら、まとめずに 1 個ずつ描く。SeeThroughView で透かす物は null にする */
+        private readonly regionSize: number | null = REGION_SIZE,
     ) {}
+
+    get parts(): SeeThroughModels["parts"] {
+        return this.placed;
+    }
+
+    shapeOf(): PickShape | undefined {
+        return this.shape;
+    }
+
+    /** 1 個ずつ描いているときだけ使える */
+    takeOut(item: SceneryItem): readonly Mesh[] {
+        const part = this.placed.find(({ items }) => items.includes(item));
+        if (part?.items.length !== 1) throw new Error(`SceneryModel: 1 個ずつ描いていない物は抜き出せません: ${item.kind}`);
+        return part.meshes;
+    }
+
+    putBack(): void { /* 抜き出していないので、戻す物もない */ }
 
     /** 今ある物をすべて置き換える。GLB は、初めて置くときに読み込む */
     async set(items: readonly SceneryItem[]): Promise<void> {
@@ -48,8 +68,8 @@ export class SceneryModel implements SceneryModelView {
     }
 
     private place(): void {
-        for (const mesh of this.meshes) mesh.dispose();
-        this.meshes = groupByRegion(this.items).flatMap((items) => this.createRegion(items));
+        for (const mesh of this.placed.flatMap(({ meshes }) => meshes)) mesh.dispose();
+        this.placed = groupByRegion(this.items, this.regionSize).map((items) => ({ items, meshes: this.createRegion(items) }));
     }
 
     private createRegion(items: readonly SceneryItem[]): Mesh[] {
@@ -62,7 +82,7 @@ export class SceneryModel implements SceneryModelView {
             const { r, g, b } = Color3.FromHexString(item.color);
             colors.set([r, g, b, 1], i * 4);
         });
-        return this.parts.map((part) => {
+        return this.sources.map((part) => {
             const mesh = part.clone(part.name);
             mesh.makeGeometryUnique(); // 置き場所は形と一緒に持たれるので、区画どうしで形を共有できない
             mesh.thinInstanceSetBuffer("matrix", matrices, 16);
@@ -86,7 +106,7 @@ export class SceneryModel implements SceneryModelView {
         }
         for (const pbr of materials.keys()) pbr.dispose();
         for (const mesh of meshes as AbstractMesh[]) if (!parts.includes(mesh as Mesh)) mesh.dispose();
-        this.parts = parts;
+        this.sources = parts;
         this.shape = createPickShape(parts.map((part) => ({
             positions: part.getVerticesData(VertexBuffer.PositionKind) ?? [], indices: part.getIndices() ?? [],
         })));
@@ -118,10 +138,11 @@ export class SceneryModel implements SceneryModelView {
     }
 }
 
-function groupByRegion(items: readonly SceneryItem[]): SceneryItem[][] {
+function groupByRegion(items: readonly SceneryItem[], regionSize: number | null): SceneryItem[][] {
+    if (regionSize === null) return items.map((item) => [item]);
     const regions = new Map<string, SceneryItem[]>();
     for (const item of items) {
-        const key = `${Math.round(item.x / REGION_SIZE)},${Math.round(item.z / REGION_SIZE)}`;
+        const key = `${Math.round(item.x / regionSize)},${Math.round(item.z / regionSize)}`;
         const region = regions.get(key);
         if (region) region.push(item);
         else regions.set(key, [item]);

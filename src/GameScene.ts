@@ -42,8 +42,8 @@ import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
 import { nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
-import { ITEMS_URL, NatureKitView } from "./NatureKitView";
-import { TownView } from "./TownView";
+import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
+import { SeeThroughView } from "./SeeThroughView";
 import { GroundTileSystem } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
@@ -95,6 +95,8 @@ const BUILD_GRID_Y = 0.035;
 
 /** 木をまとめて描く区画の大きさ (マス)。木は部屋の全面に 50 マスおきに立つ */
 const TREE_REGION_SIZE = 100;
+/** 木や崖は、アバターの 4 か所 (頭・胸・左右の端) のうち、これだけ隠れたら透かす。細い幹や柵では透かさない */
+const MOSTLY_HIDDEN = 3;
 /** 看板の文と、見本市の物の名前を出す距離 (マス) */
 const SIGN_READ_DISTANCE = 5.5; // 看板は幅 8 マスの道の脇に立つので、道のまん中を歩いても読めるようにする
 const SAMPLE_READ_DISTANCE = 2.5;
@@ -917,20 +919,23 @@ export class GameScene {
         );
 
         // 景色（木、焚き火、看板など。置き場所はサーバーが決める）
-        const natureModel = (name: string) => new SceneryModel(this.scene, `/models/nature/${name}.glb`);
+        const natureUrl = (name: string) => `/models/nature/${name}.glb`;
+        const natureModel = (name: string) => new SceneryModel(this.scene, natureUrl(name));
         const playerPosition = () => this.playerBox.position;
+        const seeThroughModel = (name: string) => new SeeThroughView(this.scene, new SceneryModel(this.scene, natureUrl(name), null), playerPosition);
         const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
         const sceneryKinds = new SceneryKinds({
-            tree: new NatureKitView(this.scene, undefined, TREE_REGION_SIZE),
-            oak: natureModel("tree_oak"), // 見本市だけで使う
+            tree: new SeeThroughView(this.scene, new NatureKitView(this.scene, undefined, TREE_REGION_SIZE), playerPosition, MOSTLY_HIDDEN),
+            oak: seeThroughModel("tree_oak"), // 見本市だけで使う
+            well: seeThroughModel("well"),
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
-            kit: new NatureKitView(this.scene),
+            kit: new SeeThroughView(this.scene, new NatureKitView(this.scene), playerPosition, MOSTLY_HIDDEN),
             item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
-            town: new TownView(this.scene, playerPosition),
+            town: new SeeThroughView(this.scene, new NatureKitView(this.scene, TOWN_URL, null), playerPosition),
             tile: new NatureKitView(this.scene, TILES_URL), // 見本市だけで使う。地面に敷く分は GroundTileView が描く
             chest: new SceneryModel(this.scene, TREASURE_MODEL_URL), // 見本市だけで使う。取れる宝箱は TreasureBox が描く
             ...Object.fromEntries(
-                ["flower", "sign", "stump", "rock", "mushroom", "fence", "lantern", "well", "barrel"].map((name) => [name, natureModel(name)]),
+                ["flower", "sign", "stump", "rock", "mushroom", "fence", "lantern", "barrel"].map((name) => [name, natureModel(name)]),
             ),
         });
         this.scenerySystem = new ScenerySystem(
