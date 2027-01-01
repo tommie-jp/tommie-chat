@@ -81,7 +81,7 @@ const MAGIC_REACH = 8;
 const MAGIC_COST = 10;
 const MAGIC_INTERVAL_MS = 1000;
 
-/** 地面の色。地面に敷くタイルの草も、この色で塗る (タイルの端が目立たないようにする) */
+/** 下の地面の色。タイルの草もこの色で塗り、タイルを読み込む前と後で色が変わらないようにする */
 const GROUND_COLOR = "#a2d897";
 const GROUND_LINE_COLOR = "#8ec984";
 /** 足元に出す印の高さ。地面に敷くタイルの草の面 (0.03) より上、自分の足元の台の上面 (0.06) より下 */
@@ -149,6 +149,7 @@ export class GameScene {
     // ===== 地面 =====
     private ground!: Mesh;
     private gridMaterial!: GridMaterial;
+    private isGroundCovered = false;
     // ===== 地面ブロック =====
     chunks = new Map<string, { cells: Uint8Array; hash: bigint }>();
     private dbHashes = new Map<string, string>();
@@ -817,6 +818,13 @@ export class GameScene {
         }
         this.ground.material = this.gridMaterial;
         this.ground.freezeWorldMatrix();
+        this.setGroundCovered(this.isGroundCovered);
+    }
+
+    /** タイルが全面を覆っている間は、下の平面を描かない (二重に塗らない)。isVisible を使わないのは、クリックの判定に平面を残すため */
+    private setGroundCovered(isCovered: boolean): void {
+        this.isGroundCovered = isCovered;
+        this.ground.visibility = isCovered ? 0 : 1;
     }
 
     private createObjects(): void {
@@ -914,7 +922,10 @@ export class GameScene {
         new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
-        this.groundTileSystem = new GroundTileSystem(new GroundTileView(this.scene, GROUND_COLOR), (worldId) => this.nakama.getGroundTiles(worldId));
+        this.groundTileSystem = new GroundTileSystem(
+            new GroundTileView(this.scene, () => this.currentWorldSize, GROUND_COLOR, (isCovered) => this.setGroundCovered(isCovered)),
+            (worldId) => this.nakama.getGroundTiles(worldId),
+        );
 
         // ゾンビ（位置も HP もサーバーが決める）
         this.zombieSystem = new ZombieSystem(

@@ -1,6 +1,7 @@
 import { Color3, Mesh, VertexData, type Scene, type StandardMaterial } from "@babylonjs/core";
+import { DefaultGroundLayer } from "./DefaultGroundLayer";
 import type { GroundTile, GroundTiles, GroundTileViewLike } from "./GroundTiles";
-import { createKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
+import { createFlatKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
 import { CHUNK_SIZE } from "./WorldConstants";
 
 /** Kenney の Nature Kit の地面 29 個を、並べて敷けるように形を変えた物。入手元と変更点は、同じ場所の .LICENSE.txt */
@@ -11,28 +12,34 @@ const KIT_GRASS = Color3.FromHexString("#6cbf55");
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
 
-/** 地面に敷いたタイルの表示。種類が多くても描画回数が増えないよう、チャンクごとに 1 つのメッシュにまとめる */
+/** 地面のタイルの表示。敷いたタイルはチャンクごとに 1 つのメッシュにまとめ、残りは部屋の全面をデフォルトのタイルで埋める */
 export class GroundTileView implements GroundTileViewLike {
     private loading: Promise<Map<string, KitShape>> | null = null;
     private material: StandardMaterial | null = null;
     private meshes: Mesh[] = [];
     private setSeq = 0;
     private readonly grass: Color3 | null;
+    private readonly defaultLayer: DefaultGroundLayer;
 
     constructor(
         private readonly scene: Scene,
+        /** 今いる部屋の一辺の長さ (マス)。デフォルトのタイルを、この広さに敷き詰める */
+        private readonly getRoomSize: () => number,
         /** 草を塗る色 (#rrggbb)。下の地面と同じ色にすると、タイルの端が目立たない。省くと GLB の色のまま */
         grassColor?: string,
+        /** 部屋の全面をタイルで覆ったら true、覆わなくなったら false で呼ぶ。下の平面を描かずに済ませるために使う */
+        private readonly onCover: (isCovered: boolean) => void = () => {},
         /** 色を頂点に持つ GLB。1 マス四方の部品の名前が、タイルの model になる */
         private readonly url: string = TILES_URL,
     ) {
         this.grass = grassColor === undefined ? null : Color3.FromHexString(grassColor);
+        this.defaultLayer = new DefaultGroundLayer(scene);
     }
 
     /** 今あるタイルをすべて置き換える。GLB は、初めて敷くときに 1 回だけ読み込む */
     async set(ground: GroundTiles): Promise<void> {
         const seq = ++this.setSeq;
-        if (ground.tiles.length === 0) {
+        if (ground.tiles.length === 0 && ground.defaultTile === null) {
             this.clear();
             return;
         }
@@ -41,7 +48,9 @@ export class GroundTileView implements GroundTileViewLike {
             const shapes = await this.loading;
             if (seq !== this.setSeq) return; // 待つ間に敷き直された
             this.clear();
-            this.meshes = groupByChunk(ground, shapes).map((tiles) => this.createMesh(tiles, ground.tileSize, shapes));
+            const chunks = groupByChunk(ground, shapes);
+            this.meshes = chunks.map((tiles) => this.createMesh(tiles, ground.tileSize, shapes));
+            this.setDefault(ground, chunks.flat(), shapes);
         } catch (e) {
             console.warn(`GroundTileView: ${this.url} を読み込めないため、敷きません:`, e);
             this.loading = null; // 次に敷くときにやり直す
@@ -51,12 +60,31 @@ export class GroundTileView implements GroundTileViewLike {
     private clear(): void {
         for (const mesh of this.meshes) mesh.dispose();
         this.meshes = [];
+        this.defaultLayer.clear();
+        this.onCover(false);
+    }
+
+    private setDefault({ tileSize, defaultTile }: GroundTiles, laid: readonly GroundTile[], shapes: Map<string, KitShape>): void {
+        if (defaultTile === null) return;
+        if (!shapes.has(defaultTile)) {
+            console.warn("GroundTileView: デフォルトのタイルが知らない名前なので、敷き詰めません:", defaultTile);
+            return;
+        }
+        this.defaultLayer.set({
+            bake: (positions) => mergeTiles(positions.map(({ x, z }) => ({ x, z, model: defaultTile, rot: 0 })), tileSize, shapes, this.grass),
+            material: this.getMaterial(), tileSize, roomSize: this.getRoomSize(), laid,
+        });
+        this.onCover(true);
+    }
+
+    private getMaterial(): StandardMaterial {
+        return this.material ??= createFlatKitMaterial(this.scene, "groundTiles");
     }
 
     private createMesh(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>): Mesh {
         const mesh = new Mesh("groundTiles", this.scene);
         mergeTiles(tiles, tileSize, shapes, this.grass).applyToMesh(mesh);
-        mesh.material = this.material ??= createKitMaterial(this.scene, "groundTiles");
+        mesh.material = this.getMaterial();
         mesh.isPickable = false; // クリックすると、下の地面へ歩けるようにする
         mesh.freezeWorldMatrix();
         return mesh;

@@ -36,3 +36,12 @@ export function createKitMaterial(scene: Scene, name: string): StandardMaterial 
     material.specularColor = Color3.Black();
     return material;
 }
+
+/** 頂点の色を、光の計算をせずにそのまま出す材質。画面いっぱいに描く地面のように、塗る面積の広い物に使う */
+export function createFlatKitMaterial(scene: Scene, name: string): StandardMaterial {
+    const material = new StandardMaterial(name, scene);
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
+    material.specularColor = Color3.Black();
+    return material;
+}

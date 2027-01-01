@@ -80,7 +80,15 @@ func openSides(t *testing.T, tile groundTile) [4]bool {
 	return [4]bool{}
 }
 
-func TestGroundTiles_FirstRoomPathsJoin(t *testing.T) {
+// groundKind は、タイルが道 (path) か川 (river) か
+func groundKind(tile groundTile) string {
+	if strings.HasPrefix(groundTileModels[tile.Model], "tile_river") {
+		return "river"
+	}
+	return "path"
+}
+
+func TestGroundTiles_FirstRoomPathsAndRiversJoin(t *testing.T) {
 	tiles := makeFirstRoomTiles()
 	if !reflect.DeepEqual(tiles, makeFirstRoomTiles()) {
 		t.Error("作るたびに並びが変わる")
@@ -92,24 +100,28 @@ func TestGroundTiles_FirstRoomPathsJoin(t *testing.T) {
 		}
 		at[[2]int{tile.X, tile.Z}] = tile
 	}
-	ends := 0
+	ends := map[string]int{}
 	for _, tile := range tiles {
 		sides, joined := openSides(t, tile), 0
 		for i, dir := range groundDirs {
 			next, ok := at[[2]int{tile.X + dir[0], tile.Z + dir[1]}]
+			ok = ok && groundKind(next) == groundKind(tile) // 道と川は、隣り合ってもつながない
 			if sides[i] != ok || ok && !openSides(t, next)[(i+2)%4] {
-				t.Errorf("(%d, %d) の道が、%d 番目の辺で隣とつながらない", tile.X, tile.Z, i)
+				t.Errorf("(%d, %d) の%sが、%d 番目の辺で隣とつながらない", tile.X, tile.Z, groundKind(tile), i)
 			}
 			if ok {
 				joined++
 			}
 		}
 		if joined == 1 {
-			ends++
+			ends[groundKind(tile)]++
 		}
 	}
-	if ends != 3 {
-		t.Errorf("行き止まり = %d か所, want 3 (南の端、東の端、ゾンビの手前)", ends)
+	if ends["path"] != 3 {
+		t.Errorf("道の行き止まり = %d か所, want 3 (南の端、東の端、ゾンビの手前)", ends["path"])
+	}
+	if ends["river"] != 2 {
+		t.Errorf("川の端 = %d か所, want 2 (東の遠くと、広場の手前)", ends["river"])
 	}
 	// 開始地点は道のすぐ脇
 	if start, ok := at[[2]int{0, 0}]; !ok || !strings.HasSuffix(groundTileModels[start.Model], "Straight") {
@@ -117,7 +129,7 @@ func TestGroundTiles_FirstRoomPathsJoin(t *testing.T) {
 	}
 }
 
-// distToGroundPath は、道のまん中の線と (x, z) との距離 (マス)
+// distToGroundPath は、道と川のまん中の線と (x, z) との距離 (マス)
 func distToGroundPath(t *testing.T, tiles []groundTile, x, z float64) float64 {
 	t.Helper()
 	nearest := math.Inf(1)
@@ -135,7 +147,7 @@ func distToGroundPath(t *testing.T, tiles []groundTile, x, z float64) float64 {
 	return nearest
 }
 
-// 道の溝と土手 (まん中から 1.52 マスまで) に、景色の物も宝箱も載らない
+// 道と川の溝と土手 (まん中から 1.52 マスまで) に、景色の物も宝箱も載らない
 func TestGroundTiles_PathsAvoidSceneryAndTreasures(t *testing.T) {
 	tiles := makeFirstRoomTiles()
 	for _, item := range makeScenery() {
@@ -144,12 +156,12 @@ func TestGroundTiles_PathsAvoidSceneryAndTreasures(t *testing.T) {
 			room = 2.5
 		}
 		if d := distToGroundPath(t, tiles, item.X, item.Z); d < room {
-			t.Errorf("%s (%.1f, %.1f) が道に載る: まん中から %.2f マス", item.Kind, item.X, item.Z, d)
+			t.Errorf("%s (%.1f, %.1f) が道か川に載る: まん中から %.2f マス", item.Kind, item.X, item.Z, d)
 		}
 	}
 	for _, chest := range treasures {
 		if d := distToGroundPath(t, tiles, chest.X, chest.Z); d < 2.5 {
-			t.Errorf("%s が道に載る: まん中から %.2f マス", chest.ID, d)
+			t.Errorf("%s が道か川に載る: まん中から %.2f マス", chest.ID, d)
 		}
 	}
 	// 手前の 3 つの宝箱は、道のすぐ脇に並ぶ
@@ -163,6 +175,7 @@ func TestGroundTiles_PathsAvoidSceneryAndTreasures(t *testing.T) {
 func TestGroundTiles_RPC(t *testing.T) {
 	type response struct {
 		TileSize int      `json:"tileSize"`
+		Default  int      `json:"default"`
 		Models   []string `json:"models"`
 		Tiles    [][4]int `json:"tiles"`
 	}
@@ -181,6 +194,9 @@ func TestGroundTiles_RPC(t *testing.T) {
 		}
 		if res.TileSize != groundTileSize || !reflect.DeepEqual(res.Models, groundTileModels) {
 			t.Errorf("getGroundTiles(%s) の大きさか名前の表が違う: %s", payload, out)
+		}
+		if res.Default <= 0 || res.Default >= len(res.Models) || res.Models[res.Default] != "tile_grass" {
+			t.Errorf("getGroundTiles(%s) のデフォルトは、どの部屋でも草のはず: %d 番", payload, res.Default)
 		}
 		return res
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 // 地面のタイル。草・道・川の絵柄を、格子にそろえて敷く。当たり判定はない。
-// 今は最初の部屋の道だけを、ここで決めて置く。利用者が敷けるようにするときは、チャンクごとに保存する
+// 今は最初の部屋の道と川だけを、ここで決めて置く。利用者が敷けるようにするときは、チャンクごとに保存する
 // (1 枚 2 バイト: groundTileModels の番号と向き)。
 
 // groundTileSize は、タイル 1 枚の辺の長さ (マス)。チャンク (16 マス) に 4×4 枚が収まる。
@@ -20,7 +20,7 @@ import (
 const groundTileSize = 4
 
 // groundTileModels は、タイルの番号と、public/models/nature/ground_tiles.glb の中の名前の対応。
-// 番号は地面の保存に使うので、並べ替えも削除もせず、後ろへ足すだけにする。0 は「何も置かない」
+// 番号は地面の保存に使うので、並べ替えも削除もせず、後ろへ足すだけにする。0 は「何も敷いていない」で、デフォルトのタイルになる
 var groundTileModels = []string{
 	"",
 	"tile_grass",
@@ -31,6 +31,9 @@ var groundTileModels = []string{
 	"tile_riverEndClosed", "tile_riverRocks", "tile_riverBendBank",
 	"tile_riverOpen", "tile_riverSide", "tile_riverSideOpen", "tile_riverCorner", "tile_riverCornerSmall",
 }
+
+// groundDefaultModel は、何も敷いていない所に画面が敷き詰めるタイル。今はどの部屋でも草
+const groundDefaultModel = "tile_grass"
 
 type groundTile struct {
 	X, Z  int // 部屋の中心から数えたタイルの位置。(0, 0) は、x も z も 0〜groundTileSize マスの所
@@ -90,11 +93,22 @@ var firstRoomPaths = [][4]int{
 	{3, -5, 3, -8}, // ゾンビのいる宝箱のほうへ。看板の先で終わる
 }
 
+// firstRoomRivers は、最初の部屋の川。書き方は firstRoomPaths と同じ。道とは交わらせない (橋がまだない)
+var firstRoomRivers = [][4]int{
+	{15, -3, 1, -3}, // 東の遠くから流れてきて、オベリスクの北を通る
+	{1, -3, 1, 2},   // 道に沿って南へ曲がり、広場の焚き火の手前で終わる
+}
+
 var firstRoomTiles = makeFirstRoomTiles()
 
 func makeFirstRoomTiles() []groundTile {
+	return slices.Concat(layGroundTiles("path", groundLineCells(firstRoomPaths)), layGroundTiles("river", groundLineCells(firstRoomRivers)))
+}
+
+// groundLineCells は、まっすぐな線 (x0, z0, x1, z1) が通るタイルの位置を集める
+func groundLineCells(lines [][4]int) map[[2]int]bool {
 	cells := map[[2]int]bool{}
-	for _, line := range firstRoomPaths {
+	for _, line := range lines {
 		stepX, stepZ := cmp.Compare(line[2], line[0]), cmp.Compare(line[3], line[1])
 		for x, z := line[0], line[1]; ; x, z = x+stepX, z+stepZ {
 			cells[[2]int{x, z}] = true
@@ -103,11 +117,11 @@ func makeFirstRoomTiles() []groundTile {
 			}
 		}
 	}
-	return layGroundTiles("path", cells)
+	return cells
 }
 
 // rpcGetGroundTiles は、部屋の地面に敷くタイルを返す。payload: {"worldId": N}
-// 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "tiles": [[x, z, 番号, 向き], ...]}
+// 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "default": 何も敷いていない所の番号, "tiles": [[x, z, 番号, 向き], ...]}
 func rpcGetGroundTiles(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
 	defer prof("rpcGetGroundTiles")()
 	var req struct {
@@ -122,7 +136,9 @@ func rpcGetGroundTiles(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime
 			tiles = append(tiles, [4]int{tile.X, tile.Z, tile.Model, tile.Rot})
 		}
 	}
-	out, err := json.Marshal(map[string]any{"tileSize": groundTileSize, "models": groundTileModels, "tiles": tiles})
+	out, err := json.Marshal(map[string]any{
+		"tileSize": groundTileSize, "models": groundTileModels, "default": slices.Index(groundTileModels, groundDefaultModel), "tiles": tiles,
+	})
 	if err != nil {
 		return "", fmt.Errorf("marshal ground tiles: %w", err)
 	}

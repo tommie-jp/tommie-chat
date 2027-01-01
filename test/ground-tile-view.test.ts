@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Color3, FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import { Color3, FreeCamera, InstancedMesh, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { GroundTile, GroundTiles } from "../src/GroundTiles";
@@ -18,13 +18,13 @@ vi.mock("@babylonjs/core", async (load) => {
 
 const server = readFileSync("nakama/go_src/ground_tiles.go", "utf8");
 /** サーバーの番号の表にある名前 */
-const modelNames = [...server.matchAll(/"(tile_\w+)"/g)].map(([, name]) => name);
+const modelNames = [...new Set([...server.matchAll(/"(tile_\w+)"/g)].map(([, name]) => name))];
 /** サーバーが決めている、細い道と川の形。open は、向き 0 のときに隣へつながる辺 (ビット 0 から 北・東・南・西) */
 const shapes = [...server.matchAll(/\{"(\w+)", 0b([01]{4})\}/g)].map(([, name, open]) => ({ name, open: parseInt(open, 2) }));
 const SIZE = 4; // サーバーの groundTileSize と同じ
 const BED_Y = 0.015;
 const GRASS_Y = 0.03;
-const ground = (...tiles: GroundTile[]): GroundTiles => ({ tileSize: SIZE, tiles });
+const ground = (...tiles: GroundTile[]): GroundTiles => ({ tileSize: SIZE, defaultTile: null, tiles });
 const straight: GroundTile = { x: 0, z: 0, model: "tile_pathStraight", rot: 0 };
 
 describe("GroundTileView", () => {
@@ -38,7 +38,7 @@ describe("GroundTileView", () => {
     });
     afterEach(() => { vi.restoreAllMocks(); engine.dispose(); });
 
-    const view = () => new GroundTileView(scene);
+    const view = () => new GroundTileView(scene, () => 1024);
     /** 敷いたタイルの頂点 (x, y, z) */
     const vertices = () => scene.meshes.flatMap((mesh) => {
         const data = mesh.getVerticesData(VertexBuffer.PositionKind)!;
@@ -108,7 +108,7 @@ describe("GroundTileView", () => {
         const original = await colorsOf(view());
         expect(original).toContain("#6cbf55"); // GLB の草の色
         scene.meshes[0].dispose();
-        const painted = await colorsOf(new GroundTileView(scene, "#112233"));
+        const painted = await colorsOf(new GroundTileView(scene, () => 1024, "#112233"));
         expect(painted).toEqual(original.map((color) => (color === "#6cbf55" ? "#112233" : color)).sort());
     });
 
@@ -117,6 +117,7 @@ describe("GroundTileView", () => {
         expect(scene.meshes).toHaveLength(3); // (0, 0) のチャンクに 3 枚、南と西のチャンクに 1 枚ずつ
         for (const mesh of scene.meshes) {
             expect(mesh.material).toBeInstanceOf(StandardMaterial);
+            expect((mesh.material as StandardMaterial).disableLighting).toBe(true); // 画面いっぱいに描くので、光の計算を省く
             expect(mesh.isPickable).toBe(false);
         }
         expect(scene.materials).toHaveLength(1);
@@ -167,5 +168,80 @@ describe("GroundTileView", () => {
         const tiles = view();
         await Promise.all([tiles.set(ground(straight)), tiles.set(ground())]);
         expect(scene.meshes).toHaveLength(0);
+    });
+
+    describe("デフォルトのタイル", () => {
+        const setup = async (defaultTile: string, tiles: GroundTile[] = [], roomSize = 1024) => {
+            const tileView = new GroundTileView(scene, () => roomSize);
+            await tileView.set({ tileSize: SIZE, defaultTile, tiles });
+            return tileView;
+        };
+        const layers = () => scene.meshes.filter((mesh) => mesh.name === "groundDefault");
+        /** デフォルトのタイルを敷いてある位置 (タイルの番地)。草のタイルは 1 枚 4 頂点で、平均がまん中になる */
+        const filled = () => layers().flatMap((mesh) => {
+            const data = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+            const center = (at: number, offset: number) => Math.floor((data[at] + data[at + 3] + data[at + 6] + data[at + 9]) / 4 / SIZE + offset / SIZE);
+            return Array.from({ length: data.length / 12 }, (_, i) => `${center(i * 12, mesh.position.x)},${center(i * 12 + 2, mesh.position.z)}`);
+        });
+
+        test("何も敷いていない部屋でも、ローポリモデルを全面に敷き詰める", async () => {
+            await setup("tile_grass");
+            const tiles = new Set(filled());
+            expect(filled()).toHaveLength(256 * 256);
+            expect(tiles.size).toBe(256 * 256);
+            for (const corner of ["-128,-128", "127,127", "0,0"]) expect(tiles).toContain(corner);
+            expect(layers()).toHaveLength(64);
+            expect(layers().every((mesh) => !mesh.isPickable)).toBe(true);
+        });
+
+        test("同じ形の区画は 1 つの形を使い回し、区画ごとの範囲で画面の外を省ける", async () => {
+            await setup("tile_grass", [straight]);
+            expect(layers().filter((mesh) => mesh instanceof InstancedMesh)).toHaveLength(62); // 残りは、元の形と、道のある区画
+            for (const mesh of layers()) {
+                const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
+                expect([maximumWorld.x - minimumWorld.x, maximumWorld.z - minimumWorld.z]).toEqual([128, 128]);
+            }
+        });
+
+        test("平らでないモデルも、そのままの形で敷き詰める", async () => {
+            await setup("tile_pathTile", [], 32);
+            expect(layers()[0].getTotalVertices()).toBe(8 * 8 * 116);
+        });
+
+        test("別のタイルを敷いた所は空ける", async () => {
+            await setup("tile_grass", [straight, { ...straight, x: -3, z: 2 }]);
+            expect(filled()).toHaveLength(256 * 256 - 2);
+            expect(filled()).not.toContain("0,0");
+            expect(filled()).not.toContain("-3,2");
+        });
+
+        test("小さい部屋では、部屋の外に敷かない", async () => {
+            await setup("tile_grass", [], 32);
+            expect(filled()).toHaveLength(8 * 8);
+            expect(filled()).toContain("-4,-4");
+            expect(filled()).not.toContain("4,0");
+        });
+
+        test("敷き詰めている間だけ、下の平面を描かなくてよいと知らせる", async () => {
+            const onCover = vi.fn();
+            const tileView = new GroundTileView(scene, () => 32, undefined, onCover);
+            await tileView.set({ tileSize: SIZE, defaultTile: "tile_grass", tiles: [] });
+            expect(onCover).toHaveBeenLastCalledWith(true);
+            await tileView.set(ground(straight)); // 敷いたタイルだけで、すき間がある
+            expect(onCover).toHaveBeenLastCalledWith(false);
+            await tileView.set({ tileSize: SIZE, defaultTile: "tile_grass", tiles: [] });
+            await tileView.set(ground());
+            expect(onCover).toHaveBeenLastCalledWith(false);
+        });
+
+        test("部屋を出ると消え、知らない名前なら警告して敷かない", async () => {
+            const tileView = await setup("tile_grass");
+            await tileView.set(ground());
+            expect(layers()).toHaveLength(0);
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            await tileView.set({ tileSize: SIZE, defaultTile: "tile_nothing", tiles: [] });
+            expect(layers()).toHaveLength(0);
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
     });
 });

@@ -12,6 +12,8 @@ export interface GroundTile {
 export interface GroundTiles {
     /** タイル 1 枚の辺の長さ (マス) */
     tileSize: number;
+    /** 何も敷いていない所に敷き詰めるモデルの名前。null なら敷き詰めない (部屋にいないとき) */
+    defaultTile: string | null;
     tiles: GroundTile[];
 }
 
@@ -20,7 +22,9 @@ export interface GroundTileViewLike {
     set(ground: GroundTiles): unknown;
 }
 
-const NO_TILES: GroundTiles = { tileSize: 1, tiles: [] };
+const NO_TILES: GroundTiles = { tileSize: 1, defaultTile: null, tiles: [] };
+/** サーバーがデフォルトを送ってこないときのタイル */
+const FALLBACK_DEFAULT = "tile_grass";
 /** 取得をやり直す回数と間隔 */
 const LOAD_TRIES = 3;
 const LOAD_RETRY_MS = 3000;
@@ -29,15 +33,26 @@ function parseTile(data: unknown, models: readonly unknown[]): GroundTile | null
     if (!Array.isArray(data) || data.length !== 4 || !data.every(Number.isInteger)) return null;
     const [x, z, number, rot] = data as number[];
     const model = models[number];
-    if (typeof model !== "string" || model === "" || rot < 0 || rot > 3) return null; // 0 番は「何も置かない」
+    if (typeof model !== "string" || model === "" || rot < 0 || rot > 3) return null; // 0 番は「何も敷いていない」
     return { x, z, model, rot };
 }
 
-/** getGroundTiles RPC の応答 ({tileSize, models, tiles: [[x, z, 番号, 向き], ...]}) からタイルを取り出す。形が違う物は除く */
+function parseDefault(number: unknown, models: readonly unknown[]): string {
+    const model = Number.isInteger(number) ? models[number as number] : undefined;
+    if (typeof model === "string" && model !== "") return model;
+    console.warn("parseGroundTiles: デフォルトのタイルが分からないため、草にします:", number);
+    return FALLBACK_DEFAULT;
+}
+
+/** getGroundTiles RPC の応答 ({tileSize, models, default, tiles: [[x, z, 番号, 向き], ...]}) からタイルを取り出す。形が違う物は除く */
 export function parseGroundTiles(data: unknown): GroundTiles {
-    const { tileSize, models, tiles } = (data ?? {}) as { tileSize?: unknown; models?: unknown; tiles?: unknown };
+    const { tileSize, models, default: defaultNumber, tiles } = (data ?? {}) as Partial<Record<"tileSize" | "models" | "default" | "tiles", unknown>>;
     if (!Number.isInteger(tileSize) || (tileSize as number) <= 0 || !Array.isArray(models) || !Array.isArray(tiles)) return NO_TILES;
-    return { tileSize: tileSize as number, tiles: tiles.map((tile) => parseTile(tile, models)).filter((tile) => tile !== null) };
+    return {
+        tileSize: tileSize as number,
+        defaultTile: parseDefault(defaultNumber, models),
+        tiles: tiles.map((tile) => parseTile(tile, models)).filter((tile) => tile !== null),
+    };
 }
 
 /** 部屋の地面に敷くタイル (草・道・川)。当たり判定のない絵柄で、部屋にいる間は変わらない */

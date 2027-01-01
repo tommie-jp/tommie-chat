@@ -1,21 +1,31 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { GroundTileSystem, parseGroundTiles, type GroundTiles } from "../src/GroundTiles";
 
-const models = ["", "tile_grass", "tile_pathStraight"];
-const road: GroundTiles = { tileSize: 2, tiles: [{ x: 0, z: -3, model: "tile_pathStraight", rot: 1 }] };
-const empty: GroundTiles = { tileSize: 1, tiles: [] };
+const models = ["", "tile_grass", "tile_pathStraight", "tile_riverOpen"];
+const road: GroundTiles = { tileSize: 2, defaultTile: "tile_grass", tiles: [{ x: 0, z: -3, model: "tile_pathStraight", rot: 1 }] };
+const empty: GroundTiles = { tileSize: 1, defaultTile: null, tiles: [] };
 
 describe("parseGroundTiles", () => {
     test("番号をモデルの名前に直して取り出す", () => {
-        expect(parseGroundTiles({ tileSize: 2, models, tiles: [[0, -3, 2, 1], [-4, 5, 1, 0]] })).toEqual({
+        expect(parseGroundTiles({ tileSize: 2, models, default: 3, tiles: [[0, -3, 2, 1], [-4, 5, 1, 0]] })).toEqual({
             tileSize: 2,
+            defaultTile: "tile_riverOpen",
             tiles: [{ x: 0, z: -3, model: "tile_pathStraight", rot: 1 }, { x: -4, z: 5, model: "tile_grass", rot: 0 }],
         });
     });
 
     test("形が違うタイルと、何も置かない 0 番は除く", () => {
-        const bad = [null, [0, 0, 2], [0.5, 0, 2, 0], [0, 0, 2, 4], [0, 0, 2, -1], [0, 0, 3, 0], [0, 0, 0, 0], [0, "0", 2, 0], [0, 0, 1.5, 0]];
-        expect(parseGroundTiles({ tileSize: 2, models, tiles: [...bad, [0, -3, 2, 1]] })).toEqual(road);
+        const bad = [null, [0, 0, 2], [0.5, 0, 2, 0], [0, 0, 2, 4], [0, 0, 2, -1], [0, 0, 4, 0], [0, 0, 0, 0], [0, "0", 2, 0], [0, 0, 1.5, 0]];
+        expect(parseGroundTiles({ tileSize: 2, models, default: 1, tiles: [...bad, [0, -3, 2, 1]] })).toEqual(road);
+    });
+
+    test("デフォルトの番号がないか、表になければ、警告して草にする", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        for (const number of [undefined, null, "3", 0, 99]) {
+            expect(parseGroundTiles({ tileSize: 2, models, default: number, tiles: [] }).defaultTile, String(number)).toBe("tile_grass");
+        }
+        expect(warn).toHaveBeenCalledTimes(5);
+        warn.mockRestore();
     });
 
     test("大きさか名前の表がおかしければ、空にする", () => {
@@ -24,7 +34,7 @@ describe("parseGroundTiles", () => {
             { tileSize: 2, models, tiles: 1 }]) {
             expect(parseGroundTiles(data).tiles, JSON.stringify(data)).toEqual([]);
         }
-        expect(parseGroundTiles({ tileSize: 2, models: ["", 7, "tile_pathStraight"], tiles: [[0, 0, 1, 0], ...tiles] })).toEqual(road);
+        expect(parseGroundTiles({ tileSize: 2, models: ["", 7, "tile_pathStraight", "tile_grass"], default: 3, tiles: [[0, 0, 1, 0], ...tiles] })).toEqual(road);
     });
 });
 
