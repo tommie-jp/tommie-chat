@@ -1,6 +1,7 @@
 import {
-    Color3, ImportMeshAsync, Matrix, Mesh, PBRMaterial, Quaternion, StandardMaterial, Vector3, type AbstractMesh, type Scene,
+    Color3, ImportMeshAsync, Matrix, Mesh, PBRMaterial, Quaternion, StandardMaterial, Vector3, VertexBuffer, type AbstractMesh, type Ray, type Scene,
 } from "@babylonjs/core";
+import { createPickShape, pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 
 /** 1 個ずつ色を変える部品の、GLB の中での材質名 */
@@ -12,6 +13,7 @@ const UP = Vector3.Up();
 /** 1 種類の飾り。GLB を 1 回だけ読み、いくつ置いても部品の数だけの描画で済ませる (thin instance) */
 export class SceneryModel implements SceneryModelView {
     private parts: Mesh[] = [];
+    private shape: PickShape | undefined;
     private loading: Promise<void> | null = null;
     private items: readonly SceneryItem[] = [];
 
@@ -35,6 +37,10 @@ export class SceneryModel implements SceneryModelView {
             }
         }
         this.place(); // 読み込みを待つ間に変わっていたら、新しいほうを置く
+    }
+
+    pick(ray: Ray): SceneryHit | null {
+        return pickItem(ray, this.items, () => this.shape);
     }
 
     private place(): void {
@@ -64,6 +70,9 @@ export class SceneryModel implements SceneryModelView {
         for (const part of parts) this.preparePart(part);
         for (const mesh of meshes as AbstractMesh[]) if (!parts.includes(mesh as Mesh)) mesh.dispose();
         this.parts = parts;
+        this.shape = createPickShape(parts.map((part) => ({
+            positions: part.getVerticesData(VertexBuffer.PositionKind) ?? [], indices: part.getIndices() ?? [],
+        })));
     }
 
     private preparePart(part: Mesh): void {

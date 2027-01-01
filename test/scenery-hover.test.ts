@@ -1,0 +1,89 @@
+import { FreeCamera, NullEngine, PointerEventTypes, PointerInfo, Scene, Vector3, type IMouseEvent, type TransformNode } from "@babylonjs/core";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { SceneryHover } from "../src/SceneryHover";
+import type { SceneryHit } from "../src/SceneryPick";
+import type { SceneryItem } from "../src/ScenerySystem";
+
+const tree: SceneryItem = { kind: "tree", x: 3, z: -8, rot: 0, scale: 1, color: "#ffffff" };
+const hitOf = (item: SceneryItem, more: Partial<SceneryHit> = {}): SceneryHit => ({ item, distance: 5, isExact: true, height: 1, ...more });
+
+describe("SceneryHover", () => {
+    let engine: NullEngine;
+    let scene: Scene;
+    let anchor: TransformNode;
+    const label = { show: vi.fn(), hide: vi.fn() };
+    const pick = vi.fn<() => SceneryHit | null>();
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.useFakeTimers({ toFake: ["performance"] });
+        engine = new NullEngine();
+        scene = new Scene(engine);
+        new FreeCamera("cam", Vector3.Zero(), scene);
+        new SceneryHover(scene, { pick }, (node) => { anchor = node; return label; }, (item) => `<${item.kind}>`);
+    });
+    afterEach(() => { vi.useRealTimers(); engine.dispose(); });
+
+    const wait = () => { vi.advanceTimersByTime(200); scene.render(); };
+    const move = (pointerType = "mouse") => {
+        scene.onPointerObservable.notifyObservers(
+            new PointerInfo(PointerEventTypes.POINTERMOVE, { pointerType } as unknown as IMouseEvent, null), PointerEventTypes.POINTERMOVE,
+        );
+        wait();
+    };
+
+    test("マウスを載せると名前を 1 度だけ描き、外すと消す", () => {
+        pick.mockReturnValue(hitOf(tree));
+        move();
+        move();
+        expect(label.show).toHaveBeenCalledTimes(1);
+        expect(label.show.mock.lastCall!.slice(0, 2)).toEqual(["<tree>", "blue"]);
+        expect([anchor.position.x, anchor.position.z]).toEqual([3, -8]);
+        pick.mockReturnValue(null);
+        move();
+        expect(label.hide).toHaveBeenCalledTimes(1);
+    });
+
+    test("札は高い物ほど高く出すが、高すぎて画面から切れないようにする", () => {
+        const heightFor = (height: number) => { pick.mockReturnValue(hitOf({ ...tree }, { height })); move(); return anchor.position.y; };
+        const [flower, well, tall, taller] = [heightFor(0.5), heightFor(1.5), heightFor(4), heightFor(9)];
+        expect(well).toBeCloseTo(flower + 1);
+        expect(tall).toBeGreaterThan(well);
+        expect(taller).toBe(tall);
+    });
+
+    test("マウスを止めたまま歩いて、物が外れても消す", () => {
+        pick.mockReturnValue(hitOf(tree));
+        move();
+        pick.mockReturnValue(null);
+        wait();
+        expect(label.hide).toHaveBeenCalledTimes(1);
+    });
+
+    test("マウスが画面の外へ出たら消し、調べるのもやめる", () => {
+        pick.mockReturnValue(hitOf(tree));
+        move();
+        engine.onCanvasPointerOutObservable.notifyObservers({} as PointerEvent);
+        expect(label.hide).toHaveBeenCalledTimes(1);
+        pick.mockClear();
+        wait();
+        expect(pick).not.toHaveBeenCalled();
+    });
+
+    test("指では出さない", () => {
+        pick.mockReturnValue(hitOf(tree));
+        move("touch");
+        expect(pick).not.toHaveBeenCalled();
+        expect(label.show).not.toHaveBeenCalled();
+    });
+
+    test("もう札を出している看板や見本には、重ねて出さない", () => {
+        pick.mockReturnValue(hitOf(tree, { isLabeled: true }));
+        move();
+        expect(label.show).not.toHaveBeenCalled();
+        pick.mockReturnValue(hitOf(tree));
+        move();
+        pick.mockReturnValue(hitOf(tree, { isLabeled: true })); // 歩いて近づいた
+        move();
+        expect(label.hide).toHaveBeenCalledTimes(1);
+    });
+});

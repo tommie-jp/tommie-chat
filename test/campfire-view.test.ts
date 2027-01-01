@@ -1,4 +1,4 @@
-import { FreeCamera, NullEngine, Scene, Vector3 } from "@babylonjs/core";
+import { FreeCamera, NullEngine, Ray, Scene, Vector3 } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CampfireView } from "../src/CampfireView";
 import type { SceneryItem } from "../src/ScenerySystem";
@@ -31,6 +31,18 @@ describe("CampfireView", () => {
         new CampfireView(scene, wood, sound, () => player).set([fire]);
         expect(wood.set).toHaveBeenLastCalledWith([fire]);
         expect(scene.getMeshByName("campfireFlame")?.isEnabled()).toBe(true);
+    });
+
+    test("炎にも薪にも、マウスを載せられる", () => {
+        const view = new CampfireView(scene, wood, sound, () => player);
+        view.set([fire]);
+        const lookAt = (y: number) => new Ray(new Vector3(-6, y, -20), new Vector3(0, 0, 1), 1000);
+        expect(view.pick(lookAt(0.5))).toMatchObject({ item: fire, isExact: true, height: 1 });
+        expect(view.pick(lookAt(3))).toBeNull();
+        const hit = { item: fire, distance: 1, isExact: true, height: 0.2 };
+        const withWood = new CampfireView(scene, { ...wood, pick: () => hit }, sound, () => player);
+        withWood.set([fire]);
+        expect(withWood.pick(lookAt(3))).toMatchObject({ item: fire, height: 1 }); // 薪を指しても、札は炎の上
     });
 
     test("音は近いほど大きく、離れると止まる", () => {

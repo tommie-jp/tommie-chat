@@ -1,4 +1,6 @@
+import { Ray, Vector3 } from "@babylonjs/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import type { SceneryHit } from "../src/SceneryPick";
 import { ScenerySystem, parseScenery, type SceneryItem } from "../src/ScenerySystem";
 
 const tree: SceneryItem = { kind: "tree", x: 10, z: -4.5, rot: 1.2, scale: 3, color: "#5fbf4a" };
@@ -38,6 +40,14 @@ describe("ScenerySystem", () => {
         const { sys, models } = setup(async () => [tree, { ...tree, x: 20 }]);
         await sys.load(0);
         expect(models.tree.set).toHaveBeenLastCalledWith([tree, { ...tree, x: 20 }]);
+    });
+
+    test("光線に当たった物のうち、種類をまたいでいちばん手前の物を返す", () => {
+        const hit = (distance: number) => ({ item: { ...tree }, distance, isExact: true, height: 1 });
+        const [far, near] = [hit(9), hit(4)];
+        const view = (found: SceneryHit | null) => ({ set: vi.fn(), pick: () => found });
+        const sys = new ScenerySystem({ a: view(far), b: view(null), c: view(near), d: { set: vi.fn() } }, async () => []);
+        expect(sys.pick(new Ray(Vector3.Zero(), Vector3.Forward()))).toBe(near);
     });
 
     test("同じ部屋で読み直すと、出ている景色を消さずに置き直す", async () => {

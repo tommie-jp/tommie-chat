@@ -38,6 +38,8 @@ import { playTreasureSound } from "./TreasureSound";
 import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
+import { SceneryHover } from "./SceneryHover";
+import { sceneryName } from "./SceneryName";
 import { ScenerySystem } from "./ScenerySystem";
 import { ITEMS_URL, NatureKitView } from "./NatureKitView";
 import { SignView } from "./SignView";
@@ -899,6 +901,7 @@ export class GameScene {
             },
             (worldId) => this.nakama.getScenery(worldId),
         );
+        new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);
 
         // ゾンビ（位置も HP もサーバーが決める）
         this.zombieSystem = new ZombieSystem(

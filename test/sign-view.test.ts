@@ -1,4 +1,4 @@
-import { NullEngine, FreeCamera, Scene, Vector3, type TransformNode } from "@babylonjs/core";
+import { NullEngine, FreeCamera, Ray, Scene, Vector3, type TransformNode } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SignView } from "../src/SignView";
 import type { SceneryItem } from "../src/ScenerySystem";
@@ -37,6 +37,18 @@ describe("SignView", () => {
         walkTo(-2, -5);
         expect(label.show.mock.lastCall![0]).toBe("<campfire>");
         expect([anchor.position.x, anchor.position.z]).toEqual([-2, -5]);
+    });
+
+    test("札を出している看板だけ、マウスを載せたときの名前を重ねないよう印を付ける", () => {
+        const ray = new Ray(Vector3.Zero(), Vector3.Forward());
+        const hit = { item: sign, distance: 1, isExact: true, height: 1 };
+        const signs = new SignView(scene, { ...board, pick: () => hit }, () => label, (name) => name, () => player, 3);
+        signs.set([sign]);
+        walkTo(50, 50);
+        expect(signs.pick(ray)).toMatchObject({ item: sign, isLabeled: false });
+        walkTo(0, -7);
+        expect(signs.pick(ray)).toMatchObject({ item: sign, isLabeled: true });
+        expect(view().pick(ray)).toBeNull(); // 選べない物
     });
 
     test("文のない物には札を出さず、計算もしない", () => {

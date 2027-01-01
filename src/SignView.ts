@@ -1,4 +1,5 @@
-import { TransformNode, type Nullable, type Observer, type Scene } from "@babylonjs/core";
+import { TransformNode, type Nullable, type Observer, type Ray, type Scene } from "@babylonjs/core";
+import type { SceneryHit } from "./SceneryPick";
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 import type { TreasureLabel } from "./TreasureLabel";
 
@@ -30,6 +31,11 @@ export class SignView implements SceneryModelView {
         this.read(null);
         this.scene.onBeforeRenderObservable.remove(this.observer);
         this.observer = this.items.length > 0 ? this.scene.onBeforeRenderObservable.add(() => this.read(this.nearest())) : null;
+    }
+
+    pick(ray: Ray): SceneryHit | null {
+        const hit = this.board.pick?.(ray) ?? null;
+        return hit && { ...hit, isLabeled: hit.item === this.reading };
     }
 
     private nearest(): SceneryItem | null {

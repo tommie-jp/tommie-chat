@@ -1,3 +1,6 @@
+import type { Ray } from "@babylonjs/core";
+import { nearestHit, type SceneryHit } from "./SceneryPick";
+
 /** 部屋に置く飾り 1 個。置き場所も色もサーバーが決める */
 export interface SceneryItem {
     kind: string;
@@ -18,6 +21,8 @@ export interface SceneryItem {
 /** 1 種類の飾りの表示。set は今ある物をすべて置き換える */
 export interface SceneryModelView {
     set(items: readonly SceneryItem[]): unknown;
+    /** ray に当たった、いちばん手前の物 */
+    pick?(ray: Ray): SceneryHit | null;
 }
 
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -63,6 +68,11 @@ export class ScenerySystem {
         this.loadSeq++;
         this.worldId = null;
         this.show([]);
+    }
+
+    /** ray に当たった、いちばん手前の物 */
+    pick(ray: Ray): SceneryHit | null {
+        return nearestHit(Object.values(this.models).map((model) => model.pick?.(ray) ?? null));
     }
 
     private show(items: readonly SceneryItem[]): void {

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import { FreeCamera, MeshBuilder, NullEngine, Ray, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ITEMS_URL, NatureKitView } from "../src/NatureKitView";
@@ -90,6 +90,19 @@ describe("NatureKitView", () => {
         expect(size(after.x)).toBeCloseTo(size(before.z) * 2, 2);
         const colors = (scene.meshes[0] as Mesh).getVerticesData(VertexBuffer.ColorKind)!;
         expect(Array.from(colors).filter((_, i) => i % 4 === 1 || i % 4 === 2).every((v) => v === 0)).toBe(true);
+    });
+
+    test("光線を当てると、まとめたメッシュの中のどの物かが分かる", async () => {
+        const kit = view();
+        const rock = { ...palm, model: "rock_tallA", x: 13 };
+        const down = (x: number, z: number) => new Ray(new Vector3(x, 50, z), new Vector3(0, -1, 0), 1000);
+        expect(kit.pick(down(13, 50))).toBeNull(); // まだ読み込んでいない
+        await kit.set([palm, rock]);
+        expect(kit.pick(down(13, 50))?.item).toBe(rock);
+        expect(kit.pick(down(10, 50))?.item).toBe(palm);
+        expect(kit.pick(down(30, 50))).toBeNull();
+        await kit.set([]);
+        expect(kit.pick(down(13, 50))).toBeNull();
     });
 
     test("表を外から見える向きに保つ", async () => {

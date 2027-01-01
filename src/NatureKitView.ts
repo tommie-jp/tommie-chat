@@ -1,4 +1,5 @@
-import { Color3, ImportMeshAsync, Mesh, StandardMaterial, VertexData, type Scene } from "@babylonjs/core";
+import { Color3, ImportMeshAsync, Mesh, StandardMaterial, VertexData, type Ray, type Scene } from "@babylonjs/core";
+import { createPickShape, pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 
 /** Kenney の Nature Kit の 329 個を 1 つにまとめた物。入手元とライセンスは、同じ場所の .LICENSE.txt */
@@ -15,6 +16,7 @@ interface Shape {
     normals: ArrayLike<number>;
     colors: ArrayLike<number>;
     indices: ArrayLike<number>;
+    pick: PickShape;
 }
 
 /** 何種類ものモデルを 1 つにまとめた GLB (Nature Kit など) の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
@@ -22,6 +24,8 @@ export class NatureKitView implements SceneryModelView {
     private loading: Promise<Map<string, Shape>> | null = null;
     private material: StandardMaterial | null = null;
     private meshes: Mesh[] = [];
+    private items: readonly SceneryItem[] = [];
+    private shapes: Map<string, Shape> | null = null;
     private setSeq = 0;
 
     constructor(
@@ -42,6 +46,8 @@ export class NatureKitView implements SceneryModelView {
             const shapes = await this.loading;
             if (seq !== this.setSeq) return; // 待つ間に置き直された
             this.clear();
+            this.items = items;
+            this.shapes = shapes;
             this.meshes = groupByTile(items, shapes).map((tile) => this.createMesh(tile, shapes));
         } catch (e) {
             console.warn(`NatureKitView: ${this.url} を読み込めないため、出しません:`, e);
@@ -52,6 +58,11 @@ export class NatureKitView implements SceneryModelView {
     private clear(): void {
         for (const mesh of this.meshes) mesh.dispose();
         this.meshes = [];
+        this.items = [];
+    }
+
+    pick(ray: Ray): SceneryHit | null {
+        return pickItem(ray, this.items, (item) => this.shapes?.get(item.model ?? "")?.pick);
     }
 
     private async loadShapes(): Promise<Map<string, Shape>> {
@@ -62,7 +73,8 @@ export class NatureKitView implements SceneryModelView {
             mesh.bakeTransformIntoVertices(mesh.computeWorldMatrix(true)); // 左右の反転を形に焼き込む
             mesh.flipFaces(); // glTF の面の表裏を、Babylon.js が作るメッシュと同じ向きにする
             const { positions, normals, colors, indices } = VertexData.ExtractFromMesh(mesh, true, true);
-            if (positions && normals && colors && indices) shapes.set(mesh.name, { positions, normals, colors, indices });
+            if (!positions || !normals || !colors || !indices) continue;
+            shapes.set(mesh.name, { positions, normals, colors, indices, pick: createPickShape([{ positions, indices }]) });
         }
         for (const mesh of [...meshes]) mesh.dispose(false, true);
         return shapes;

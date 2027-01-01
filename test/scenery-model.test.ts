@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { FreeCamera, Matrix, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
+import { FreeCamera, Matrix, NullEngine, Ray, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SceneryModel } from "../src/SceneryModel";
@@ -72,6 +72,20 @@ describe("SceneryModel", () => {
         for (let i = 0; i < pos.length; i += 3) ys.push(Vector3.TransformCoordinates(Vector3.FromArray(pos, i), at).y);
         expect(Math.max(...ys)).toBeCloseTo(2 * 1.176, 1);
         expect(at.getTranslation().asArray()).toEqual([10, 0, -4]);
+    });
+
+    test("光線を当てた木が分かり、読み込む前や空のときは何も返さない", async () => {
+        const trees = new SceneryModel(scene, "/models/nature/tree_oak.glb");
+        const at = (x: number): SceneryItem => ({ kind: "tree", x, z: 0, rot: 1, scale: 3, color: "#ffffff" });
+        const look = (x: number) => new Ray(new Vector3(x, 2.5, -20), new Vector3(0, 0, 1), 1000);
+        expect(trees.pick(look(0))).toBeNull();
+        const [left, right] = [at(0), at(10)];
+        await trees.set([left, right]);
+        expect(trees.pick(look(0))).toMatchObject({ item: left, isExact: true });
+        expect(trees.pick(look(10))?.item).toBe(right);
+        expect(trees.pick(look(5))).toBeNull();
+        await trees.set([]);
+        expect(trees.pick(look(0))).toBeNull();
     });
 
     test("空にすると消え、また置くと出る", async () => {
