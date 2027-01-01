@@ -8,18 +8,9 @@
  *   - Nakama サーバが起動済み
  */
 import { test, expect, type ConsoleMessage } from "@playwright/test";
+import { openAndLogin } from "./helpers";
 
-const LOGIN_DONE = /snd initPos/;
 const CHAT_MSG = "e2e_test_" + Date.now();
-
-/** 自動ログインでログイン完了まで待機するヘルパー */
-async function waitForAutoLogin(page: import("@playwright/test").Page) {
-  await page.goto("/");
-  await page.waitForEvent("console", {
-    predicate: (msg) => LOGIN_DONE.test(msg.text()),
-    timeout: 30_000,
-  });
-}
 
 test.describe("チャット送受信", () => {
   test("2ページ間でチャットメッセージが送受信できる", async ({ browser }) => {
@@ -35,8 +26,8 @@ test.describe("チャット送受信", () => {
     });
 
     // ── 両方ログイン ──
-    await waitForAutoLogin(page1);
-    await waitForAutoLogin(page2);
+    await openAndLogin(page1);
+    await openAndLogin(page2);
 
     // 少し待って互いの AOI_ENTER を受信させる
     await page2.waitForTimeout(2000);

@@ -3,11 +3,11 @@
 # Usage: ./test/doTest-e2e.sh [--trace] [-h]
 #
 # Playwright でブラウザ E2E テストを実行する。
-# Vite dev サーバは Playwright が自動起動する（起動済みなら再利用）。
+# Vite dev サーバは Playwright が 3100 番で自動起動する（npm run dev の 3000 番とは別）。
 #
 # 前提: Nakama サーバが起動済み (docker compose up -d)
 
-SCRIPT_VERSION="2026-04-16"
+SCRIPT_VERSION="2027-01-01"
 
 # ── オプション解析 ──
 TRACE=0
@@ -35,7 +35,11 @@ Playwright でブラウザ E2E テストを実行します。
 
 前提:
   Nakama サーバが起動済み (docker compose up -d)
-  Vite dev サーバは Playwright が自動起動（起動済みなら再利用）
+  Vite dev サーバは Playwright が 3100 番で自動起動（npm run dev の 3000 番とは別）
+
+環境変数:
+  E2E_PORT       Vite を起動するポート（デフォルト: 3100）
+  E2E_BASE_URL   起動済みのサーバーに向けるときの URL（指定すると Vite を起動しない）
 
 レポート:
   test/e2e/results/    スクリーンショット・動画・トレース

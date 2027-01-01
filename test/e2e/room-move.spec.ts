@@ -8,8 +8,8 @@
  *   - Nakama サーバが起動済み
  */
 import { test, expect, type ConsoleMessage } from "@playwright/test";
+import { openAndLogin, waitForLogin } from "./helpers";
 
-const LOGIN_DONE = /snd initPos/;
 const ROOM_NAME = `e2e_room_${Date.now()}`;
 
 test.describe("部屋の移動", () => {
@@ -20,11 +20,7 @@ test.describe("部屋の移動", () => {
     });
 
     // ── 1. 自動ログイン ──
-    await page.goto("/");
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE.test(msg.text()),
-      timeout: 30_000,
-    });
+    await openAndLogin(page);
 
     // 初回の worldId=0 での getWorldMatch を確認
     expect(logs.some((l) => /snd getWorldMatch worldId=0/.test(l.text)),
@@ -74,14 +70,9 @@ test.describe("部屋の移動", () => {
       predicate: (msg) => /snd getWorldMatch worldId=[1-9]/.test(msg.text()),
       timeout: 15_000,
     });
-    await newRoomRow.click();
-    await moveToNewRoom;
-
     // initPos が再送信される
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE.test(msg.text()),
-      timeout: 10_000,
-    });
+    await waitForLogin(page, () => newRoomRow.click());
+    await moveToNewRoom;
 
     // 新しい worldId で joinMatch が呼ばれている
     const logTexts = logs.map((l) => l.text);
@@ -99,15 +90,9 @@ test.describe("部屋の移動", () => {
       predicate: (msg) => /snd getWorldMatch worldId=0/.test(msg.text()),
       timeout: 15_000,
     });
-    // owner列が "(system)" の行 = World 0
-    await page.locator('#room-list-tbody > tr:has(td:text("(system)"))').click();
+    // owner列が "(system)" の行 = World 0。戻ると initPos が再送信される
+    await waitForLogin(page, () => page.locator('#room-list-tbody > tr:has(td:text("(system)"))').click());
     await backToWorld0;
-
-    // initPos 再送信
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE.test(msg.text()),
-      timeout: 10_000,
-    });
 
     // ── 6. エラーチェック ──
     const allLogs = logs;

@@ -8,25 +8,8 @@
  *
  * 前提: Vite dev サーバ + Nakama サーバが起動済み
  */
-import { test, expect, type Page } from "@playwright/test";
-
-const LOGIN_DONE = /snd initPos/;
-
-async function waitForAutoLogin(page: Page) {
-  await page.goto("/");
-  await page.waitForEvent("console", {
-    predicate: (msg) => LOGIN_DONE.test(msg.text()),
-    timeout: 30_000,
-  });
-}
-
-async function callRpc<T>(page: Page, name: string, payload: object): Promise<T> {
-  return await page.evaluate(async ({ name, payload }) => {
-    const w = window as unknown as { game: { nakama: { socket: { rpc: (n: string, p: string) => Promise<{ payload?: string }> } } } };
-    const result = await w.game.nakama.socket.rpc(name, JSON.stringify(payload));
-    return JSON.parse(result.payload ?? "{}");
-  }, { name, payload });
-}
+import { test, expect } from "@playwright/test";
+import { callRpc, openAndLogin } from "./helpers";
 
 test.describe("オセロトーストタップ", () => {
   test("タップ → URL が ?ot={gameNo} に更新 + パネル表示", async ({ browser }) => {
@@ -36,8 +19,8 @@ test.describe("オセロトーストタップ", () => {
     const pageWhite = await ctxWhite.newPage();
 
     try {
-      await waitForAutoLogin(pageBlack);
-      await waitForAutoLogin(pageWhite);
+      await openAndLogin(pageBlack);
+      await openAndLogin(pageWhite);
 
       // オーナー（黒）がゲーム作成
       const create = await callRpc<{ gameId: string; gameNo: number }>(
@@ -66,8 +49,10 @@ test.describe("オセロトーストタップ", () => {
       await expect.poll(() => new URL(pageBlack.url()).searchParams.get("ot"), { timeout: 5_000 })
         .toBe(String(create.gameNo));
 
-      // オセロパネルが表示される
-      await expect(pageBlack.locator("#othello-panel")).toBeVisible({ timeout: 5_000 });
+      // 対局中のゲームなので、ロビーからすぐに切り替わって対局パネルが表示される
+      const playPanel = pageBlack.locator("#othello-play-panel");
+      await expect(playPanel).toBeVisible({ timeout: 5_000 });
+      await expect(playPanel).toContainText(`ゲーム番号:${String(create.gameNo).padStart(3, "0")}`);
 
       // トーストは消えている（タップで dismiss）
       await expect(toast).toHaveCount(0);
@@ -84,8 +69,8 @@ test.describe("オセロトーストタップ", () => {
     const pageWhite = await ctxWhite.newPage();
 
     try {
-      await waitForAutoLogin(pageBlack);
-      await waitForAutoLogin(pageWhite);
+      await openAndLogin(pageBlack);
+      await openAndLogin(pageWhite);
 
       const create = await callRpc<{ gameId: string; gameNo: number }>(
         pageBlack, "othelloCreate", { worldId: 0 }

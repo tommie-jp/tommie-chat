@@ -13,9 +13,12 @@
  *   - Nakama サーバが起動済み
  */
 import { test, expect, type ConsoleMessage, type Page } from "@playwright/test";
+import { openAndLogin } from "./helpers";
 
-/** ログイン完了を示すコンソールメッセージのパターン */
-const LOGIN_DONE_PATTERN = /snd initPos/;
+/** 存在しないゲーム番号を開いたときの、画面中央の警告 */
+const NOT_FOUND_TEXT = /リバーシゲーム番号.*は存在しないか終了済みです/;
+/** 警告が出ないことを確かめる前の待ち時間（ゲーム一覧の受信後に出るため） */
+const NOT_FOUND_WAIT_MS = 1_000;
 
 /** コンソールログ収集ヘルパー */
 function collectLogs(page: Page) {
@@ -26,20 +29,11 @@ function collectLogs(page: Page) {
   return logs;
 }
 
-/** ログイン完了まで待機 */
-async function waitForLogin(page: Page) {
-  await page.waitForEvent("console", {
-    predicate: (msg) => LOGIN_DONE_PATTERN.test(msg.text()),
-    timeout: 30_000,
-  });
-}
-
 test.describe("URL パラメータ ?ot", () => {
   test("?ot=1 (存在しないゲーム番号): パネルが開き、not-found 警告が出る", async ({ page }) => {
     const logs = collectLogs(page);
-    await page.goto("/?ot=1");
+    await openAndLogin(page, "/?ot=1");
     await expect(page.locator("#renderCanvas")).toBeVisible();
-    await waitForLogin(page);
 
     // オセロパネルが表示される
     await expect(page.locator("#othello-panel")).toBeVisible({ timeout: 10_000 });
@@ -50,17 +44,13 @@ test.describe("URL パラメータ ?ot", () => {
     expect(logTexts.some((t) => /URL \?ot=1 → オセロパネルを開く/.test(t)), "パネルオープンログなし").toBe(true);
 
     // gameNo=1 は存在しないので not-found 警告
-    await expect.poll(() => logs.some((l) => /オセロゲーム番号1は存在しないか/.test(l.text)), {
-      timeout: 10_000,
-      message: "not-found 警告ログを待機中",
-    }).toBe(true);
+    await expect(page.getByText(NOT_FOUND_TEXT)).toBeVisible({ timeout: 10_000 });
   });
 
   test("?ot (値なし): パネルのみ開く", async ({ page }) => {
     const logs = collectLogs(page);
-    await page.goto("/?ot");
+    await openAndLogin(page, "/?ot");
     await expect(page.locator("#renderCanvas")).toBeVisible();
-    await waitForLogin(page);
 
     await expect(page.locator("#othello-panel")).toBeVisible({ timeout: 10_000 });
 
@@ -69,15 +59,14 @@ test.describe("URL パラメータ ?ot", () => {
     expect(logTexts.some((t) => /URL \?ot → オセロパネルを開く/.test(t)), "パネルオープンログなし").toBe(true);
 
     // gameNo なしなので not-found 警告は出ない
-    const notFoundLogs = logs.filter((l) => /存在しないか終了済み/.test(l.text));
-    expect(notFoundLogs, "?ot のみで not-found 警告が誤って出た").toHaveLength(0);
+    await page.waitForTimeout(NOT_FOUND_WAIT_MS);
+    await expect(page.getByText(NOT_FOUND_TEXT), "?ot のみで not-found 警告が誤って出た").toHaveCount(0);
   });
 
   test("?ot= (空値): パネルのみ開く", async ({ page }) => {
     const logs = collectLogs(page);
-    await page.goto("/?ot=");
+    await openAndLogin(page, "/?ot=");
     await expect(page.locator("#renderCanvas")).toBeVisible();
-    await waitForLogin(page);
 
     await expect(page.locator("#othello-panel")).toBeVisible({ timeout: 10_000 });
 
@@ -87,24 +76,22 @@ test.describe("URL パラメータ ?ot", () => {
 
   test("?ot=abc (非数値): パネルのみ開く", async ({ page }) => {
     const logs = collectLogs(page);
-    await page.goto("/?ot=abc");
+    await openAndLogin(page, "/?ot=abc");
     await expect(page.locator("#renderCanvas")).toBeVisible();
-    await waitForLogin(page);
 
     await expect(page.locator("#othello-panel")).toBeVisible({ timeout: 10_000 });
 
     const logTexts = logs.map((l) => l.text);
     expect(logTexts.some((t) => /URL \?ot captured \(no gameNo/.test(t)), "?ot=abc captured ログなし").toBe(true);
 
-    const notFoundLogs = logs.filter((l) => /存在しないか終了済み/.test(l.text));
-    expect(notFoundLogs, "?ot=abc で not-found 警告が誤って出た").toHaveLength(0);
+    await page.waitForTimeout(NOT_FOUND_WAIT_MS);
+    await expect(page.getByText(NOT_FOUND_TEXT), "?ot=abc で not-found 警告が誤って出た").toHaveCount(0);
   });
 
   test("パラメータなし: パネルは自動オープンされない", async ({ page }) => {
     const logs = collectLogs(page);
-    await page.goto("/");
+    await openAndLogin(page);
     await expect(page.locator("#renderCanvas")).toBeVisible();
-    await waitForLogin(page);
 
     // ログイン後しばらく待って、パネルが開かれていないことを確認
     await page.waitForTimeout(1_000);

@@ -7,11 +7,11 @@ Playwright を使ったブラウザ E2E テスト。
 
 ## 既存テストとの棲み分け
 
-| テスト種別         | ツール                              | 対象                                         |
-| ------------------ | ----------------------------------- | -------------------------------------------- |
-| プロトコル整合性   | Vitest + nakama-js (`npm run test`) | snd/rcv、AOI、同接                           |
-| E2E / UI 動作      | Playwright (`npm run test:e2e`)     | ログインフロー、UI 表示、コンソールエラー検出 |
-| シェルスクリプト   | `test/doTest-*.sh`                  | サーバ再起動込みの結合テスト                 |
+| テスト種別 | ツール | 対象 |
+| --- | --- | --- |
+| プロトコル整合性 | Vitest + nakama-js (`npm run test`) | snd/rcv、AOI、同接 |
+| E2E / UI 動作 | Playwright (`npm run test:e2e`) | ログインフロー、UI 表示、コンソールエラー検出 |
+| シェルスクリプト | `test/doTest-*.sh` | サーバ再起動込みの結合テスト |
 
 ## 実行方法
 
@@ -29,14 +29,29 @@ npx playwright show-trace test/e2e/results/<テスト名>/trace.zip
 ## 前提条件
 
 - Nakama サーバが起動済み (`docker compose up -d`)
-- Vite dev サーバは Playwright が自動起動する（起動済みならそのまま再利用）
+- Vite dev サーバは Playwright が 3100 番で自動起動する。`npm run dev`（3000 番）が動いていても、並べて起動できる
+
+| 環境変数 | 説明 | デフォルト |
+| --- | --- | --- |
+| `E2E_PORT` | Vite を起動するポート | `3100` |
+| `E2E_BASE_URL` | 起動済みのサーバーに向けるときの URL。指定すると Vite を起動しない | なし |
+
+3100 番を別のアプリが使っていると、つながずに失敗する。その場合は `E2E_PORT` で変える。
 
 ## ファイル構成
 
 ```text
-playwright.config.ts          設定ファイル（ポート 3000、Chromium headless）
+playwright.config.ts          設定ファイル（ポート 3100、Chromium headless）
 test/e2e/
-  login-flow.spec.ts          ログインフローテスト
+  helpers.ts                  共通ヘルパー（ログイン待ち、表示名ダイアログと掲示板を閉じる、RPC）
+  login-flow.spec.ts          ログインフロー
+  logout-relogin.spec.ts      ログアウト → 再ログイン
+  chat-send-receive.spec.ts   2 ページ間のチャット送受信
+  room-move.spec.ts           部屋の作成と移動
+  avatar-fallback.spec.ts     存在しないアバター画像の代替表示
+  othello-join-toast.spec.ts  リバーシの参加通知
+  othello-toast-tap.spec.ts   参加通知のタップ
+  url-ot-param.spec.ts        URL パラメータ ?ot
   results/                    スクリーンショット・動画・トレース（.gitignore 済み）
   report/                     HTML レポート（.gitignore 済み）
 ```
@@ -46,7 +61,7 @@ test/e2e/
 ### login-flow.spec.ts
 
 | テスト名 | 内容 |
-|----------|------|
+| --- | --- |
 | 自動ログイン | `/` を開く → 自動ログイン完了 → コンソールエラーなし |
 | 手動ログイン | `/?login` を開く → フォーム入力 → ボタンクリック → ログイン完了 |
 
@@ -62,16 +77,14 @@ test/e2e/
 
 優先度順:
 
-1. **チャット送受信** — 2 ページ同時操作で送受信を検証
-2. **ログアウト → 再ログイン** — セッション管理の整合性
-3. **部屋の移動** — worldId 切替 + match 再参加
-4. **モバイルレイアウト** — viewport 切替でスクリーンショット比較
-5. **テーマ切替** — `body.theme-dark` の CSS 回帰チェック
+1. **モバイルレイアウト** — viewport 切替でスクリーンショット比較
+2. **テーマ切替** — `body.theme-dark` の CSS 回帰チェック
 
 ## テストの書き方
 
 ```typescript
 import { test, expect } from "@playwright/test";
+import { openAndLogin } from "./helpers";
 
 test("テスト名", async ({ page }) => {
   // コンソールログ収集
@@ -80,16 +93,11 @@ test("テスト名", async ({ page }) => {
     logs.push({ type: msg.type(), text: msg.text() });
   });
 
-  await page.goto("/");
+  // ページを開き、自動ログインの完了まで待つ
+  await openAndLogin(page);
 
   // 要素の確認
   await expect(page.locator("#renderCanvas")).toBeVisible();
-
-  // コンソールログベースの待機
-  await page.waitForEvent("console", {
-    predicate: (msg) => /snd initPos/.test(msg.text()),
-    timeout: 30_000,
-  });
 
   // エラーチェック
   const errors = logs.filter((l) => l.type === "error");
@@ -97,16 +105,20 @@ test("テスト名", async ({ page }) => {
 });
 ```
 
+- 初回ログインでは「表示名を設定」ダイアログと、大きく出た掲示板が、順に画面を覆う。`openAndLogin()` は、操作の邪魔になったら「スキップ」と「閉じる」を押すように設定する
+- ボタンなどでログインを始めるときは `waitForLogin(page, () => button.click())` を使う。操作のあとで待ち始めると、ログイン完了のログを取り逃がすことがある
+
 ## 設定詳細
 
 `playwright.config.ts` の主要設定:
 
 | 項目 | 値 | 説明 |
-|------|-----|------|
-| `baseURL` | `http://localhost:3000` | Vite dev サーバ（vite.config.ts の port に合わせる） |
+| --- | --- | --- |
+| `baseURL` | `http://localhost:3100` | E2E 専用の Vite dev サーバ |
 | `headless` | `true` | WSL 環境のためヘッドレス実行 |
 | `timeout` | 60 秒 | テスト全体のタイムアウト |
+| `workers` | `1` | サーバーを共有するため、1 件ずつ順に実行 |
 | `screenshot` | `only-on-failure` | 失敗時のみスクリーンショット保存 |
 | `video` | `retain-on-failure` | 失敗時のみ動画保存 |
-| `webServer.command` | `npx vite --no-open` | テスト時に dev サーバを自動起動 |
-| `webServer.reuseExistingServer` | `true` | 既に起動済みなら再利用 |
+| `webServer.command` | `npx vite --no-open --port 3100 --strictPort --bypass-lock` | テスト時に dev サーバを自動起動。`--bypass-lock` は `npm run dev` と並べて起動するため |
+| `webServer.reuseExistingServer` | `false` | 同じポートの別アプリにつながるのを防ぐ |

@@ -5,32 +5,14 @@
  *
  * 検証内容:
  *   1. 相手（白）がゲームに参加 → オーナー（黒）にトーストが表示される
- *      - 文字列: "{opponentName}が見つかりました。ゲーム番号:{gameNo:3桁}"
+ *      - 文字列: "リバーシ相手{opponentName}が参加しました。タップして開始（ゲーム番号:{gameNo:3桁}）"
  *   2. 参加者（白）本人にはトーストが表示されない
  *   3. オーナー側でオセロパネル表示中なら吹き出しスキップ
  *
  * 前提: Vite dev サーバ + Nakama サーバが起動済み
  */
-import { test, expect, type Page } from "@playwright/test";
-
-const LOGIN_DONE = /snd initPos/;
-
-async function waitForAutoLogin(page: Page) {
-  await page.goto("/");
-  await page.waitForEvent("console", {
-    predicate: (msg) => LOGIN_DONE.test(msg.text()),
-    timeout: 30_000,
-  });
-}
-
-/** ブラウザ内の game.nakama.socket.rpc を呼び出すヘルパー */
-async function callRpc<T>(page: Page, name: string, payload: object): Promise<T> {
-  return await page.evaluate(async ({ name, payload }) => {
-    const w = window as unknown as { game: { nakama: { socket: { rpc: (n: string, p: string) => Promise<{ payload?: string }> } } } };
-    const result = await w.game.nakama.socket.rpc(name, JSON.stringify(payload));
-    return JSON.parse(result.payload ?? "{}");
-  }, { name, payload });
-}
+import { test, expect } from "@playwright/test";
+import { callRpc, openAndLogin } from "./helpers";
 
 test.describe("オセロ参加通知トースト", () => {
   test("相手参加 → オーナーにトースト表示、参加者には表示されない", async ({ browser }) => {
@@ -40,8 +22,8 @@ test.describe("オセロ参加通知トースト", () => {
     const pageWhite = await ctxWhite.newPage();
 
     try {
-      await waitForAutoLogin(pageBlack);
-      await waitForAutoLogin(pageWhite);
+      await openAndLogin(pageBlack);
+      await openAndLogin(pageWhite);
 
       // オーナー（黒）がゲーム作成
       const create = await callRpc<{ gameId: string; gameNo: number; status: string }>(
@@ -67,9 +49,9 @@ test.describe("オセロ参加通知トースト", () => {
       const toast = pageBlack.locator(".toast-bubble");
       await expect(toast).toBeVisible({ timeout: 5_000 });
 
-      // 文字列パターンを検証: "...が見つかりました。ゲーム番号:XXX"
+      // 文字列パターンを検証: "...が参加しました。タップして開始（ゲーム番号:XXX）"
       const toastText = await toast.textContent();
-      expect(toastText, `toast text: ${toastText}`).toMatch(/が見つかりました。ゲーム番号:\d{3}/);
+      expect(toastText, `toast text: ${toastText}`).toMatch(/が参加しました。タップして開始（ゲーム番号:\d{3}）/);
       expect(toastText).toContain(`ゲーム番号:${gameNo3}`);
 
       // 参加者（白）側にはトーストが出ない
@@ -91,8 +73,8 @@ test.describe("オセロ参加通知トースト", () => {
     pageBlack.on("console", (m) => { logsBlack.push(m.text()); });
 
     try {
-      await waitForAutoLogin(pageBlack);
-      await waitForAutoLogin(pageWhite);
+      await openAndLogin(pageBlack);
+      await openAndLogin(pageWhite);
 
       // オーナーがパネルを開く
       await pageBlack.evaluate(() => {

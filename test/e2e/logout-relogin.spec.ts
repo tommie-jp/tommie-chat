@@ -8,8 +8,7 @@
  *   - Nakama サーバが起動済み
  */
 import { test, expect, type ConsoleMessage } from "@playwright/test";
-
-const LOGIN_DONE = /snd initPos/;
+import { openAndLogin, waitForLogin } from "./helpers";
 
 test.describe("ログアウト → 再ログイン", () => {
   test("ログアウト後にログインフォームが復帰し、再ログインできる", async ({ page }) => {
@@ -19,11 +18,7 @@ test.describe("ログアウト → 再ログイン", () => {
     });
 
     // ── 1. 自動ログイン ──
-    await page.goto("/");
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE.test(msg.text()),
-      timeout: 30_000,
-    });
+    await openAndLogin(page);
 
     // ログイン後: login-row は非表示
     await expect(page.locator("#login-row")).toBeHidden();
@@ -60,13 +55,8 @@ test.describe("ログアウト → 再ログイン", () => {
     await loginInput.fill(reloginUser);
     logs.length = 0; // ログをリセット
 
-    await page.locator("#loginBtn").click();
-
     // 再ログイン完了を待機
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE.test(msg.text()),
-      timeout: 30_000,
-    });
+    await waitForLogin(page, () => page.locator("#loginBtn").click());
 
     // ── 5. 再ログイン後の状態確認 ──
     // login-row が再び非表示

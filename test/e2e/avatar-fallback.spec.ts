@@ -10,8 +10,8 @@
  *   - public/img/default-avatar.png が配置済み
  */
 import { test, expect, type ConsoleMessage } from "@playwright/test";
+import { waitForLogin } from "./helpers";
 
-const LOGIN_DONE = /snd initPos/;
 const FAKE_AVATAR_URL = "/s3/avatars/DOES_NOT_EXIST_999.png";
 
 test.describe("アバターフォールバック", () => {
@@ -30,11 +30,7 @@ test.describe("アバターフォールバック", () => {
 
     // ── 2. リロードして偽アバターURLでログイン ──
     logs.length = 0;
-    await page.reload();
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE.test(msg.text()),
-      timeout: 30_000,
-    });
+    await waitForLogin(page, () => page.reload());
 
     // ── 3. フォールバックが発動したことを確認 ──
     // "failed to load sheet" の warn が出ている

@@ -12,9 +12,7 @@
  *   - Nakama サーバが起動済み (docker compose up -d)
  */
 import { test, expect, type ConsoleMessage } from "@playwright/test";
-
-/** ログイン完了を示すコンソールメッセージのパターン */
-const LOGIN_DONE_PATTERN = /snd initPos/;
+import { dismissLoginDialogs, openAndLogin, waitForLogin } from "./helpers";
 
 /** 許容するコンソール error のパターン（Babylon.js 等サードパーティ由来） */
 const IGNORED_ERRORS = [
@@ -51,32 +49,25 @@ test.describe("ログインフロー", () => {
   test("自動ログイン: ページを開くだけで正常にログイン完了する", async ({ page }) => {
     const logs = collectLogs(page);
 
-    // ── 1. ページ読み込み（?login なし → 自動ログイン発動） ──
-    await page.goto("/");
+    // ── 1. ページ読み込み（?login なし → 自動ログイン発動）→ ログイン完了を待機 ──
+    await openAndLogin(page);
 
     // canvas が存在する
     await expect(page.locator("#renderCanvas")).toBeVisible();
 
-    // ── 2. 自動ログイン完了を待機 ──
-    // "snd initPos" がコンソールに出るまで待つ
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE_PATTERN.test(msg.text()),
-      timeout: 30_000,
-    });
-
-    // ── 3. ログイン後の状態確認 ──
+    // ── 2. ログイン後の状態確認 ──
     // ログイン行が非表示になっている
     await expect(page.locator("#login-row")).toBeHidden();
 
     // チャット入力欄が表示されている
     await expect(page.locator("#chatInput")).toBeVisible();
 
-    // ── 4. コンソールエラーチェック ──
+    // ── 3. コンソールエラーチェック ──
     dumpLogs(logs);
     const errors = unexpectedErrors(logs);
     expect(errors, `予期しない console.error が ${errors.length} 件:\n${errors.map((e) => e.text).join("\n")}`).toHaveLength(0);
 
-    // ── 5. キーとなるログメッセージの確認 ──
+    // ── 4. キーとなるログメッセージの確認 ──
     const logTexts = logs.map((l) => l.text);
     expect(logTexts.some((t) => /snd Connect/.test(t)), "snd Connect が見つからない").toBe(true);
     expect(logTexts.some((t) => /snd Login/.test(t)), "snd Login が見つからない").toBe(true);
@@ -89,6 +80,7 @@ test.describe("ログインフロー", () => {
     const testUser = `e2etest_${Date.now()}`;
 
     // ── 1. ページ読み込み（?login → 自動ログイン無効、フォーム表示） ──
+    await dismissLoginDialogs(page);
     await page.goto("/?login");
     await page.waitForLoadState("networkidle");
 
@@ -103,13 +95,7 @@ test.describe("ログインフロー", () => {
 
     // ── 2. ログイン実行 ──
     await loginInput.fill(testUser);
-    await loginBtn.click();
-
-    // "snd initPos" がコンソールに出るまで待つ
-    await page.waitForEvent("console", {
-      predicate: (msg) => LOGIN_DONE_PATTERN.test(msg.text()),
-      timeout: 30_000,
-    });
+    await waitForLogin(page, () => loginBtn.click());
 
     // ── 3. ログイン後の状態確認 ──
     // ログイン行が非表示になっている
