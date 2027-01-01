@@ -1,7 +1,7 @@
 import { Ray, Vector3 } from "@babylonjs/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { SceneryHit } from "../src/SceneryPick";
-import { ScenerySystem, parseScenery, type SceneryItem } from "../src/ScenerySystem";
+import { SceneryKinds, ScenerySystem, parseScenery, type SceneryItem } from "../src/ScenerySystem";
 
 const tree: SceneryItem = { kind: "tree", x: 10, z: -4.5, rot: 1.2, scale: 3, color: "#5fbf4a" };
 
@@ -33,7 +33,7 @@ describe("ScenerySystem", () => {
     const setup = (fetch: (worldId: number) => Promise<SceneryItem[] | null>) => {
         const models = { tree: { set: vi.fn() } };
         const fetchScenery = vi.fn(fetch);
-        return { sys: new ScenerySystem(models, fetchScenery), models, fetchScenery };
+        return { sys: new ScenerySystem(new SceneryKinds(models), fetchScenery), models, fetchScenery };
     };
 
     test("部屋の景色を、種類ごとにまとめて表示する", async () => {
@@ -46,7 +46,7 @@ describe("ScenerySystem", () => {
         const hit = (distance: number) => ({ item: { ...tree }, distance, isExact: true, height: 1 });
         const [far, near] = [hit(9), hit(4)];
         const view = (found: SceneryHit | null) => ({ set: vi.fn(), pick: () => found });
-        const sys = new ScenerySystem({ a: view(far), b: view(null), c: view(near), d: { set: vi.fn() } }, async () => []);
+        const sys = new ScenerySystem(new SceneryKinds({ a: view(far), b: view(null), c: view(near), d: { set: vi.fn() } }), async () => []);
         expect(sys.pick(new Ray(Vector3.Zero(), Vector3.Forward()))).toBe(near);
     });
 

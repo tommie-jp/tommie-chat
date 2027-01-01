@@ -12,9 +12,9 @@ export interface SceneryItem {
     scale: number;
     /** 色を変えられる部品 (木なら葉、花なら花びら、焚き火なら炎) の色。#rrggbb */
     color: string;
-    /** kind が kit なら Nature Kit の、item なら items.glb の、どのモデルか */
+    /** kind が kit なら Nature Kit の、item なら items.glb の、tile なら ground_tiles.glb の、どのモデルか */
     model?: string;
-    /** 看板の文の名前 */
+    /** 近づくと出す文。看板では文の名前、見本市ではモデルの名前 */
     text?: string;
 }
 
@@ -40,6 +40,21 @@ export function parseScenery(data: unknown): SceneryItem[] {
     return Array.isArray(items) ? items.map(parseItem).filter((item) => item !== null) : [];
 }
 
+/** 飾りを種類ごとに分けて、それぞれの表示に渡す */
+export class SceneryKinds implements SceneryModelView {
+    constructor(private readonly models: Readonly<Record<string, SceneryModelView>>) {}
+
+    set(items: readonly SceneryItem[]): void {
+        for (const [kind, model] of Object.entries(this.models)) model.set(items.filter((item) => item.kind === kind));
+        const unknown = new Set(items.map((item) => item.kind).filter((kind) => !(kind in this.models)));
+        if (unknown.size > 0) console.warn("SceneryKinds: 知らない種類の飾りは出しません:", [...unknown].join(", "));
+    }
+
+    pick(ray: Ray): SceneryHit | null {
+        return nearestHit(Object.values(this.models).map((model) => model.pick?.(ray) ?? null));
+    }
+}
+
 /** 部屋の景色 (木など)。当たり判定のない飾りで、部屋にいる間は変わらない */
 export class ScenerySystem {
     /** 表示している部屋 */
@@ -47,7 +62,7 @@ export class ScenerySystem {
     private loadSeq = 0;
 
     constructor(
-        private readonly models: Readonly<Record<string, SceneryModelView>>,
+        private readonly view: SceneryModelView,
         /** 通信に失敗したら null を返す */
         private readonly fetchScenery: (worldId: number) => Promise<SceneryItem[] | null>,
     ) {}
@@ -61,23 +76,17 @@ export class ScenerySystem {
         this.worldId = worldId;
         const seq = ++this.loadSeq;
         const items = await this.fetchScenery(worldId);
-        if (items && seq === this.loadSeq) this.show(items); // 取得中に読み直したり移ったりしたら、古い返事は使わない
+        if (items && seq === this.loadSeq) this.view.set(items); // 取得中に読み直したり移ったりしたら、古い返事は使わない
     }
 
     clear(): void {
         this.loadSeq++;
         this.worldId = null;
-        this.show([]);
+        this.view.set([]);
     }
 
     /** ray に当たった、いちばん手前の物 */
     pick(ray: Ray): SceneryHit | null {
-        return nearestHit(Object.values(this.models).map((model) => model.pick?.(ray) ?? null));
-    }
-
-    private show(items: readonly SceneryItem[]): void {
-        for (const [kind, model] of Object.entries(this.models)) model.set(items.filter((item) => item.kind === kind));
-        const unknown = new Set(items.map((item) => item.kind).filter((kind) => !(kind in this.models)));
-        if (unknown.size > 0) console.warn("ScenerySystem: 知らない種類の飾りは出しません:", [...unknown].join(", "));
+        return this.view.pick?.(ray) ?? null;
     }
 }

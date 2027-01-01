@@ -29,7 +29,7 @@ import { SpriteAvatarSystem } from "./SpriteAvatarSystem";
 import { NPCSystem } from "./NPCSystem";
 import { AiNpcSystem } from "./AiNpcSystem";
 import { TreasureSystem } from "./TreasureSystem";
-import { TreasureBox } from "./TreasureBox";
+import { MODEL_URL as TREASURE_MODEL_URL, TreasureBox } from "./TreasureBox";
 import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, tapMissPx } from "./TapTarget";
 import { ZombieSystem } from "./ZombieSystem";
 import { shootMagicBolt } from "./MagicBolt";
@@ -40,11 +40,11 @@ import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
-import { sceneryName } from "./SceneryName";
-import { ScenerySystem } from "./ScenerySystem";
+import { nearbyText, sceneryName } from "./SceneryName";
+import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
 import { ITEMS_URL, NatureKitView } from "./NatureKitView";
 import { GroundTileSystem } from "./GroundTiles";
-import { GroundTileView } from "./GroundTileView";
+import { GroundTileView, TILES_URL } from "./GroundTileView";
 import { SignView } from "./SignView";
 import { TorchView } from "./TorchView";
 import { TreasureLabel } from "./TreasureLabel";
@@ -54,7 +54,7 @@ import { AOIManager } from "./AOIManager";
 import { setupHtmlUI } from "./UIPanel";
 import { setupDebugOverlay } from "./DebugOverlay";
 import { prof } from "./Profiler";
-import { t, type MessageKey } from "./i18n";
+import { t } from "./i18n";
 import { DEFAULT_AVATAR_URL, isAvatarUrl } from "./utils";
 
 /** カメラの初期の向き (-z 方向を見る) */
@@ -90,9 +90,9 @@ const GROUND_MARK_Y = 0.04;
 /** ビルドモードのマス目の高さ。タイルの草の面より上、足元の印より下 */
 const BUILD_GRID_Y = 0.035;
 
-/** 看板の文と、Nature Kit の見本の名前を出す距離 (マス) */
+/** 看板の文と、見本市の物の名前を出す距離 (マス) */
 const SIGN_READ_DISTANCE = 3;
-const KIT_READ_DISTANCE = 2.5;
+const SAMPLE_READ_DISTANCE = 2.5;
 
 export class GameScene {
     engine: Engine;
@@ -915,20 +915,22 @@ export class GameScene {
         const natureModel = (name: string) => new SceneryModel(this.scene, `/models/nature/${name}.glb`);
         const playerPosition = () => this.playerBox.position;
         const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
+        const sceneryKinds = new SceneryKinds({
+            tree: natureModel("tree_oak"),
+            campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
+            kit: new NatureKitView(this.scene),
+            item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
+            tile: new NatureKitView(this.scene, TILES_URL), // 見本市だけで使う。地面に敷く分は GroundTileView が描く
+            chest: new SceneryModel(this.scene, TREASURE_MODEL_URL), // 見本市だけで使う。取れる宝箱は TreasureBox が描く
+            ...Object.fromEntries(
+                ["flower", "sign", "stump", "rock", "mushroom", "fence", "lantern", "well", "barrel"].map((name) => [name, natureModel(name)]),
+            ),
+        });
         this.scenerySystem = new ScenerySystem(
-            {
-                tree: natureModel("tree_oak"),
-                flower: natureModel("flower"),
-                campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
-                sign: new SignView(
-                    this.scene, natureModel("sign"), createLabel, (name) => t(`sign.${name}` as MessageKey), playerPosition, SIGN_READ_DISTANCE,
-                ),
-                kit: new SignView(this.scene, new NatureKitView(this.scene), createLabel, (name) => name, playerPosition, KIT_READ_DISTANCE),
-                item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
-                ...Object.fromEntries(
-                    ["stump", "rock", "mushroom", "fence", "lantern", "well", "barrel"].map((name) => [name, natureModel(name)]),
-                ),
-            },
+            new SignView(
+                this.scene, sceneryKinds, createLabel, nearbyText, playerPosition,
+                ({ kind }) => (kind === "sign" ? SIGN_READ_DISTANCE : SAMPLE_READ_DISTANCE),
+            ),
             (worldId) => this.nakama.getScenery(worldId),
         );
         new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);

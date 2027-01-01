@@ -6,7 +6,7 @@ import type { TreasureGain } from "./TreasureChest";
 import { TreasureLabel, type LabelColor } from "./TreasureLabel";
 
 /** 素材の入手元とライセンスは public/models/treasure/treasure_chest.LICENSE.txt */
-const MODEL_URL = "/models/treasure/treasure_chest.glb";
+export const MODEL_URL = "/models/treasure/treasure_chest.glb";
 const LID_NAME = "chest_lid";
 const COINS_NAME = "chest_coins";
 /** 元のモデルは幅 1.7 マス */

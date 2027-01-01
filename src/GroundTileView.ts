@@ -5,7 +5,7 @@ import { createFlatKitMaterial, loadKitShapes, type KitShape } from "./KitShapes
 import { CHUNK_SIZE } from "./WorldConstants";
 
 /** Kenney の Nature Kit の地面 29 個を、並べて敷けるように形を変えた物。入手元と変更点は、同じ場所の .LICENSE.txt */
-const TILES_URL = "/models/nature/ground_tiles.glb";
+export const TILES_URL = "/models/nature/ground_tiles.glb";
 /** GLB の中の草の色 (docs/47 の pack.py の COLORS["grass"]) */
 const KIT_GRASS = Color3.FromHexString("#6cbf55");
 /** 草を 1 枚おきに暗くする割合。市松模様にして、物のない所でも奥行きと、歩いて進んだ分が分かるようにする */

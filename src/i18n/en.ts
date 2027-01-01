@@ -201,6 +201,7 @@ export const en: Record<keyof typeof ja, string> = {
     "sign.treasure": "Treasure ahead!",
     "sign.campfire": "Rest by the campfire",
     "sign.zombie": "Beware of zombies!",
+    "sign.gameModels": "Game model showcase",
     "sign.natureKit": "Nature Kit showcase",
     "scenery.tree": "Tree",
     "scenery.blossom": "Cherry tree",

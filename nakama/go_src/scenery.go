@@ -24,8 +24,8 @@ type sceneryItem struct {
 	Rot   float64 `json:"rot"`             // 縦の軸まわりの向き (ラジアン)
 	Scale float64 `json:"scale"`           // 元のモデルに対する倍率
 	Color string  `json:"color"`           // 木なら葉、花なら花びら、焚き火なら炎の色。色を変えられない物は noTint
-	Model string  `json:"model,omitempty"` // Kind が kit なら kitModels の、item なら items.glb の中の名前
-	Text  string  `json:"text,omitempty"`  // 看板の文の名前。文そのものは画面側が言語ごとに持つ
+	Model string  `json:"model,omitempty"` // Kind が kit なら kitModels の、item なら items.glb の、tile なら ground_tiles.glb の中の名前
+	Text  string  `json:"text,omitempty"`  // 看板の文の名前 (文そのものは画面側が言語ごとに持つ)。見本市では、近づくと出すモデルの名前
 }
 
 const (

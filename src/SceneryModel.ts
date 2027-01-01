@@ -78,7 +78,13 @@ export class SceneryModel implements SceneryModelView {
             pluginOptions: { gltf: { useSRGBBuffers: false } }, // 付けないと、StandardMaterial では画像が暗くなる
         });
         const parts = meshes.filter((mesh): mesh is Mesh => mesh instanceof Mesh && mesh.getTotalVertices() > 0);
-        for (const part of parts) this.preparePart(part);
+        // 部品どうしで 1 つの材質を共有するモデルもあるので、材質は先にまとめて替える
+        const materials = new Map([...new Set(parts.map((part) => part.material as PBRMaterial))].map((pbr) => [pbr, this.createMaterial(pbr)]));
+        for (const part of parts) {
+            part.material = materials.get(part.material as PBRMaterial)!;
+            this.preparePart(part);
+        }
+        for (const pbr of materials.keys()) pbr.dispose();
         for (const mesh of meshes as AbstractMesh[]) if (!parts.includes(mesh as Mesh)) mesh.dispose();
         this.parts = parts;
         this.shape = createPickShape(parts.map((part) => ({
@@ -97,18 +103,18 @@ export class SceneryModel implements SceneryModelView {
         part.bakeTransformIntoVertices(world);
         part.computeWorldMatrix(true);
 
-        const pbr = part.material as PBRMaterial;
+        part.isPickable = false; // クリックすると、下の地面へ歩けるようにする
+        part.thinInstanceEnablePicking = false;
+        part.setEnabled(false);
+    }
+
+    private createMaterial(pbr: PBRMaterial): StandardMaterial {
         const material = new StandardMaterial(pbr.name, this.scene);
         material.diffuseColor = pbr.albedoColor.clone(); // GLB の色は画面の色で書いてある
         material.diffuseTexture = pbr.albedoTexture; // 画像のないモデルでは null
         material.emissiveColor = GLOW;
         material.specularColor = Color3.Black();
-        part.material = material;
-        pbr.dispose();
-
-        part.isPickable = false; // クリックすると、下の地面へ歩けるようにする
-        part.thinInstanceEnablePicking = false;
-        part.setEnabled(false);
+        return material;
     }
 }
 

@@ -122,6 +122,13 @@ describe("SceneryModel", () => {
         expect((shown()[0].material as StandardMaterial).diffuseTexture).not.toBeNull();
     });
 
+    test("部品どうしで材質を共有するモデルも、全部の部品を画像つきで描く", async () => {
+        await new SceneryModel(scene, "/models/treasure/treasure_chest.glb").set([green]);
+        expect(shown()).toHaveLength(3); // ふた・箱・金貨
+        expect(shown().every((m) => (m.material as StandardMaterial).diffuseTexture)).toBe(true);
+        expect(scene.materials).toHaveLength(1);
+    });
+
     test.each([["stump", 2], ["rock", 1], ["mushroom", 2], ["fence", 1], ["sign", 3]])("%s は、%i 回の描画で地面の上に立つ", async (name, parts) => {
         await new SceneryModel(scene, `/models/nature/${name}.glb`).set([green]);
         expect(shown()).toHaveLength(parts);

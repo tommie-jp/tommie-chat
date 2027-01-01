@@ -21,7 +21,7 @@ describe("SignView", () => {
     });
     afterEach(() => { engine.dispose(); });
 
-    const view = () => new SignView(scene, board, (node) => { anchor = node; return label; }, (name) => `<${name}>`, () => player, 3);
+    const view = () => new SignView(scene, board, (node) => { anchor = node; return label; }, ({ text }) => `<${text}>`, () => player, ({ kind }) => (kind === "sign" ? 3 : 1));
     const walkTo = (x: number, z: number) => { Object.assign(player, { x, z }); scene.render(); };
 
     test("近づくと、いちばん近い看板の文を 1 枚だけ、看板の上に出す", () => {
@@ -39,10 +39,19 @@ describe("SignView", () => {
         expect([anchor.position.x, anchor.position.z]).toEqual([-2, -5]);
     });
 
+    test("種類ごとの距離に入った物の中から、いちばん近い物を選ぶ", () => {
+        const tree: SceneryItem = { ...sign, kind: "tree", x: 0, z: -4, text: "tree_oak" };
+        view().set([sign, tree]);
+        walkTo(0, -5.5); // 木のほうが近いが、木の名前が出るのは 1 マスまで
+        expect(label.show.mock.lastCall![0]).toBe("<treasure>");
+        walkTo(0, -4.5);
+        expect(label.show.mock.lastCall![0]).toBe("<tree_oak>");
+    });
+
     test("札を出している看板だけ、マウスを載せたときの名前を重ねないよう印を付ける", () => {
         const ray = new Ray(Vector3.Zero(), Vector3.Forward());
         const hit = { item: sign, distance: 1, isExact: true, height: 1 };
-        const signs = new SignView(scene, { ...board, pick: () => hit }, () => label, (name) => name, () => player, 3);
+        const signs = new SignView(scene, { ...board, pick: () => hit }, () => label, ({ text }) => text!, () => player, () => 3);
         signs.set([sign]);
         walkTo(50, 50);
         expect(signs.pick(ray)).toMatchObject({ item: sign, isLabeled: false });

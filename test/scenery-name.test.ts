@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLang } from "../src/i18n";
 import { en } from "../src/i18n/en";
 import { ja } from "../src/i18n/ja";
-import { sceneryName } from "../src/SceneryName";
+import { nearbyText, sceneryName } from "../src/SceneryName";
 import type { SceneryItem } from "../src/ScenerySystem";
 
 vi.hoisted(() => vi.stubGlobal("localStorage", { getItem: () => "ja", setItem: () => {} })); // i18n が読み込み時に使う
@@ -34,6 +34,17 @@ describe("sceneryName", () => {
         expect(sceneryName(item("campfire"))).toBe("Campfire");
     });
 
+    test("近づくと、看板は今の言語の文を、見本はモデルの名前を出す", () => {
+        setLang("ja");
+        expect(nearbyText(item("sign", { text: "campfire" }))).toBe("焚き火でひと休みどうぞ");
+        expect(nearbyText(item("campfire", { text: "campfire" }))).toBe("campfire"); // 看板の文と同じ名前でも、モデルの名前
+        expect(nearbyText(item("sign", { text: "sign" }))).toBe("sign"); // 看板のモデルの見本
+        const signs = [go, readFileSync("nakama/go_src/scenery_kit.go", "utf8")].flatMap((src) =>
+            [...src.matchAll(/Kind: "sign".*Text: "(\w+)"|fairSection\("(\w+)"/g)].map(([, text, section]) => text ?? section));
+        expect(signs).toHaveLength(5);
+        for (const text of signs) for (const messages of [ja, en]) expect(messages, text).toHaveProperty([`sign.${text}`]);
+    });
+
     test("桜色の木は桜と呼ぶ", () => {
         setLang("ja");
         const blossom = go.match(/blossomColor = "(#\w+)"/)![1];
@@ -44,6 +55,8 @@ describe("sceneryName", () => {
     test("Nature Kit の見本と、名前を決めていない物は、モデルか種類の名前のまま出す", () => {
         expect(sceneryName(item("kit", { model: "tree_palm" }))).toBe("tree_palm");
         expect(sceneryName(item("kit", { model: "statue_obelisk", text: "statue_obelisk" }))).toBe("statue_obelisk"); // 見本市
+        expect(sceneryName(item("tree", { text: "tree_oak" }))).toBe("tree_oak");
+        expect(sceneryName(item("sign", { text: "treasure" }))).toBe("看板"); // 看板の text は、文の名前
         expect(sceneryName(item("item", { model: "crown" }))).toBe("crown");
         expect(sceneryName(item("castle"))).toBe("castle");
     });
