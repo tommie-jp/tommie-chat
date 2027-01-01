@@ -159,18 +159,42 @@ func TestGroundTiles_FirstRoomTilesJoin(t *testing.T) {
 			ends[groundKind(tile)]++
 		}
 	}
-	if ends["path"] != 5 {
-		t.Errorf("道の行き止まり = %d か所, want 5 (南の端、東の端、ゾンビの手前、並木道の両端)", ends["path"])
+	if ends["path"] != 4 {
+		t.Errorf("道の行き止まり = %d か所, want 4 (東の端、ゾンビの手前、並木道の両端)", ends["path"])
 	}
 	if ends["river"] != 1 {
-		t.Errorf("川の端 = %d か所, want 1 (広場の手前。もう一方は湖)", ends["river"])
+		t.Errorf("川の端 = %d か所, want 1 (開始地点の東。もう一方は湖)", ends["river"])
 	}
 	if models["tile_riverSideOpen"] != 1 {
 		t.Errorf("湖と川のつなぎ目 = %d か所, want 1", models["tile_riverSideOpen"])
 	}
-	// 開始地点は道のすぐ脇
-	if start, ok := at[[2]int{0, 0}]; !ok || !strings.HasSuffix(groundTileModels[start.Model], "Straight") {
-		t.Errorf("開始地点の脇を道が通るはず: %+v", start)
+	// 開始地点のまわりには敷かない。端が少しかかるのもだめ
+	for _, tile := range tiles {
+		x, z := float64(tile.X*groundTileSize), float64(tile.Z*groundTileSize)
+		if x < startClear && x+groundTileSize > -startClear && z < startClear && z+groundTileSize > -startClear {
+			t.Errorf("(%d, %d) の %s が、開始地点のまわりにかかる", tile.X, tile.Z, groundTileModels[tile.Model])
+		}
+	}
+}
+
+// 道は全部つながっていて、どこからでも、ほかの端まで道の上だけを歩いて行ける
+func TestGroundTiles_PathsAreConnected(t *testing.T) {
+	cells := groundLineCells(firstRoomPaths)
+	start := [2]int{firstRoomPaths[0][0], firstRoomPaths[0][1]}
+	reached, next := map[[2]int]bool{start: true}, [][2]int{start}
+	for len(next) > 0 {
+		cell := next[0]
+		next = next[1:]
+		for _, dir := range groundDirs {
+			beside := [2]int{cell[0] + dir[0], cell[1] + dir[1]}
+			if cells[beside] && !reached[beside] {
+				reached[beside] = true
+				next = append(next, beside)
+			}
+		}
+	}
+	if len(reached) != len(cells) {
+		t.Errorf("つながっている道 = %d 枚, 全部で %d 枚", len(reached), len(cells))
 	}
 }
 

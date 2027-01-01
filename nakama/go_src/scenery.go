@@ -72,6 +72,7 @@ const (
 	rockNear     = 11.0 // 開始地点から、これより内側には置かない
 	rockGap      = 4.0
 	rockPropRoom = 2.5
+	rockFireRoom = 5.0 // 大きな焚き火の中心から
 
 	signFacing = 3.14 // 看板の文の側を、開始地点から来る人へ向ける
 
@@ -105,10 +106,10 @@ var (
 		{Kind: "barrel", X: 22.5, Z: -24.5, Rot: 2.6, Scale: 0.5, Color: noTint},
 		{Kind: "lantern", X: -1, Z: -11, Rot: 1.2, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: -9, Z: -14.3, Rot: 2.6, Scale: 0.7, Color: noTint},
-		{Kind: "lantern", X: 1.2, Z: -20, Rot: 1.2, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: 0, Z: -19.5, Rot: 1.2, Scale: 0.7, Color: noTint},
 		{Kind: "lantern", X: 11.5, Z: -20.2, Rot: 1.2, Scale: 0.7, Color: noTint}, // 東西の道と、ゾンビへの道の角
 		{Kind: "lantern", X: 22, Z: -21, Rot: 1.2, Scale: 0.7, Color: noTint},
-		{Kind: "lantern", X: -0.5, Z: 12.5, Rot: 3.1, Scale: 0.7, Color: noTint},
+		{Kind: "lantern", X: -7.8, Z: 13, Rot: 3.1, Scale: 0.7, Color: noTint},
 		{Kind: "sign", X: -0.3, Z: -10.5, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "treasure"},
 		{Kind: "sign", X: -4.2, Z: -15, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "campfire"},
 		{Kind: "sign", X: 11.8, Z: -29.5, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "zombie"},
@@ -137,11 +138,11 @@ var (
 		{Kind: "item", Model: "bomb", X: 10.5, Z: -30.2, Rot: 1, Scale: 1, Color: noTint},
 	}
 
-	// obelisk は、開始地点の脇の道を北へまっすぐ見た先に立つ、高さ 13 マスの目印。色は元の灰色に掛かり、藍色になる
+	// obelisk は、開始地点から北へまっすぐ見た先に立つ、高さ 13 マスの目印。色は元の灰色に掛かり、藍色になる
 	obelisk = sceneryItem{Kind: "kit", Model: "statue_obelisk", X: -3, Z: -43, Scale: 15, Color: "#9286e0"}
 )
 
-// 開始地点のまわり (X も Z も -startClear から startClear まで) には、何も置かない。地面のタイルは敷いてよい
+// 開始地点のまわり (X も Z も -startClear から startClear まで) には、何も置かない。道や川のタイルも敷かない
 const (
 	startClear     = 10.0
 	startCrownRoom = 2.0 // 木の枝や岩の端がはみ出さないように、さらに空ける幅
@@ -152,18 +153,19 @@ const (
 	sceneryPathRoom     = 3.0
 	sceneryChestRoom    = 4.0
 	sceneryCampfireRoom = 4.5
-	sceneryTileRoom     = 0.6 // 道や川のタイルの端から
+	sceneryTileRoom     = 0.6  // 道や川のタイルの端から
+	sceneryMoveFar      = 12.0 // 道からよける距離の上限
 )
 
 var scenery = makeScenery()
 
 func makeScenery() []sceneryItem {
 	rng := rand.New(rand.NewPCG(scenerySeed, 0))
-	trees := makeTrees(rng)
 	placed := slices.Concat(props, makeStumps(), makeFences())
+	trees := besideGroundLines(makeTrees(rng), slices.Concat(placed, bigCampfires))
 	flowers := makeFlowers(rng, trees, placed)
 	mushrooms := makeMushrooms(rng, trees, flowers)
-	rocks := makeRocks(rng, trees, placed)
+	rocks := besideGroundLines(makeRocks(trees, placed), slices.Concat(placed, bigCampfires, trees))
 	return slices.Concat([]sceneryItem{campfire}, bigCampfires, dealTreeModels(trees, makeGridTrees()), placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems, []sceneryItem{obelisk}, makePalms())
 }
 
@@ -218,7 +220,7 @@ func makeMushrooms(rng *rand.Rand, trees, flowers []sceneryItem) []sceneryItem {
 	for len(mushrooms) < mushroomCount {
 		tree, angle, dist := trees[rng.IntN(len(trees))], between(rng, 0, math.Pi), between(rng, mushroomNear, mushroomFar)
 		x, z := round2(tree.X+dist*math.Cos(angle)), round2(tree.Z+dist*math.Sin(angle))
-		if !isApart(flowers, x, z, 0.4) || !isApart(mushrooms, x, z, 0.5) {
+		if isOnGroundLine(x, z) || !isApart(flowers, x, z, 0.4) || !isApart(mushrooms, x, z, 0.5) {
 			continue
 		}
 		mushrooms = append(mushrooms, sceneryItem{
@@ -229,13 +231,14 @@ func makeMushrooms(rng *rand.Rand, trees, flowers []sceneryItem) []sceneryItem {
 	return mushrooms
 }
 
-// makeRocks は、木のある範囲の空いた所に岩を散らす
-func makeRocks(rng *rand.Rand, trees, placed []sceneryItem) []sceneryItem {
+// makeRocks は、木のある範囲の空いた所に岩を散らす。乱数を別にしてあるので、花の数や場所を変えても岩は動かない
+func makeRocks(trees, placed []sceneryItem) []sceneryItem {
+	rng := rand.New(rand.NewPCG(scenerySeed, 3))
 	rocks := make([]sceneryItem, 0, rockCount)
 	for len(rocks) < rockCount {
 		dist, angle := math.Sqrt(between(rng, rockNear*rockNear, treeFar*treeFar)), between(rng, 0, 2*math.Pi)
 		x, z := round2(dist*math.Cos(angle)), round2(dist*math.Sin(angle))
-		if !isTreeRoom(trees, x, z) || !isApart(rocks, x, z, rockGap) || !isApart(placed, x, z, rockPropRoom) {
+		if !isTreeRoom(trees, x, z) || !isApart(rocks, x, z, rockGap) || !isApart(placed, x, z, rockPropRoom) || !isApart(bigCampfires, x, z, rockFireRoom) {
 			continue
 		}
 		rocks = append(rocks, sceneryItem{
@@ -303,7 +306,7 @@ func makeFlowers(rng *rand.Rand, trees, placed []sceneryItem) []sceneryItem {
 		for range 3 + rng.IntN(5) {
 			angle, dist := side+between(rng, -0.5, 0.5), between(rng, near, far)
 			x, z := round2(center.X+dist*math.Cos(angle)), round2(center.Z+dist*math.Sin(angle))
-			if len(flowers) == flowerCount || !isApart(flowers, x, z, flowerGap) || !isApart(placed, x, z, flowerRoom) {
+			if len(flowers) == flowerCount || isOnGroundLine(x, z) || !isApart(flowers, x, z, flowerGap) || !isApart(placed, x, z, flowerRoom) {
 				continue
 			}
 			flowers = append(flowers, sceneryItem{
@@ -328,6 +331,38 @@ func isApart(items []sceneryItem, x, z, gap float64) bool {
 	return true
 }
 
+// besideGroundLines は、道や川の上に来た木や岩を、いちばん近い空いた所へよける。
+// 場所を選び直すと後の乱数がずれて全部の木が動くので、じゃまな物だけを動かす
+func besideGroundLines(items []sceneryItem, others []sceneryItem) []sceneryItem {
+	moved := slices.Clone(items)
+	for i, item := range moved {
+		if !isOnGroundLine(item.X, item.Z) {
+			continue
+		}
+		rest := slices.Concat(others, moved[:i], moved[i+1:])
+		x, z, ok := nearestRoom(item, rest)
+		if !ok {
+			panic(fmt.Sprintf("scenery: %s (%.1f, %.1f) を道からよける所がない", item.Kind, item.X, item.Z)) // 起動時に 1 回だけ作るので、テストで分かる
+		}
+		moved[i].X, moved[i].Z = x, z
+	}
+	return moved
+}
+
+func nearestRoom(item sceneryItem, rest []sceneryItem) (x, z float64, ok bool) {
+	const step, directions = 0.5, 16
+	for dist := step; dist <= sceneryMoveFar; dist += step {
+		for turn := range directions {
+			angle := float64(turn) * 2 * math.Pi / directions
+			x, z = round2(item.X+dist*math.Cos(angle)), round2(item.Z+dist*math.Sin(angle))
+			if !isOnGroundLine(x, z) && isTreeRoom(rest, x, z) {
+				return x, z, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
 // isOnGroundLine は、道か川のタイルの上か、そのすぐ脇か
 func isOnGroundLine(x, z float64) bool {
 	for _, lines := range [][][4]int{firstRoomPaths, firstRoomRivers} {
@@ -341,9 +376,9 @@ func isOnGroundLine(x, z float64) bool {
 	return false
 }
 
-// isTreeRoom は、開始地点のまわり、道と川、ほかの木、焚き火、宝箱、宝箱までの道から離れているか
+// isTreeRoom は、開始地点のまわり、ほかの木、焚き火、宝箱、宝箱までの道から離れているか
 func isTreeRoom(trees []sceneryItem, x, z float64) bool {
-	if math.Max(math.Abs(x), math.Abs(z)) < startClear+startCrownRoom || isOnGroundLine(x, z) {
+	if math.Max(math.Abs(x), math.Abs(z)) < startClear+startCrownRoom {
 		return false
 	}
 	if !isApart(trees, x, z, treeGap) || math.Hypot(x-campfire.X, z-campfire.Z) < sceneryCampfireRoom {
