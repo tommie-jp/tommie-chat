@@ -16,7 +16,6 @@ const (
 	rpgLawnRoom  = 1.0  // 草原と森の物が、道や水から空ける幅
 
 	rpgKitScale   = 2.0
-	rpgTentScale  = 4.5 // 高さ 2.6 マス。人が入れる大きさに見える
 	rpgPlankScale = 2.3 // 板 1 枚が 2.3 × 1.2 マスで、厚みは 0.14 マス。歩く人の足が隠れない高さ
 	rpgCliffScale = 6.0
 )
@@ -58,6 +57,10 @@ func propAt(kind string, x, z, rot, scale float64) sceneryItem {
 	return sceneryItem{Kind: kind, X: x, Z: z, Rot: rot, Scale: scale, Color: noTint}
 }
 
+func townAt(model string, x, z, rot float64) sceneryItem {
+	return sceneryItem{Kind: "town", Model: model, X: x, Z: z, Rot: rot, Scale: townScale, Color: noTint}
+}
+
 func signAt(text string, x, z, rot float64) sceneryItem {
 	return sceneryItem{Kind: "sign", X: x, Z: z, Rot: rot, Scale: 2.6, Color: noTint, Text: text}
 }
@@ -70,32 +73,33 @@ const (
 	rpgSignWest  = -math.Pi / 2 // 西の出口
 )
 
-// rpgTown は、広場の四隅に、井戸・宿・店・荷物置き場を置く。土の上なので、まん中と 4 つの出口だけを空ける
+// rpgTown は、広場の四隅に、井戸・酒場・道具屋・武器屋を置く。まん中と 4 つの出口を空ける。
+// 建物は、広場へ正面を向ける (向き 0 で北を向く)。商品は、扉の前をふさがないよう、正面の左右に並べる
 func rpgTown() []sceneryItem {
 	return []sceneryItem{
 		// 北東: 井戸
 		propAt("well", 9.8, -9.8, 0.5, 2.6),
 		propAt("barrel", 12, -7.3, 0.3, 0.5),
 		kitAt("pot_large", 7.2, -11, 0.4, rpgKitScale),
-		// 北西: 宿
-		kitAt("tent_detailedOpen", -10.6, -10.4, 2.4, rpgTentScale),
+		// 北西: 酒場。ログインした直後の画面に、正面が入る
+		townAt("tavern", -12.6, -10.3, round2(math.Pi)),
 		kitAt("log_stack", -7.3, -10.8, 0.2, rpgKitScale),
 		itemAt("mug", -8.6, -8.4, 0.6, 0.7),
-		// 南東: 武器と薬の店
-		kitAt("tent_detailedClosed", 11, 11, -0.8, rpgTentScale),
-		itemAt("sword", 8.5, 8.8, 0.3, 0.8),
-		itemAt("shield", 8.2, 10.3, 0.2, 0.8),
-		itemAt("staff", 8.1, 11.7, 0.4, 0.8),
-		itemAt("potion_red", 10.1, 8.3, 0, 0.6),
-		itemAt("potion_blue", 11.1, 8.2, 0.9, 0.6),
-		itemAt("spellbook", 12.3, 8.2, 0.7, 0.8),
-		// 南西: 荷物置き場
-		kitAt("tent_smallOpen", -10.8, 10.8, 0.8, rpgTentScale),
+		// 南東: 道具屋
+		townAt("market", 13.6, 13.4, 0),
+		itemAt("potion_red", 9.6, 8.6, 0, 0.6),
+		itemAt("potion_blue", 10.6, 8.4, 0.9, 0.6),
+		itemAt("spellbook", 11.8, 8.4, 0.7, 0.8),
+		itemAt("key", 15.4, 8.4, 0.5, 0.8),
+		itemAt("bomb", 16.6, 8.5, 0, 1),
+		itemAt("coin", 17.7, 8.3, 0, 0.9),
+		itemAt("coin", 18.3, 8.6, 1, 0.9),
+		// 南西: 武器屋
+		townAt("blacksmith", -12.4, 12.6, 0),
+		itemAt("sword", -10.2, 7.4, 0.3, 0.8),
+		itemAt("shield", -9, 7.5, 0.2, 0.8),
+		itemAt("staff", -7.8, 8, 0.4, 0.8),
 		propAt("barrel", -7.3, 11.4, 1.2, 0.5),
-		itemAt("bomb", -8.3, 9, 0, 1),
-		itemAt("key", -9.4, 8.4, 0.5, 0.8),
-		itemAt("coin", -10.5, 8.3, 0, 0.9),
-		itemAt("coin", -11.1, 8.5, 1, 0.9),
 		// 4 つの出口に、行き先の看板
 		signAt("rpgNorth", 5.2, -10.8, rpgSignNorth),
 		signAt("rpgEast", 10.8, -5.2, rpgSignEast),
@@ -121,7 +125,7 @@ func rpgTownCamp() []sceneryItem {
 	blossom.Model = blossomTrees[0]
 	blossom.X, blossom.Z = 14.8, -14.6
 	opposite := blossom
-	opposite.X, opposite.Z, opposite.Model = -15, 15, blossomTrees[1]
+	opposite.X, opposite.Z, opposite.Model = -9, 18.8, blossomTrees[1]
 	return append(items, blossom, opposite)
 }
 
@@ -133,8 +137,8 @@ func rpgRoadside() []sceneryItem {
 	for _, at := range []struct{ x, z, rot float64 }{
 		{-side, -13.2, toEast}, {side, -13.2, toWest}, // 町の出口
 		{-side, 13.2, toEast}, {side, 13.2, toWest},
-		{13.2, -side, toSouth}, {13.2, side, toNorth},
-		{-13.2, -side, toSouth}, {-13.2, side, toNorth},
+		{13.2, -side, toSouth}, {19.8, side, toNorth}, // 井戸のほかは、建物の正面を空けて、その脇に立てる
+		{-17.4, -side, toSouth}, {-17.4, side, toNorth},
 		{12.5, -15, toNorth}, {22.5, -15, toNorth}, // 草原
 		{32, side, toNorth}, {48, -side, toSouth}, // 東
 		{-35, -side, toSouth}, {-52, side, toNorth}, // 西
@@ -388,7 +392,7 @@ var rpgReaches = makeRpgReaches()
 func makeRpgReaches() map[string]float64 {
 	reaches := map[string]float64{}
 	add := func(key string, m kitModel) { reaches[key] = max(-m.minX, m.maxX, -m.minZ, m.maxZ) }
-	for _, model := range kitModels {
+	for _, model := range slices.Concat(kitModels, townBuildings, townProps) {
 		add(model.name, model)
 	}
 	for _, model := range gameModels() {

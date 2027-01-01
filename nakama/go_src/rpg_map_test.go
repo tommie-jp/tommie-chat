@@ -90,6 +90,85 @@ func TestRpgMap_TownIsOpen(t *testing.T) {
 	}
 }
 
+// 町の三隅に、酒場・道具屋・武器屋が、広場へ正面を向けて建つ。正面に、店を隠す物がない
+func TestRpgMap_TownHasShops(t *testing.T) {
+	shops := map[string]sceneryItem{}
+	for _, item := range rpgScenery {
+		if item.Kind == "town" && slices.ContainsFunc(townBuildings, func(m kitModel) bool { return m.name == item.Model }) {
+			shops[item.Model] = item
+		}
+		if strings.HasPrefix(item.Model, "tent_") && math.Max(math.Abs(item.X), math.Abs(item.Z)) < 20 {
+			t.Errorf("町にテントが残っている: %+v", item)
+		}
+	}
+	for _, name := range []string{"tavern", "market", "blacksmith"} {
+		shop, ok := shops[name]
+		if !ok {
+			t.Errorf("%s がない", name)
+			continue
+		}
+		frontX, frontZ := -math.Sin(shop.Rot), -math.Cos(shop.Rot) // 向き 0 で、正面は北 (Z の小さいほう)
+		if frontX*shop.X+frontZ*shop.Z >= 0 {
+			t.Errorf("%s の正面が、広場を向いていない", name)
+		}
+		_, edge := footprintOf(t, shop)
+		for _, item := range rpgScenery {
+			ahead := (item.X-shop.X)*frontX + (item.Z-shop.Z)*frontZ - edge
+			aside := math.Abs((item.X-shop.X)*frontZ - (item.Z-shop.Z)*frontX)
+			if item.Kind != "sign" && item != shop && ahead > -0.5 && ahead < 5 && aside < 0.8+reachOf(item)*0.5 {
+				t.Errorf("%s%s (%.1f, %.1f) が %s の正面をふさぐ", item.Kind, item.Model, item.X, item.Z, name)
+			}
+		}
+	}
+}
+
+// footprintOf は、町の建物の、表にある大きさと、置いた点から正面の端までの距離
+func footprintOf(t *testing.T, item sceneryItem) (model kitModel, front float64) {
+	t.Helper()
+	for _, model := range slices.Concat(townBuildings, townProps) {
+		if model.name == item.Model {
+			return model, -model.minZ * item.Scale
+		}
+	}
+	t.Fatalf("%s は表にない", item.Model)
+	return
+}
+
+// 建物は四角く大きいので、丸い広がり (reachOf) ではなく、建っている四角で調べる。ほかの物・大通り・NPC の散歩する所にかからない
+func TestRpgMap_BuildingsStandClear(t *testing.T) {
+	for _, building := range rpgScenery {
+		if building.Kind != "town" {
+			continue
+		}
+		model, _ := footprintOf(t, building)
+		sin, cos := math.Sin(building.Rot), math.Cos(building.Rot)
+		// 点 (x, z) から、建っている四角までの距離
+		distance := func(x, z float64) float64 {
+			dx, dz := x-building.X, z-building.Z
+			localX, localZ := (dx*cos-dz*sin)/building.Scale, (dx*sin+dz*cos)/building.Scale
+			outX := math.Max(0, math.Max(model.minX-localX, localX-model.maxX))
+			outZ := math.Max(0, math.Max(model.minZ-localZ, localZ-model.maxZ))
+			return math.Hypot(outX, outZ) * building.Scale
+		}
+		for _, item := range rpgScenery {
+			if item != building && distance(item.X, item.Z) < 0.6*reachOf(item) {
+				t.Errorf("%s%s (%.1f, %.1f) が %s に重なる", item.Kind, item.Model, item.X, item.Z, building.Model)
+			}
+		}
+		for along := -40.0; along <= 40; along++ { // 大通りのまん中から、土の見える幅まで
+			if distance(along, 0) < groundTileSize || distance(0, along) < groundTileSize {
+				t.Errorf("%s が大通りにかかる", building.Model)
+				break
+			}
+		}
+		for _, npc := range npcDefs {
+			if distance(npc.X, npc.Z) < npcStrollRange {
+				t.Errorf("%s が %s の散歩する所にかかる", building.Model, npc.Name)
+			}
+		}
+	}
+}
+
 // 大きさのある物どうしが重ならない
 func TestRpgMap_NothingOverlaps(t *testing.T) {
 	// つながっている物と、群れで咲く花と、広場の隅に寄せて置く物は、形の端ではなく中心の近さだけを見る
