@@ -1,0 +1,131 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/heroiclabs/nakama-common/runtime"
+)
+
+// 地面のタイル。草・道・川の絵柄を、格子にそろえて敷く。当たり判定はない。
+// 今は最初の部屋の道だけを、ここで決めて置く。利用者が敷けるようにするときは、チャンクごとに保存する
+// (1 枚 2 バイト: groundTileModels の番号と向き)。
+
+// groundTileSize は、タイル 1 枚の辺の長さ (マス)。チャンク (16 マス) に 8×8 枚が収まる
+const groundTileSize = 2
+
+// groundTileModels は、タイルの番号と、public/models/nature/ground_tiles.glb の中の名前の対応。
+// 番号は地面の保存に使うので、並べ替えも削除もせず、後ろへ足すだけにする。0 は「何も置かない」
+var groundTileModels = []string{
+	"",
+	"tile_grass",
+	"tile_pathTile", "tile_pathEnd", "tile_pathStraight", "tile_pathBend", "tile_pathSplit", "tile_pathCross",
+	"tile_riverTile", "tile_riverEnd", "tile_riverStraight", "tile_riverBend", "tile_riverSplit", "tile_riverCross",
+	"tile_pathEndClosed", "tile_pathRocks", "tile_pathBendBank",
+	"tile_pathOpen", "tile_pathSide", "tile_pathSideOpen", "tile_pathCorner", "tile_pathCornerSmall",
+	"tile_riverEndClosed", "tile_riverRocks", "tile_riverBendBank",
+	"tile_riverOpen", "tile_riverSide", "tile_riverSideOpen", "tile_riverCorner", "tile_riverCornerSmall",
+}
+
+type groundTile struct {
+	X, Z  int // 部屋の中心から数えたタイルの位置。(0, 0) は、x も z も 0〜groundTileSize マスの所
+	Model int // groundTileModels の番号
+	Rot   int // 向き (0〜3)。1 つで、上から見て東の辺が北へ回る
+}
+
+// groundDirs は、隣のタイルの方角。北 (z が減るほう)・東・南・西の順で、辺を表すビットの順でもある
+var groundDirs = [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
+
+// groundShapes は、細い道と川のタイルの形。open は、向き 0 のときに隣へつながる辺。
+// モデルの形と合っているかは、画面側の test/ground-tile-view.test.ts が確かめる
+var groundShapes = []struct {
+	name string
+	open int
+}{
+	{"Tile", 0b0000}, {"End", 0b0100}, {"Straight", 0b0101}, {"Bend", 0b1100}, {"Split", 0b1110}, {"Cross", 0b1111},
+}
+
+// turnGroundSides は、辺の組を向き rot だけ回す
+func turnGroundSides(open, rot int) int {
+	return (open>>rot | open<<(4-rot)) & 0b1111
+}
+
+// layGroundTiles は、cells に道 (kind が path) か川 (river) を敷く。形と向きは、四方の隣にも敷くかどうかで決まる
+func layGroundTiles(kind string, cells map[[2]int]bool) []groundTile {
+	tiles := make([]groundTile, 0, len(cells))
+	for cell := range cells {
+		open := 0
+		for i, dir := range groundDirs {
+			if cells[[2]int{cell[0] + dir[0], cell[1] + dir[1]}] {
+				open |= 1 << i
+			}
+		}
+		tiles = append(tiles, shapeGroundTile(kind, cell, open))
+	}
+	slices.SortFunc(tiles, func(a, b groundTile) int { return cmp.Or(cmp.Compare(a.Z, b.Z), cmp.Compare(a.X, b.X)) })
+	return tiles
+}
+
+func shapeGroundTile(kind string, cell [2]int, open int) groundTile {
+	for _, shape := range groundShapes {
+		for rot := range 4 {
+			if turnGroundSides(shape.open, rot) == open {
+				return groundTile{X: cell[0], Z: cell[1], Model: slices.Index(groundTileModels, "tile_"+kind+shape.name), Rot: rot}
+			}
+		}
+	}
+	panic(fmt.Sprintf("ground tile: 辺の組 %04b に合う形がない", open)) // groundShapes は 16 通りすべてを覆う
+}
+
+// firstRoomPaths は、最初の部屋の道。端から端までまっすぐな線 (タイルの位置で x0, z0, x1, z1) を並べる。
+// 景色の物はここを避けて作らないので、重なったら (テストで分かる) 道のほうを選び直す
+var firstRoomPaths = [][4]int{
+	{0, 5, 0, -9},                                       // 開始地点の脇を南北に通る。南の端は、広場の焚き火の手前
+	{0, -9, 13, -9},                                     // 宝箱の並びの手前を東へ
+	{3, -9, 3, -11}, {8, -9, 8, -11}, {13, -9, 13, -11}, // 手前の宝箱 3 つの前まで
+	{6, -9, 6, -16}, // ゾンビのいる宝箱のほうへ。看板の先で終わる
+	{0, -4, -1, -4}, // 焚き火へ
+}
+
+var firstRoomTiles = makeFirstRoomTiles()
+
+func makeFirstRoomTiles() []groundTile {
+	cells := map[[2]int]bool{}
+	for _, line := range firstRoomPaths {
+		stepX, stepZ := cmp.Compare(line[2], line[0]), cmp.Compare(line[3], line[1])
+		for x, z := line[0], line[1]; ; x, z = x+stepX, z+stepZ {
+			cells[[2]int{x, z}] = true
+			if x == line[2] && z == line[3] {
+				break
+			}
+		}
+	}
+	return layGroundTiles("path", cells)
+}
+
+// rpcGetGroundTiles は、部屋の地面に敷くタイルを返す。payload: {"worldId": N}
+// 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "tiles": [[x, z, 番号, 向き], ...]}
+func rpcGetGroundTiles(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
+	defer prof("rpcGetGroundTiles")()
+	var req struct {
+		WorldID int `json:"worldId"`
+	}
+	if err := json.Unmarshal([]byte(payload), &req); err != nil {
+		return "", runtime.NewError("invalid payload", 3)
+	}
+	tiles := [][4]int{} // ないときも null でなく [] にする
+	if req.WorldID == 0 {
+		for _, tile := range firstRoomTiles {
+			tiles = append(tiles, [4]int{tile.X, tile.Z, tile.Model, tile.Rot})
+		}
+	}
+	out, err := json.Marshal(map[string]any{"tileSize": groundTileSize, "models": groundTileModels, "tiles": tiles})
+	if err != nil {
+		return "", fmt.Errorf("marshal ground tiles: %w", err)
+	}
+	return string(out), nil
+}

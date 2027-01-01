@@ -1,5 +1,6 @@
-import { Color3, ImportMeshAsync, Mesh, StandardMaterial, VertexData, type Ray, type Scene } from "@babylonjs/core";
-import { createPickShape, pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
+import { Color3, Mesh, VertexData, type Ray, type Scene, type StandardMaterial } from "@babylonjs/core";
+import { createKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
+import { pickItem, type SceneryHit } from "./SceneryPick";
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 
 /** Kenney の Nature Kit の 329 個を 1 つにまとめた物。入手元とライセンスは、同じ場所の .LICENSE.txt */
@@ -8,24 +9,14 @@ const KIT_URL = "/models/nature/nature_kit.glb";
 export const ITEMS_URL = "/models/items/items.glb";
 /** この大きさ (マス) の区画ごとに 1 つのメッシュにまとめる。画面に入らない区画は描かれない */
 const TILE_SIZE = 24;
-/** 影の側が暗く沈まないように足す明るさ。SceneryModel とそろえる */
-const GLOW = new Color3(0.05, 0.05, 0.05);
-
-interface Shape {
-    positions: ArrayLike<number>;
-    normals: ArrayLike<number>;
-    colors: ArrayLike<number>;
-    indices: ArrayLike<number>;
-    pick: PickShape;
-}
 
 /** 何種類ものモデルを 1 つにまとめた GLB (Nature Kit など) の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
 export class NatureKitView implements SceneryModelView {
-    private loading: Promise<Map<string, Shape>> | null = null;
+    private loading: Promise<Map<string, KitShape>> | null = null;
     private material: StandardMaterial | null = null;
     private meshes: Mesh[] = [];
     private items: readonly SceneryItem[] = [];
-    private shapes: Map<string, Shape> | null = null;
+    private shapes: Map<string, KitShape> | null = null;
     private setSeq = 0;
 
     constructor(
@@ -41,7 +32,7 @@ export class NatureKitView implements SceneryModelView {
             this.clear();
             return;
         }
-        this.loading ??= this.loadShapes();
+        this.loading ??= loadKitShapes(this.scene, this.url);
         try {
             const shapes = await this.loading;
             if (seq !== this.setSeq) return; // 待つ間に置き直された
@@ -65,39 +56,17 @@ export class NatureKitView implements SceneryModelView {
         return pickItem(ray, this.items, (item) => this.shapes?.get(item.model ?? "")?.pick);
     }
 
-    private async loadShapes(): Promise<Map<string, Shape>> {
-        const { meshes } = await ImportMeshAsync(this.url, this.scene);
-        const shapes = new Map<string, Shape>();
-        for (const mesh of meshes) {
-            if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;
-            mesh.bakeTransformIntoVertices(mesh.computeWorldMatrix(true)); // 左右の反転を形に焼き込む
-            mesh.flipFaces(); // glTF の面の表裏を、Babylon.js が作るメッシュと同じ向きにする
-            const { positions, normals, colors, indices } = VertexData.ExtractFromMesh(mesh, true, true);
-            if (!positions || !normals || !colors || !indices) continue;
-            shapes.set(mesh.name, { positions, normals, colors, indices, pick: createPickShape([{ positions, indices }]) });
-        }
-        for (const mesh of [...meshes]) mesh.dispose(false, true);
-        return shapes;
-    }
-
-    private createMesh(items: readonly SceneryItem[], shapes: Map<string, Shape>): Mesh {
+    private createMesh(items: readonly SceneryItem[], shapes: Map<string, KitShape>): Mesh {
         const mesh = new Mesh("natureKit", this.scene);
         mergeItems(items, shapes).applyToMesh(mesh);
-        mesh.material = this.material ??= this.createMaterial();
+        mesh.material = this.material ??= createKitMaterial(this.scene, "natureKit");
         mesh.isPickable = false; // クリックすると、下の地面へ歩けるようにする
         mesh.freezeWorldMatrix();
         return mesh;
     }
-
-    private createMaterial(): StandardMaterial {
-        const material = new StandardMaterial("natureKit", this.scene); // 色は頂点の色が掛かる
-        material.emissiveColor = GLOW;
-        material.specularColor = Color3.Black();
-        return material;
-    }
 }
 
-function groupByTile(items: readonly SceneryItem[], shapes: Map<string, Shape>): SceneryItem[][] {
+function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape>): SceneryItem[][] {
     const tiles = new Map<string, SceneryItem[]>();
     const unknown = new Set<string>();
     for (const item of items) {
@@ -115,7 +84,7 @@ function groupByTile(items: readonly SceneryItem[], shapes: Map<string, Shape>):
 }
 
 /** 1 個ずつの大きさ・向き・場所・色を焼き込み、1 つの形にまとめる */
-function mergeItems(items: readonly SceneryItem[], shapes: Map<string, Shape>): VertexData {
+function mergeItems(items: readonly SceneryItem[], shapes: Map<string, KitShape>): VertexData {
     const placed = items.map((item) => ({ item, shape: shapes.get(item.model!)! }));
     const vertexCount = placed.reduce((sum, { shape }) => sum + shape.positions.length / 3, 0);
     const positions = new Float32Array(vertexCount * 3);

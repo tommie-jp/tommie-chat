@@ -3,6 +3,7 @@ import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
+import { parseGroundTiles, type GroundTiles } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
@@ -1122,6 +1123,19 @@ export class NakamaService {
             return result?.payload ? parseScenery(JSON.parse(result.payload)) : null;
         } catch (e) {
             console.warn("NakamaService.getScenery:", e);
+            return null;
+        } finally { _end(); }
+    }
+
+    /** 部屋の地面に敷くタイルを取得する。失敗したら null */
+    async getGroundTiles(worldId: number): Promise<GroundTiles | null> {
+        const _end = prof("NakamaService.getGroundTiles");
+        try {
+            if (!this.socket) return null;
+            const result = await this.socket.rpc("getGroundTiles", JSON.stringify({ worldId }));
+            return result?.payload ? parseGroundTiles(JSON.parse(result.payload)) : null;
+        } catch (e) {
+            console.warn("NakamaService.getGroundTiles:", e);
             return null;
         } finally { _end(); }
     }

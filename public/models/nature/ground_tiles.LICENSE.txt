@@ -1,0 +1,19 @@
+ファイル   : ground_tiles.glb
+元の素材   : Models/GLTF format/ にある ground_*.glb の 29 個 (Kenney : Nature Kit 2.1)
+作者       : Kenney (https://www.kenney.nl)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+
+配布ページ : https://kenney.nl/assets/nature-kit
+入手元     : https://opengameart.org/content/nature-kit
+配布ファイル : https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip
+  SHA-256  : fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d
+ライセンス原文 : 配布ファイルの中の License.txt
+入手日     : 2027-01-01
+
+変更点     : 同じ場所の nature_kit.glb (変更点はその .LICENSE.txt) から ground_* の 29 個を取り出し、
+             地面に並べて敷けるように形を変えた。元の形のままの物と区別するため、部品の名前を変えてある
+             (ground_grass → tile_grass、ground_pathStraight → tile_pathStraight など、ground_ を tile_ に)
+             - 草の面の高さを、29 個すべてで同じにした (nature_kit.glb では tile_grass だけ 0.05 低い)
+             - 起伏を 0.3 倍に低くした。草の面は 0.03、道と川の底は 0.015
+             変換は docs/47-ローポリモデル追加フロー.md の tiles.py

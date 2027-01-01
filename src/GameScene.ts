@@ -42,6 +42,8 @@ import { SceneryHover } from "./SceneryHover";
 import { sceneryName } from "./SceneryName";
 import { ScenerySystem } from "./ScenerySystem";
 import { ITEMS_URL, NatureKitView } from "./NatureKitView";
+import { GroundTileSystem } from "./GroundTiles";
+import { GroundTileView } from "./GroundTileView";
 import { SignView } from "./SignView";
 import { TorchView } from "./TorchView";
 import { TreasureLabel } from "./TreasureLabel";
@@ -78,6 +80,12 @@ function loadAvatarUrlFromStorage(): string {
 const MAGIC_REACH = 8;
 const MAGIC_COST = 10;
 const MAGIC_INTERVAL_MS = 1000;
+
+/** 地面の色。地面に敷くタイル (ground_tiles.glb) の草と同じ色にして、タイルの端が目立たないようにする */
+const GROUND_COLOR = "#6cbf55";
+const GROUND_LINE_COLOR = "#5cab48";
+/** 足元に出す印の高さ。地面に敷くタイルの草の面 (0.03) より上、自分の足元の台の上面 (0.06) より下 */
+const GROUND_MARK_Y = 0.04;
 
 /** 看板の文と、Nature Kit の見本の名前を出す距離 (マス) */
 const SIGN_READ_DISTANCE = 3;
@@ -207,6 +215,7 @@ export class GameScene {
     aiNpcSystem!: AiNpcSystem;
     treasureSystem!: TreasureSystem;
     scenerySystem!: ScenerySystem;
+    groundTileSystem!: GroundTileSystem;
     zombieSystem!: ZombieSystem;
     private vitals: Vitals | null = null;
     private lastMagicAt = -Infinity;
@@ -800,8 +809,8 @@ export class GameScene {
         this.ground = MeshBuilder.CreateGround("ground", { width: ws, height: ws }, this.scene);
         if (!this.gridMaterial) {
             this.gridMaterial = new GridMaterial("gridMaterial", this.scene);
-            this.gridMaterial.mainColor = new Color3(0.85, 0.95, 0.85);
-            this.gridMaterial.lineColor = new Color3(0.35, 0.55, 0.35);
+            this.gridMaterial.mainColor = Color3.FromHexString(GROUND_COLOR);
+            this.gridMaterial.lineColor = Color3.FromHexString(GROUND_LINE_COLOR);
             this.gridMaterial.gridRatio = 1.0;
             this.gridMaterial.opacity = 1.0;
             this.gridMaterial.freeze();
@@ -823,7 +832,7 @@ export class GameScene {
 
         this.hoverMarker = MeshBuilder.CreatePlane("hoverMarker", { size: 1.0 }, this.scene);
         this.hoverMarker.rotation.x = Math.PI / 2;
-        this.hoverMarker.position.y = 0.01;
+        this.hoverMarker.position.y = GROUND_MARK_Y;
         const hoverMat = new StandardMaterial("hoverMat", this.scene);
         hoverMat.emissiveColor = new Color3(0.5, 1.0, 0.5);
         hoverMat.alpha = 0.5;
@@ -833,7 +842,7 @@ export class GameScene {
 
         this.clickMarker = MeshBuilder.CreatePlane("clickMarker", { size: 1.0 }, this.scene);
         this.clickMarker.rotation.x = Math.PI / 2;
-        this.clickMarker.position.y = 0.01;
+        this.clickMarker.position.y = GROUND_MARK_Y;
         const clickMat = new StandardMaterial("clickMat", this.scene);
         clickMat.emissiveColor = new Color3(0.0, 1.0, 0.0);
         clickMat.alpha = 0.7;
@@ -903,6 +912,9 @@ export class GameScene {
             (worldId) => this.nakama.getScenery(worldId),
         );
         new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);
+
+        // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
+        this.groundTileSystem = new GroundTileSystem(new GroundTileView(this.scene), (worldId) => this.nakama.getGroundTiles(worldId));
 
         // ゾンビ（位置も HP もサーバーが決める）
         this.zombieSystem = new ZombieSystem(
@@ -1443,7 +1455,7 @@ export class GameScene {
     private createSingleLabel(x: number, z: number, labelText: string): void {
         const plane = MeshBuilder.CreatePlane("coordLabel_" + x + "_" + z, { width: 1.0, height: 1.0 }, this.scene);
         plane.rotation.x = Math.PI / 2;
-        plane.position.set(x, 0.02, z);
+        plane.position.set(x, GROUND_MARK_Y + 0.01, z);
         plane.isPickable = false;
         plane.freezeWorldMatrix();
 

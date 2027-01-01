@@ -1,0 +1,38 @@
+import { Color3, ImportMeshAsync, Mesh, StandardMaterial, VertexData, type Scene } from "@babylonjs/core";
+import { createPickShape, type PickShape } from "./SceneryPick";
+
+/** 影の側が暗く沈まないように足す明るさ。SceneryModel とそろえる */
+const GLOW = new Color3(0.05, 0.05, 0.05);
+
+/** まとめた GLB の中の、部品 1 つの形。色は頂点に持つ */
+export interface KitShape {
+    positions: ArrayLike<number>;
+    normals: ArrayLike<number>;
+    colors: ArrayLike<number>;
+    indices: ArrayLike<number>;
+    pick: PickShape;
+}
+
+/** 何種類ものモデルを 1 つにまとめた、色を頂点に持つ GLB を読む。部品の名前ごとの形を返す */
+export async function loadKitShapes(scene: Scene, url: string): Promise<Map<string, KitShape>> {
+    const { meshes } = await ImportMeshAsync(url, scene);
+    const shapes = new Map<string, KitShape>();
+    for (const mesh of meshes) {
+        if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;
+        mesh.bakeTransformIntoVertices(mesh.computeWorldMatrix(true)); // 左右の反転を形に焼き込む
+        mesh.flipFaces(); // glTF の面の表裏を、Babylon.js が作るメッシュと同じ向きにする
+        const { positions, normals, colors, indices } = VertexData.ExtractFromMesh(mesh, true, true);
+        if (!positions || !normals || !colors || !indices) continue;
+        shapes.set(mesh.name, { positions, normals, colors, indices, pick: createPickShape([{ positions, indices }]) });
+    }
+    for (const mesh of [...meshes]) mesh.dispose(false, true);
+    return shapes;
+}
+
+/** 頂点の色をそのまま出す材質 */
+export function createKitMaterial(scene: Scene, name: string): StandardMaterial {
+    const material = new StandardMaterial(name, scene);
+    material.emissiveColor = GLOW;
+    material.specularColor = Color3.Black();
+    return material;
+}
