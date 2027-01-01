@@ -22,7 +22,7 @@ func TestGroundTiles_ModelNumbersAreUnique(t *testing.T) {
 	}
 }
 
-// 隣との並び方ごとに、形と向きが決まる。向き 1 つで、東の辺が北へ回る
+// 隣との並び方ごとに、形と向きが決まる。向き 1 つで、西の辺が北へ回る
 func TestGroundTiles_ShapeFollowsNeighbors(t *testing.T) {
 	type cell = [2]int
 	cases := []struct {
@@ -33,17 +33,17 @@ func TestGroundTiles_ShapeFollowsNeighbors(t *testing.T) {
 	}{
 		{"隣がない", []cell{{0, 0}}, "tile_pathTile", 0},
 		{"南だけ", []cell{{0, 0}, {0, 1}}, "tile_pathEnd", 0},
-		{"東だけ", []cell{{0, 0}, {1, 0}}, "tile_pathEnd", 1},
+		{"西だけ", []cell{{0, 0}, {1, 0}}, "tile_pathEnd", 1},
 		{"北だけ", []cell{{0, 0}, {0, -1}}, "tile_pathEnd", 2},
-		{"西だけ", []cell{{0, 0}, {-1, 0}}, "tile_pathEnd", 3},
+		{"東だけ", []cell{{0, 0}, {-1, 0}}, "tile_pathEnd", 3},
 		{"南北", []cell{{0, 0}, {0, -1}, {0, 1}}, "tile_pathStraight", 0},
 		{"東西", []cell{{0, 0}, {-1, 0}, {1, 0}}, "tile_pathStraight", 1},
-		{"南と西", []cell{{0, 0}, {0, 1}, {-1, 0}}, "tile_pathBend", 0},
-		{"東と南", []cell{{0, 0}, {1, 0}, {0, 1}}, "tile_pathBend", 1},
-		{"北と東", []cell{{0, 0}, {0, -1}, {1, 0}}, "tile_pathBend", 2},
-		{"北と西", []cell{{0, 0}, {0, -1}, {-1, 0}}, "tile_pathBend", 3},
+		{"南と東", []cell{{0, 0}, {0, 1}, {-1, 0}}, "tile_pathBend", 0},
+		{"西と南", []cell{{0, 0}, {1, 0}, {0, 1}}, "tile_pathBend", 1},
+		{"北と西", []cell{{0, 0}, {0, -1}, {1, 0}}, "tile_pathBend", 2},
+		{"北と東", []cell{{0, 0}, {0, -1}, {-1, 0}}, "tile_pathBend", 3},
 		{"北だけない", []cell{{0, 0}, {1, 0}, {0, 1}, {-1, 0}}, "tile_pathSplit", 0},
-		{"西だけない", []cell{{0, 0}, {0, -1}, {1, 0}, {0, 1}}, "tile_pathSplit", 1},
+		{"東だけない", []cell{{0, 0}, {0, -1}, {1, 0}, {0, 1}}, "tile_pathSplit", 1},
 		{"四方", []cell{{0, 0}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}}, "tile_pathCross", 0},
 		{"斜めはつながない", []cell{{0, 0}, {1, 1}, {-1, -1}}, "tile_pathTile", 0},
 	}
@@ -109,7 +109,7 @@ func groundEdge(t *testing.T, tile groundTile, i int) string {
 		}
 		return "草"
 	}
-	corners := [4][2]int{{1, 0}, {1, 1}, {0, 1}, {0, 0}} // 北東・南東・南西・北西
+	corners := [4][2]int{{1, 0}, {1, 1}, {0, 1}, {0, 0}} // 北西・南西・南東・北東
 	found := [][2]int{}
 	for _, c := range []int{(i + 3) % 4, i} {
 		if wet&(1<<c) != 0 {
@@ -160,10 +160,10 @@ func TestGroundTiles_FirstRoomTilesJoin(t *testing.T) {
 		}
 	}
 	if ends["path"] != 4 {
-		t.Errorf("道の行き止まり = %d か所, want 4 (東の端、ゾンビの手前、並木道の両端)", ends["path"])
+		t.Errorf("道の行き止まり = %d か所, want 4 (西の端、ゾンビの手前、並木道の両端)", ends["path"])
 	}
 	if ends["river"] != 1 {
-		t.Errorf("川の端 = %d か所, want 1 (開始地点の東。もう一方は湖)", ends["river"])
+		t.Errorf("川の端 = %d か所, want 1 (開始地点の西。もう一方は湖)", ends["river"])
 	}
 	if models["tile_riverSideOpen"] != 1 {
 		t.Errorf("湖と川のつなぎ目 = %d か所, want 1", models["tile_riverSideOpen"])

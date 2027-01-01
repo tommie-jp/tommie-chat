@@ -1320,7 +1320,7 @@ export class GameScene {
                     if (!this._elCdWorld || !this._elCdPos) {
                         const ws = this.currentWorldSize;
                         const ch = ws / 2;
-                        cd.innerHTML = `<span id="cd-world" title="現在の部屋\nタップで部屋一覧を表示" style="font-size:14px;font-weight:bold;cursor:pointer;"></span> <span id="cd-pos" title="座標位置（X, Z）\nプレイヤーの現在地を示します。\n中央: (${ch}, ${ch})\n原点 (0, 0): ワールドの左下（南西）\nワールドの範囲: (0, 0)〜(${ws - 1}, ${ws - 1})\nワールドの大きさ: ${ws} × ${ws}" style="font-size:14px;font-weight:bold"></span>`;
+                        cd.innerHTML = `<span id="cd-world" title="現在の部屋\nタップで部屋一覧を表示" style="font-size:14px;font-weight:bold;cursor:pointer;"></span> <span id="cd-pos" title="座標位置（X, Z）\nプレイヤーの現在地を示します。\n中央: (${ch}, ${ch})\n原点 (0, 0): ワールドの右上（北東）\nワールドの範囲: (0, 0)〜(${ws - 1}, ${ws - 1})\nワールドの大きさ: ${ws} × ${ws}" style="font-size:14px;font-weight:bold"></span>`;
                         document.getElementById("cd-world")?.addEventListener("click", () => {
                             document.getElementById("menu-rooms")?.click();
                         });

@@ -68,24 +68,24 @@ func signAt(text string, x, z, rot float64) sceneryItem {
 // 町から出ていく人に、文の側を向ける向き。rot 0 のモデルは北を向く
 const (
 	rpgSignNorth = math.Pi      // 北の出口。南を向く
-	rpgSignEast  = math.Pi / 2  // 東の出口。西を向く
+	rpgSignWest  = math.Pi / 2  // 西の出口。東を向く
 	rpgSignSouth = 0            // 南の出口
-	rpgSignWest  = -math.Pi / 2 // 西の出口
+	rpgSignEast  = -math.Pi / 2 // 東の出口
 )
 
 // rpgTown は、広場の四隅に、井戸・酒場・道具屋・武器屋を置く。まん中と 4 つの出口を空ける。
 // 建物は、広場へ正面を向ける (向き 0 で北を向く)。商品は、扉の前をふさがないよう、正面の左右に並べる
 func rpgTown() []sceneryItem {
 	return []sceneryItem{
-		// 北東: 井戸
+		// 北西: 井戸
 		propAt("well", 9.8, -9.8, 0.5, 2.6),
 		propAt("barrel", 12, -7.3, 0.3, 0.5),
 		kitAt("pot_large", 7.2, -11, 0.4, rpgKitScale),
-		// 北西: 酒場。ログインした直後の画面に、正面が入る
+		// 北東: 酒場。ログインした直後の画面に、正面が入る
 		townAt("tavern", -12.6, -10.3, round2(math.Pi)),
 		kitAt("log_stack", -7.3, -10.8, 0.2, rpgKitScale),
 		itemAt("mug", -8.6, -8.4, 0.6, 0.7),
-		// 南東: 道具屋
+		// 南西: 道具屋
 		townAt("market", 13.6, 13.4, 0),
 		itemAt("potion_red", 9.6, 8.6, 0, 0.6),
 		itemAt("potion_blue", 10.6, 8.4, 0.9, 0.6),
@@ -94,7 +94,7 @@ func rpgTown() []sceneryItem {
 		itemAt("bomb", 16.6, 8.5, 0, 1),
 		itemAt("coin", 17.7, 8.3, 0, 0.9),
 		itemAt("coin", 18.3, 8.6, 1, 0.9),
-		// 南西: 武器屋
+		// 南東: 武器屋
 		townAt("blacksmith", -12.4, 12.6, 0),
 		itemAt("sword", -10.2, 7.4, 0.3, 0.8),
 		itemAt("shield", -9, 7.5, 0.2, 0.8),
@@ -102,15 +102,15 @@ func rpgTown() []sceneryItem {
 		propAt("barrel", -7.3, 11.4, 1.2, 0.5),
 		// 4 つの出口に、行き先の看板
 		signAt("rpgNorth", 5.2, -10.8, rpgSignNorth),
-		signAt("rpgEast", 10.8, -5.2, rpgSignEast),
+		signAt("rpgWest", 10.8, -5.2, rpgSignWest),
 		signAt("rpgSouth", 5.2, 10.8, rpgSignSouth),
-		signAt("rpgWest", -10.8, 5.2, rpgSignWest),
+		signAt("rpgEast", -10.8, 5.2, rpgSignEast),
 	}
 }
 
-// rpgTownCamp は、広場のすぐ北西の焚き火と花畑。ログインした直後の画面に入る
+// rpgTownCamp は、広場のすぐ北東の焚き火と花畑。ログインした直後の画面に入る
 func rpgTownCamp() []sceneryItem {
-	const shiftX = -5.0 // 今までの花畑を、焚き火の分だけ西へずらす
+	const shiftX = -5.0 // 今までの花畑を、焚き火の分だけ東へずらす
 	fire := campfire
 	fire.X, fire.Z = -8.8, -16.4
 	items := []sceneryItem{fire, signAt("campfire", -6, -14.4, rpgSignNorth)}
@@ -118,7 +118,7 @@ func rpgTownCamp() []sceneryItem {
 		item.X = round2(item.X + shiftX)
 		items = append(items, item)
 	}
-	for _, angle := range []float64{2.4, 3.5, -1.6, -0.5} { // 広場から歩いてくる南東の側を空ける
+	for _, angle := range []float64{2.4, 3.5, -1.6, -0.5} { // 広場から歩いてくる南西の側を空ける
 		items = append(items, propAt("stump", round2(fire.X+stumpDist*math.Cos(angle)), round2(fire.Z+stumpDist*math.Sin(angle)), round2(angle), stumpScale))
 	}
 	blossom := firstBlossom
@@ -132,17 +132,17 @@ func rpgTownCamp() []sceneryItem {
 // rpgRoadside は、安全な道の街灯。北の橋から先には置かず、暗くする
 func rpgRoadside() []sceneryItem {
 	const side = 5.6                                                        // 大通りのまん中から
-	toEast, toWest, toNorth, toSouth := math.Pi/2, -math.Pi/2, math.Pi, 0.0 // 灯りを道の側へ伸ばす
+	toWest, toEast, toNorth, toSouth := math.Pi/2, -math.Pi/2, math.Pi, 0.0 // 灯りを道の側へ伸ばす
 	lamps := []sceneryItem{}
 	for _, at := range []struct{ x, z, rot float64 }{
-		{-side, -13.2, toEast}, {side, -13.2, toWest}, // 町の出口
-		{-side, 13.2, toEast}, {side, 13.2, toWest},
+		{-side, -13.2, toWest}, {side, -13.2, toEast}, // 町の出口
+		{-side, 13.2, toWest}, {side, 13.2, toEast},
 		{13.2, -side, toSouth}, {19.8, side, toNorth}, // 井戸のほかは、建物の正面を空けて、その脇に立てる
 		{-17.4, -side, toSouth}, {-17.4, side, toNorth},
 		{12.5, -15, toNorth}, {22.5, -15, toNorth}, // 草原
-		{32, side, toNorth}, {48, -side, toSouth}, // 東
-		{-35, -side, toSouth}, {-52, side, toNorth}, // 西
-		{side, 26, toWest}, {-side, 38, toEast}, // 南
+		{32, side, toNorth}, {48, -side, toSouth}, // 西
+		{-35, -side, toSouth}, {-52, side, toNorth}, // 東
+		{side, 26, toEast}, {-side, 38, toWest}, // 南
 	} {
 		lamps = append(lamps, propAt("lantern", at.x, at.z, round2(at.rot), 0.7))
 	}
@@ -226,7 +226,7 @@ func rpgRuins() []sceneryItem {
 	return append(items, itemAt("torch", -3.4, -86.6, 0, 1.6), itemAt("torch", 3.4, -86.6, 0, 1.6))
 }
 
-// rpgFarm は、西の大通りの両側の畑。大通りに面した側に、柵の切れ目 (入り口) を作る
+// rpgFarm は、東の大通りの両側の畑。大通りに面した側に、柵の切れ目 (入り口) を作る
 func rpgFarm() []sceneryItem {
 	const halfX, halfZ, step = 6.0, 4.0, 2.7
 	items := []sceneryItem{}
@@ -269,7 +269,7 @@ func rpgFarm() []sceneryItem {
 
 // rpgLakeside は、湖の南の岸。桟橋と、カヌーと、水に浮かぶ睡蓮
 func rpgLakeside() []sceneryItem {
-	items := []sceneryItem{signAt("rpgLake", 64, -5.2, rpgSignEast)}
+	items := []sceneryItem{signAt("rpgLake", 64, -5.2, rpgSignWest)}
 	for z := -7.0; z > -15; z -= 1.2 {
 		items = append(items, kitAt("path_wood", 84, round2(z), 0, rpgPlankScale))
 	}

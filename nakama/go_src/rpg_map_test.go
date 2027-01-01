@@ -21,6 +21,25 @@ func TestRpgMap_SameEveryTime(t *testing.T) {
 	}
 }
 
+// 画面の上 (-Z) が北なので、東は -X、西は +X。町の出口の看板は、その方位の側に立つ
+func TestRpgMap_SignsMatchTheCompass(t *testing.T) {
+	ahead := map[string][2]float64{"rpgNorth": {0, -1}, "rpgEast": {-1, 0}, "rpgSouth": {0, 1}, "rpgWest": {1, 0}}
+	found := 0
+	for _, item := range makeRpgScenery() {
+		dir, ok := ahead[item.Text]
+		if !ok {
+			continue
+		}
+		found++
+		if along := item.X*dir[0] + item.Z*dir[1]; along < 10 {
+			t.Errorf("%s の看板が、その方位の出口にない: (%.1f, %.1f)", item.Text, item.X, item.Z)
+		}
+	}
+	if found != len(ahead) {
+		t.Errorf("出口の看板 = %d 枚, want %d", found, len(ahead))
+	}
+}
+
 // 隣り合うタイルの道と川がつながる。大通りと川が接するのは、橋で隠れる所だけ
 func TestRpgMap_TilesJoin(t *testing.T) {
 	at := map[[2]int]groundTile{}

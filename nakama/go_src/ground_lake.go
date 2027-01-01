@@ -7,7 +7,7 @@ import (
 
 // 湖と広場。広い面を、川か道のタイルの Open (一面が水か土) と、岸の付いた 4 種類で敷く。
 
-// groundLakeShapes は、湖のタイルの形。wet は、向き 0 のときに水のある角 (ビット 0 から 北東・南東・南西・北西)。
+// groundLakeShapes は、湖のタイルの形。wet は、向き 0 のときに水のある角 (ビット 0 から 北西・南西・南東・北東)。
 // 角と辺は同じ順に並ぶので、向きは turnGroundSides で回せる。モデルの形と合っているかは、画面側の test/ground-tile-view.test.ts が確かめる
 var groundLakeShapes = []struct {
 	wet  int
@@ -17,10 +17,10 @@ var groundLakeShapes = []struct {
 	{0b1101, "CornerSmall"}, // 角の 1 つだけが岸
 	{0b0110, "Side"},        // 北が岸
 	{0b1001, "SideOpen"},    // 南が岸で、そのまん中から川が出る
-	{0b0100, "Corner"},      // 北と東が岸
+	{0b0100, "Corner"},      // 北と西が岸
 }
 
-// lakeCells は、絵 (# が水。右が東、下が南) から、湖のタイルの位置を集める。(x, z) は左上の位置
+// lakeCells は、絵 (# が水。右が x の増えるほうで西、下が南。画面とは左右が逆) から、湖のタイルの位置を集める。(x, z) は絵の左上の位置
 func lakeCells(x, z int, rows []string) map[[2]int]bool {
 	cells := map[[2]int]bool{}
 	for dz, row := range rows {

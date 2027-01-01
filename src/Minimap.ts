@@ -1,5 +1,6 @@
 import { DynamicTexture, MeshBuilder, StandardMaterial } from "@babylonjs/core";
 import type { GameScene } from "./GameScene";
+import { blockCorner, COMPASS, compassPoint, forwardOnMap, toMapPoint, type MapView } from "./MinimapProjection";
 import { CHUNK_SIZE } from "./WorldConstants";
 import { t } from "./i18n";
 
@@ -466,17 +467,10 @@ export function setupMinimap(game: GameScene): void {
 
     // --- 描画 ---
 
-    /** ワールド座標 → ミニマップ座標 */
-    const toMap = (wx: number, wz: number): [number, number] => {
+    /** 今、地図に写す範囲。自分がまん中 */
+    const currentView = (): MapView => {
         const p = game.playerBox.position;
-        const half = game.currentWorldSize / 2;
-        const viewSize = game.currentWorldSize / zoom;
-        const viewLeft = p.x + half - viewSize / 2;
-        const viewBottom = p.z + half - viewSize / 2;
-        const scale = mapSize / viewSize;
-        const mx = Math.floor((wx + half - viewLeft) * scale);
-        const my = mapSize - 1 - Math.floor((wz + half - viewBottom) * scale);
-        return [mx, my];
+        return { centerX: p.x, centerZ: p.z, viewSize: game.currentWorldSize / zoom, mapSize };
     };
 
     const inBounds = (mx: number, my: number): boolean =>
@@ -484,20 +478,17 @@ export function setupMinimap(game: GameScene): void {
 
     /** 三角形（向き付きアイコン）を描画 */
     const drawArrow = (cx: number, cy: number, rotation: number, color: string, size: number) => {
-        const ca = -rotation;
-        const tipX = cx + Math.sin(ca) * size;
-        const tipY = cy + Math.cos(ca) * size;
+        if (!ctx) return;
         const baseL = size * 0.675;
         const backAngle = Math.PI * 0.75;
-        const lx = cx + Math.sin(ca + backAngle) * baseL;
-        const ly = cy + Math.cos(ca + backAngle) * baseL;
-        const rx = cx + Math.sin(ca - backAngle) * baseL;
-        const ry2 = cy + Math.cos(ca - backAngle) * baseL;
-        if (!ctx) return;
+        const corner = (angle: number, length: number): [number, number] => {
+            const [x, y] = forwardOnMap(angle);
+            return [cx + x * length, cy + y * length];
+        };
         ctx.beginPath();
-        ctx.moveTo(tipX, tipY);
-        ctx.lineTo(lx, ly);
-        ctx.lineTo(rx, ry2);
+        ctx.moveTo(...corner(rotation, size));
+        ctx.lineTo(...corner(rotation + backAngle, baseL));
+        ctx.lineTo(...corner(rotation - backAngle, baseL));
         ctx.closePath();
         ctx.fillStyle = color;
         ctx.fill();
@@ -508,12 +499,13 @@ export function setupMinimap(game: GameScene): void {
         const scale = mapSize / 128;
         const arrowSize = 5 * scale;
         const selfRot = game.playerBox.rotation.y;
+        const view = currentView();
 
         for (const [sid, av] of game.remoteAvatars) {
             const tgt = game.remoteTargets.get(sid);
             const x = tgt ? tgt.x : av.position.x;
             const z = tgt ? tgt.z : av.position.z;
-            const [mx, my] = toMap(x, z);
+            const [mx, my] = toMapPoint(view, x, z);
             if (!inBounds(mx, my)) continue;
             const angle = av.rotation.y;
             drawArrow(mx, my, angle, "#00ff55", arrowSize * 0.85);
@@ -524,7 +516,7 @@ export function setupMinimap(game: GameScene): void {
         } else {
             selfMarker.style.display = "none";
             const p = game.playerBox.position;
-            const [sx, sy] = toMap(p.x, p.z);
+            const [sx, sy] = toMapPoint(view, p.x, p.z);
             drawArrow(sx, sy, selfRot, "#ffffff", arrowSize);
         }
     };
@@ -551,8 +543,8 @@ export function setupMinimap(game: GameScene): void {
         c.fillStyle = BG_COLOR;
         c.fillRect(0, 0, mapSize, mapSize);
         const half = game.currentWorldSize / 2;
-        const viewSize = game.currentWorldSize / zoom;
-        const blockPx = Math.max(1, Math.ceil(mapSize / viewSize));
+        const view = currentView();
+        const blockPx = Math.max(1, Math.ceil(mapSize / view.viewSize));
         for (const [key, chunk] of game.chunks) {
             const parts = key.split("_");
             const cx = parseInt(parts[0]);
@@ -565,7 +557,7 @@ export function setupMinimap(game: GameScene): void {
                     if (blockId === 0) continue;
                     const r = cells[si + 2], g = cells[si + 3], b = cells[si + 4];
                     const gx = cx * CHUNK_SIZE + lx, gz = cz * CHUNK_SIZE + lz;
-                    const [mx, my] = toMap(gx - half, gz - half);
+                    const [mx, my] = blockCorner(view, gx - half, gz - half);
                     if (!inBounds(mx, my)) continue;
                     c.fillStyle = `rgb(${r},${g},${b})`;
                     c.fillRect(mx, my, blockPx, blockPx);
@@ -577,13 +569,7 @@ export function setupMinimap(game: GameScene): void {
     // 方角ラベル（HTML — container 直下）
     const compassStyle = "position:absolute;font:bold 10px sans-serif;color:rgba(255,255,255,0.8);text-shadow:0 0 2px #000,0 0 4px #000;pointer-events:none;z-index:1;";
     const compassLabels: HTMLElement[] = [];
-    const compassDirs = [
-        { text: "N", angle: 0 },
-        { text: "S", angle: Math.PI },
-        { text: "W", angle: -Math.PI / 2 },
-        { text: "E", angle: Math.PI / 2 },
-    ];
-    for (const d of compassDirs) {
+    for (const d of COMPASS) {
         const el = document.createElement("div");
         if (d.text === "N") {
             el.textContent = "N";
@@ -595,16 +581,14 @@ export function setupMinimap(game: GameScene): void {
         container.appendChild(el);
         compassLabels.push(el);
     }
-    const updateCompassPositions = (rotAngle: number) => {
+    const updateCompassPositions = (mapRotation: number) => {
         const r = container.clientWidth / 2;
         const margin = 2;
-        for (let i = 0; i < compassDirs.length; i++) {
-            const a = compassDirs[i].angle - rotAngle;
+        for (let i = 0; i < COMPASS.length; i++) {
+            const [x, y] = compassPoint(COMPASS[i].angle, mapRotation);
             const el = compassLabels[i];
-            const x = r + Math.sin(a) * (r - margin);
-            const y = r - Math.cos(a) * (r - margin);
-            el.style.left = x + "px";
-            el.style.top = y + "px";
+            el.style.left = r + x * (r - margin) + "px";
+            el.style.top = r + y * (r - margin) + "px";
             el.style.transform = "translate(-50%,-50%)";
         }
     };
@@ -652,9 +636,8 @@ export function setupMinimap(game: GameScene): void {
             ctx.arc(half, half, half, 0, Math.PI * 2);
             ctx.clip();
             if (game.minimapRotate) {
-                const angle = -(rot + Math.PI);
                 ctx.translate(half, half);
-                ctx.rotate(angle);
+                ctx.rotate(-rot);
                 ctx.drawImage(chunkCache, -half, -half);
                 // プレイヤーも同じ回転で描画（translate back して絶対座標→回転座標に変換）
                 ctx.translate(-half, -half);
@@ -676,7 +659,7 @@ export function setupMinimap(game: GameScene): void {
 
             // コンパスラベル位置更新（リサイズ時もサイズ変化で再計算が必要）
             if (game.minimapRotate) {
-                updateCompassPositions(rot + Math.PI);
+                updateCompassPositions(rot);
             } else {
                 updateCompassPositions(0);
             }

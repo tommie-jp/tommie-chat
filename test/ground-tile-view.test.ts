@@ -19,9 +19,9 @@ vi.mock("@babylonjs/core", async (load) => {
 const server = readFileSync("nakama/go_src/ground_tiles.go", "utf8");
 /** サーバーの番号の表にある名前 */
 const modelNames = [...new Set([...server.matchAll(/"(tile_\w+)"/g)].map(([, name]) => name))];
-/** サーバーが決めている、細い道と川の形。open は、向き 0 のときに隣へつながる辺 (ビット 0 から 北・東・南・西) */
+/** サーバーが決めている、細い道と川の形。open は、向き 0 のときに隣へつながる辺 (ビット 0 から 北・西・南・東) */
 const shapes = [...server.matchAll(/\{"(\w+)", 0b([01]{4})\}/g)].map(([, name, open]) => ({ name, open: parseInt(open, 2) }));
-/** サーバーが決めている、湖のタイルの形。wet は、向き 0 のときに水のある角 (ビット 0 から 北東・南東・南西・北西) */
+/** サーバーが決めている、湖のタイルの形。wet は、向き 0 のときに水のある角 (ビット 0 から 北西・南西・南東・北東) */
 const lakeShapes = [...readFileSync("nakama/go_src/ground_lake.go", "utf8").matchAll(/\{0b([01]{4}), "(\w+)"\}/g)]
     .map(([, wet, name]) => ({ name, wet: parseInt(wet, 2) }));
 const SIZE = 4; // サーバーの groundTileSize と同じ
@@ -51,7 +51,7 @@ describe("GroundTileView", () => {
         const values = vertices().map((v) => v[axis]);
         return [Math.min(...values), Math.max(...values)];
     };
-    /** (0, 0) に敷いたタイルの、道の底が届いている辺。ビット 0 から 北・東・南・西 */
+    /** (0, 0) に敷いたタイルの、道の底が届いている辺。ビット 0 から 北・西・南・東 */
     const openSides = () => {
         const isNearMiddle = (along: number) => Math.abs(along - SIZE / 2) < SIZE / 4;
         const bed = vertices().filter(([, y]) => y < BED_Y + 0.001);
@@ -113,7 +113,7 @@ describe("GroundTileView", () => {
             await tiles.set(ground(tile));
             return [...new Set(vertices().filter((v) => v[2] === z).map(([x, y]) => `${x},${y}`))].sort();
         };
-        const bend: GroundTile = { x: 0, z: 1, model: "tile_pathBend", rot: 2 }; // 北と東へつながる
+        const bend: GroundTile = { x: 0, z: 1, model: "tile_pathBend", rot: 2 }; // 北と西へつながる
         expect(await edge(straight, SIZE)).toEqual(await edge(bend, SIZE));
         expect(await edge(straight, SIZE)).not.toHaveLength(0);
     });
@@ -133,7 +133,7 @@ describe("GroundTileView", () => {
 
     test("チャンクごとに 1 つのメッシュにまとめ、クリックは下の地面へ通す", async () => {
         await view().set(ground(straight, { ...straight, z: 3 }, { ...straight, x: 3, rot: 1 }, { ...straight, z: 4 }, { ...straight, x: -1 }));
-        expect(scene.meshes).toHaveLength(3); // (0, 0) のチャンクに 3 枚、南と西のチャンクに 1 枚ずつ
+        expect(scene.meshes).toHaveLength(3); // (0, 0) のチャンクに 3 枚、南と東のチャンクに 1 枚ずつ
         for (const mesh of scene.meshes) {
             expect(mesh.material).toBeInstanceOf(StandardMaterial);
             expect((mesh.material as StandardMaterial).disableLighting).toBe(true); // 画面いっぱいに描くので、光の計算を省く

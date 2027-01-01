@@ -5,7 +5,7 @@ export interface GroundTile {
     z: number;
     /** ground_tiles.glb の中の名前 */
     model: string;
-    /** 向き (0〜3)。1 つで、上から見て東 (x が増えるほう) の辺が北 (z が減るほう) へ回る */
+    /** 向き (0〜3)。1 つで、上から見て西 (x が増えるほう) の辺が北 (z が減るほう) へ回る */
     rot: number;
 }
 

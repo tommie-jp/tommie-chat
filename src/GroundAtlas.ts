@@ -23,7 +23,7 @@ export function isAtlasPath(model: string): boolean {
     return PATH_MODELS.includes(model);
 }
 
-/** 道のタイルの絵の、(x, z) にあたる所。x と z は、タイルの北西の角から 0〜1 */
+/** 道のタイルの絵の、(x, z) にあたる所。x と z は、タイルの北東の角から 0〜1 */
 export function pathUv(model: string, rot: number, x: number, z: number): GroundUv {
     return cellUv(1 + PATH_MODELS.indexOf(model) * 4 + rot, x, z);
 }
