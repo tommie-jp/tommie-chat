@@ -76,7 +76,8 @@ source "$SCRIPT_DIR/lib/nakama-test-lib.sh"
 load_nakama_config
 build_host_port_opt
 # ── 疎通テスト（server_key 認証確認） ──
-bash "$SCRIPT_DIR/doTest-ping.sh" $HOST_PORT_OPT || exit 1
+# 以下のテストは Nakama に直接つなぐので、ローカルの web (nginx) は起動していなくてもよい
+bash "$SCRIPT_DIR/doTest-ping.sh" $HOST_PORT_OPT --web-optional || exit 1
 
 LOG_DIR="$SCRIPT_DIR/log"
 mkdir -p "$LOG_DIR"

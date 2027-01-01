@@ -45,6 +45,7 @@ load_nakama_config
 
 PATTERN="${SEED_PATTERN:-plaza}"
 echo "=== 地面データ投入（パターン: ${PATTERN}） ==="
-npx vitest run test/seed-ground.test.ts 2>&1
+# --reporter=default: AI エージェントから実行すると、Vitest は既定で console.log を省くため明示する
+npx vitest run test/seed-ground.test.ts --reporter=default 2>&1
 echo ""
 echo "⚠️  サーバのメモリ上には反映済みです（再起動不要）"

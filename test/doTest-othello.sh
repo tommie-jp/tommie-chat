@@ -219,13 +219,14 @@ RPC_FAILED=$FAILED
 # ── 3. WebSocket 通知テスト（vitest） ──
 echo ""
 echo "--- 3. WebSocket 通知テスト ---"
-npx vitest run test/nakama-othello.test.ts 2>&1
+# --reporter=default: AI エージェントから実行すると、Vitest は既定で console.log を省くため明示する
+npx vitest run test/nakama-othello.test.ts --reporter=default 2>&1
 WS_EXIT=$?
 
 # ── 4. 参加通知テスト（socket.onnotification, vitest） ──
 echo ""
 echo "--- 4. 参加通知テスト (socket.onnotification) ---"
-npx vitest run test/nakama-othello-notification.test.ts 2>&1
+npx vitest run test/nakama-othello-notification.test.ts --reporter=default 2>&1
 NOTIF_EXIT=$?
 
 # ── 5. URL パラメータ ?ot テスト（Playwright E2E） ──

@@ -304,7 +304,8 @@ run_phase() {
     # vitest 出力をファイルに直接書き込み（doAll.sh -v 等でネストパイプになると
     # vitest の console.log 出力が消失する問題を回避）
     > "$client_log"
-    npx vitest run test/nakama-snd-rcv.test.ts -t "$vitest_filter" >> "$client_log" 2>&1 &
+    # --reporter=default: AI エージェントから実行すると、Vitest は既定で console.log を省くため明示する
+    npx vitest run test/nakama-snd-rcv.test.ts --reporter=default -t "$vitest_filter" >> "$client_log" 2>&1 &
     local vitest_pid=$!
     # リアルタイム表示（doAll.sh のタイムアウト検出にも必要）
     tail -f "$client_log" --pid="$vitest_pid" 2>/dev/null || true

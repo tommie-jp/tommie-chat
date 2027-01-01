@@ -1,6 +1,6 @@
 #!/bin/bash
 # サーバ疎通テスト（server_key 認証 + RPC + Web 確認）
-# Usage: ./test/doTest-ping.sh [--host HOST] [--port PORT] [--web-port PORT] [-h]
+# Usage: ./test/doTest-ping.sh [--host HOST] [--port PORT] [--web-port PORT] [--web-optional] [-h]
 #
 # Nakama サーバに接続し、認証・RPC・Web 配信を確認する。
 # ローカル（127.0.0.1）でもリモート（mmo.tommie.jp 等）でも使用可能。
@@ -11,12 +11,13 @@
 OPT_HOST=""
 OPT_PORT=""
 OPT_WEB_PORT=""
+WEB_OPTIONAL=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help)
             cat <<'EOF'
-Usage: ./test/doTest-ping.sh [--host HOST] [--port PORT] [--web-port PORT] [-h]
+Usage: ./test/doTest-ping.sh [--host HOST] [--port PORT] [--web-port PORT] [--web-optional] [-h]
 
 Nakama サーバの疎通テストを実行します。
 
@@ -25,6 +26,8 @@ Nakama サーバの疎通テストを実行します。
   --port PORT       Nakama API ポート (デフォルト: NAKAMA_PORT or 7350)
                     ローカル時のみ使用。リモート時は Web ポート経由でアクセス。
   --web-port PORT   Web ポート (デフォルト: 80,8080 を自動検出)
+  --web-optional    ローカルの Web (nginx) に接続できなくても失敗にしない
+                    （Nakama に直接つなぐテストの前に使う）
   -h                このヘルプを表示
 
 環境変数:
@@ -54,6 +57,8 @@ EOF
             OPT_PORT="${2:-}"; shift 2 ;;
         --web-port)
             OPT_WEB_PORT="${2:-}"; shift 2 ;;
+        --web-optional)
+            WEB_OPTIONAL=1; shift ;;
         *)
             echo "不明なオプション: $1  (-h でヘルプ表示)"; exit 1 ;;
     esac
@@ -227,7 +232,9 @@ if [ "$IS_LOCAL" = true ]; then
         WEB_PORTS=(80 8081)
     fi
     WEB_PORT=""
-    for attempt in $(seq 1 15); do
+    WEB_ATTEMPTS=15
+    [ "$WEB_OPTIONAL" -eq 1 ] && WEB_ATTEMPTS=3
+    for attempt in $(seq 1 "$WEB_ATTEMPTS"); do
         for p in "${WEB_PORTS[@]}"; do
             WEB_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://${HOST}:${p}/" --connect-timeout 2 --max-time 5 2>/dev/null)
             if [ "$WEB_CODE" = "200" ]; then
@@ -235,11 +242,14 @@ if [ "$IS_LOCAL" = true ]; then
                 break 2
             fi
         done
-        echo -n "リトライ(${attempt}/15)... "
+        echo -n "リトライ(${attempt}/${WEB_ATTEMPTS})... "
         sleep 1
     done
     if [ -n "$WEB_PORT" ]; then
         echo "OK (port ${WEB_PORT})"
+    elif [ "$WEB_OPTIONAL" -eq 1 ]; then
+        echo "未起動"
+        echo "⚠️ Web (nginx) に接続できません。Nakama に直接つなぐテストだけなので続けます。"
     else
         echo "FAIL"
         echo "❌ Web (nginx) に接続できません。"

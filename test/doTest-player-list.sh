@@ -196,7 +196,8 @@ run_phase() {
     echo "  Vitest 実行 (${label})..."
     cd "$ROOT_DIR"
     set +e
-    npx vitest run test/nakama-player-list.test.ts -t "$vitest_filter" 2>&1 | stdbuf -oL tee "$client_log"
+    # --reporter=default: AI エージェントから実行すると、Vitest は既定で console.log を省くため明示する
+    npx vitest run test/nakama-player-list.test.ts --reporter=default -t "$vitest_filter" 2>&1 | stdbuf -oL tee "$client_log"
     local rc=${PIPESTATUS[0]}
     set -e
 
