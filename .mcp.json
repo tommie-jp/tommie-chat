@@ -33,6 +33,25 @@
       "env": {
         "NAKAMA_READONLY_PASS": "${NAKAMA_READONLY_PASS}"
       }
+    },
+    "chrome-devtools": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--chromeArg=--ignore-gpu-blocklist",
+        "--chromeArg=--enable-unsafe-swiftshader",
+        "--chromeArg=--use-gl=angle",
+        "--chromeArg=--use-angle=swiftshader"
+      ],
+      "env": {}
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--headless"],
+      "env": {}
     }
   }
 }
