@@ -60,6 +60,7 @@ export class ScenerySystem {
     /** 表示している部屋 */
     private worldId: number | null = null;
     private loadSeq = 0;
+    private items: readonly SceneryItem[] = [];
 
     constructor(
         private readonly view: SceneryModelView,
@@ -76,13 +77,23 @@ export class ScenerySystem {
         this.worldId = worldId;
         const seq = ++this.loadSeq;
         const items = await this.fetchScenery(worldId);
-        if (items && seq === this.loadSeq) this.view.set(items); // 取得中に読み直したり移ったりしたら、古い返事は使わない
+        if (items && seq === this.loadSeq) this.show(items); // 取得中に読み直したり移ったりしたら、古い返事は使わない
     }
 
     clear(): void {
         this.loadSeq++;
         this.worldId = null;
-        this.view.set([]);
+        this.show([]);
+    }
+
+    /** 今の部屋にある、その種類の物 (何個もあれば最初の 1 個) */
+    find(kind: string): SceneryItem | undefined {
+        return this.items.find((item) => item.kind === kind);
+    }
+
+    private show(items: readonly SceneryItem[]): void {
+        this.items = items;
+        this.view.set(items);
     }
 
     /** ray に当たった、いちばん手前の物 */

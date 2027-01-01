@@ -2267,6 +2267,7 @@
         }
         /* 広場の掲示板を大きく出したとき (BoardPanel.ts) */
         .board-modal {
+            z-index: 9999; /* ログイン直後に出るリバーシの通知 (10000) を隠さない */
             flex-direction: column;
             gap: 14px;
             cursor: pointer;

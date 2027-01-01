@@ -40,10 +40,11 @@ import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
-import { openBoardPanel } from "./BoardPanel";
+import { openBoardPanel, waitForOtherModals } from "./BoardPanel";
+import { isBoardNew, markBoardSeen } from "./BoardSeen";
 import { BoardView, isReadingSide } from "./BoardView";
 import { boardText, nearbyText, sceneryName } from "./SceneryName";
-import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
+import { SceneryKinds, ScenerySystem, type SceneryItem } from "./ScenerySystem";
 import { loadLeafTexture } from "./LeafTexture";
 import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
@@ -1465,16 +1466,28 @@ export class GameScene {
         }
     }
 
-    /** (x, z) のマスの中央へ歩き始める */
+    /** ログインしたとき、部屋の掲示板の文が、前に見たときから変わっていれば、大きく出す。表示名の入力中なら、閉じるのを待つ。もう何か書き始めていたら、じゃまをしない */
+    async showBoardOnLogin(): Promise<void> {
+        await waitForOtherModals();
+        const board = this.scenerySystem.find("board"); // 待つ間にログアウトしていたら、もうない
+        const isTyping = document.activeElement?.matches("input:enabled, textarea:enabled") ?? false;
+        if (board && !isTyping && isBoardNew(board)) this.openBoard(board);
+    }
+
     /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない */
     private openTappedBoard(): boolean {
         const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, null, this.camera);
         const hit = this.scenerySystem.pick(ray);
         if (!hit?.isExact || hit.item.kind !== "board" || hit.isFaded || !isReadingSide(hit.item, ray)) return false;
-        openBoardPanel(boardText(hit.item));
+        this.openBoard(hit.item);
         return true;
     }
 
+    private openBoard(board: SceneryItem): void {
+        if (openBoardPanel(boardText(board))) markBoardSeen(board);
+    }
+
+    /** (x, z) のマスの中央へ歩き始める */
     private walkTo(x: number, z: number): void {
         const hw = this.currentWorldSize / 2;
         const snappedX = Math.max(-hw + 0.5, Math.min(hw - 0.5, Math.floor(x) + 0.5));

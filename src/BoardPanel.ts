@@ -3,9 +3,23 @@ import { t } from "./i18n";
 
 let isOpen = false;
 
-/** 掲示板の文を、画面いっぱいに大きく出す。どこかを押すか Esc で閉じる */
-export function openBoardPanel(text: string): void {
-    if (isOpen) return;
+/** 表示名の入力など、ほかの大きな表示 (.dn-modal) が閉じるまで待つ */
+export function waitForOtherModals(): Promise<void> {
+    const isBusy = (): boolean => document.querySelector(".dn-modal") !== null;
+    if (!isBusy()) return Promise.resolve();
+    return new Promise((resolve) => {
+        const observer = new MutationObserver(() => {
+            if (isBusy()) return;
+            observer.disconnect();
+            resolve();
+        });
+        observer.observe(document.body, { childList: true });
+    });
+}
+
+/** 掲示板の文を、画面いっぱいに大きく出す。どこかを押すか Esc で閉じる。出せなければ false */
+export function openBoardPanel(text: string): boolean {
+    if (isOpen) return false;
     const canvas = document.createElement("canvas");
     canvas.width = PAPER_WIDTH;
     canvas.height = PAPER_HEIGHT;
@@ -15,7 +29,7 @@ export function openBoardPanel(text: string): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) {
         console.warn("BoardPanel: 2D の canvas を使えないため、掲示板を大きく出せません");
-        return;
+        return false;
     }
     drawBoardText(ctx, text, null);
     void loadBoardPicture().then((picture) => { if (picture) drawBoardText(ctx, text, picture); }); // 失敗は loadBoardPicture が知らせる
@@ -35,15 +49,24 @@ export function openBoardPanel(text: string): void {
     const pressed = new Set<string>();
     const onKeyDown = (e: KeyboardEvent): void => {
         e.stopPropagation();
+        if (e.repeat) { // 開く前から押しているキーのこともある。読む前に閉じないよう、何もしない
+            e.preventDefault();
+            return;
+        }
         pressed.add(e.code);
         if (e.key === "Escape") closePanel();
     };
     const onKeyUp = (e: KeyboardEvent): void => {
         if (pressed.delete(e.code)) e.stopPropagation();
     };
+    // 手前に出ている通知を押したら、通知から開く画面を隠さないよう閉じる
+    const onToastClick = (e: MouseEvent): void => {
+        if ((e.target as Element | null)?.closest("#toast-container")) closePanel();
+    };
     const closePanel = (): void => {
         document.removeEventListener("keydown", onKeyDown, true);
         document.removeEventListener("keyup", onKeyUp, true);
+        document.removeEventListener("click", onToastClick, true);
         overlay.remove();
         isOpen = false;
     };
@@ -56,7 +79,9 @@ export function openBoardPanel(text: string): void {
     });
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("keyup", onKeyUp, true);
+    document.addEventListener("click", onToastClick, true);
     document.body.append(overlay);
     close.focus();
     isOpen = true;
+    return true;
 }

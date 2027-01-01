@@ -1882,12 +1882,24 @@ export function setupHtmlUI(game: GameScene): void {
         });
     };
 
+    /** ログインしてから、まだ掲示板の文を確かめていない */
+    let isBoardPending = false;
+    /** リバーシの招待で開いたページか。最初のログインでは、掲示板よりリバーシを先に見せる */
+    let isInvited = new URLSearchParams(location.search).has("ot");
+
+    /** ログインのたびに 1 回だけ掲示板の文を確かめ、前に見たときから変わっていれば大きく出す。景色の読み込みに失敗していたら、次に読み込めたときに確かめる */
+    const showPendingBoard = async (): Promise<void> => {
+        if (!isBoardPending || !game.scenerySystem.find("board")) return;
+        isBoardPending = false;
+        await game.showBoardOnLogin();
+    };
+
     /** 部屋にサーバーが置いた物 (AI の NPC、宝物、景色、地面のタイル) を読み込む */
     const loadRoomObjects = () => {
         game.aiNpcSystem.load(game.currentWorldId).catch((e) => console.warn("aiNpcSystem.load:", e));
         game.treasureSystem.load(game.currentWorldId).catch((e) => console.warn("treasureSystem.load:", e));
-        game.scenerySystem.load(game.currentWorldId).catch((e) => console.warn("scenerySystem.load:", e));
         game.groundTileSystem.load(game.currentWorldId).catch((e) => console.warn("groundTileSystem.load:", e));
+        game.scenerySystem.load(game.currentWorldId).then(showPendingBoard).catch((e) => console.warn("scenerySystem.load:", e));
     };
 
     /** 自分のゴールドの所持数を読み込んで、画面右上に出す。取得できなければ (呼び出し回数の制限など) 少し待ってやり直す */
@@ -3019,6 +3031,8 @@ export function setupHtmlUI(game: GameScene): void {
             addServerLog(t("log.login_success"), srvInfo);
             // 部屋のチャット履歴を遅延フェッチ（パネル表示中のみ実行）
             chatLoader.fn?.();
+            isBoardPending = !isInvited;
+            isInvited = false;
             loadRoomObjects();
             loadGold().catch((e) => console.warn("loadGold:", e));
             // getServerInfo で取得した Google Client ID をクライアント OAuth に設定
@@ -3969,6 +3983,7 @@ export function setupHtmlUI(game: GameScene): void {
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         game.treasureSystem.clear();
         game.scenerySystem.clear();
+        isBoardPending = false;
         game.groundTileSystem.clear();
         game.zombieSystem.clear();
         game.setVitals(null);
