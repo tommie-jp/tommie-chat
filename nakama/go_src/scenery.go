@@ -24,7 +24,7 @@ type sceneryItem struct {
 	Rot   float64 `json:"rot"`             // 縦の軸まわりの向き (ラジアン)
 	Scale float64 `json:"scale"`           // 元のモデルに対する倍率
 	Color string  `json:"color"`           // 木なら葉、花なら花びら、焚き火なら炎の色。色を変えられない物は noTint
-	Model string  `json:"model,omitempty"` // Kind が kit のとき、Nature Kit のどのモデルか (kitModels の名前)
+	Model string  `json:"model,omitempty"` // Kind が kit なら kitModels の、item なら items.glb の中の名前
 	Text  string  `json:"text,omitempty"`  // 看板の文の名前。文そのものは画面側が言語ごとに持つ
 }
 
@@ -111,6 +111,29 @@ var (
 		{Kind: "sign", X: -1.2, Z: -5.2, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "campfire"},
 		{Kind: "sign", X: 11.8, Z: -29.5, Rot: signFacing, Scale: 2.6, Color: noTint, Text: "zombie"},
 	}
+
+	// rpgItems は、拾えない飾りの RPG のアイテム。焚き火と井戸の周りに全種類を、遠くの宝箱の近くにも少し置く。
+	// 木・花・岩はここを避けて作らないので、種や個数を変えて重なったら (テストで分かる)、場所を選び直す
+	rpgItems = []sceneryItem{
+		{Kind: "item", Model: "sword", X: -4.2, Z: -11.3, Rot: 0.3, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "shield", X: -5.2, Z: -11, Rot: 0.2, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "staff", X: -6.2, Z: -10.5, Rot: 0.4, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "spellbook", X: -5.6, Z: -9.9, Rot: 0.7, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "potion_red", X: -7.1, Z: -10.2, Rot: 0, Scale: 0.6, Color: noTint},
+		{Kind: "item", Model: "potion_blue", X: -7.7, Z: -9.9, Rot: 0.9, Scale: 0.6, Color: noTint},
+		{Kind: "item", Model: "key", X: -2.2, Z: -9.7, Rot: 0.5, Scale: 0.8, Color: noTint},
+		{Kind: "item", Model: "coin", X: -2.9, Z: -10.6, Rot: 0, Scale: 0.9, Color: noTint},
+		{Kind: "item", Model: "coin", X: -2.3, Z: -10.7, Rot: 1, Scale: 0.9, Color: noTint},
+		{Kind: "item", Model: "torch", X: -9.6, Z: -10.6, Rot: 0, Scale: 1.1, Color: noTint},
+		{Kind: "item", Model: "bomb", X: -12.4, Z: -11.5, Rot: 0, Scale: 1, Color: noTint},
+		{Kind: "item", Model: "mug", X: -6.4, Z: -6.3, Rot: 2.4, Scale: 0.7, Color: noTint},
+		{Kind: "item", Model: "mug", X: -10.1, Z: -11.4, Rot: 0.6, Scale: 0.7, Color: noTint},
+
+		{Kind: "item", Model: "coin", X: 9.2, Z: -23.5, Rot: 0, Scale: 0.9, Color: noTint},
+		{Kind: "item", Model: "coin", X: 8.8, Z: -24.1, Rot: 2, Scale: 0.9, Color: noTint},
+		{Kind: "item", Model: "torch", X: 10.6, Z: -28.8, Rot: 1, Scale: 1.1, Color: noTint},
+		{Kind: "item", Model: "bomb", X: 10.5, Z: -30.2, Rot: 1, Scale: 1, Color: noTint},
+	}
 )
 
 // 宝箱までの道と、宝箱や焚き火の周りに空ける幅 (マス)。ゾンビのいる箱は、ゾンビが動く範囲も空ける
@@ -129,7 +152,7 @@ func makeScenery() []sceneryItem {
 	flowers := makeFlowers(rng, trees, placed)
 	mushrooms := makeMushrooms(rng, trees, flowers)
 	rocks := makeRocks(rng, trees, placed)
-	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks)
+	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems)
 }
 
 func makeStumps() []sceneryItem {

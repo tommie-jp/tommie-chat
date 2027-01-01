@@ -162,11 +162,27 @@ func TestScenery_EveryKindIsPlaced(t *testing.T) {
 	}
 }
 
+// アイテムは 10 種類 (ポーションは赤と青)。どれも、開始地点から歩いてすぐの所に 1 つはある
+func TestScenery_ItemsAreNearStart(t *testing.T) {
+	near := map[string]bool{}
+	for _, item := range sceneryOf("item") {
+		if item.Model == "" || item.Color != noTint {
+			t.Errorf("名前がないか、色が付いている: %+v", item)
+		}
+		if math.Hypot(item.X, item.Z) < 18 {
+			near[item.Model] = true
+		}
+	}
+	if len(near) != 11 {
+		t.Errorf("近くにあるアイテム = %v", near)
+	}
+}
+
 // 大きさのある物どうしが、重なったり埋まったりしない
 func TestScenery_NothingOverlaps(t *testing.T) {
 	radius := map[string]float64{
 		"tree": 0.5, "campfire": 1.0, "well": 1.1, "lantern": 0.3, "barrel": 1.0, "sign": 0.4, "rock": 1.1, "stump": 0.4,
-		"mushroom": 0.15, "flower": 0.1,
+		"mushroom": 0.15, "flower": 0.1, "item": 0.3,
 	}
 	items := makeScenery()
 	for i, a := range items {

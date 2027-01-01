@@ -1,0 +1,63 @@
+ファイル   : items.glb
+元の素材   : 下の 10 個 (KayKit : Dungeon Remastered 1.0 と Adventurers 1.0)
+作者       : Kay Lousberg (https://www.kaylousberg.com)
+ライセンス : CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+             商用利用・改変・再配布が可能。クレジット表記は任意
+入手日     : 2027-01-01
+
+■ Dungeon Remastered
+配布ページ : https://kaylousberg.itch.io/kaykit-dungeon-remastered
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/blob/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/LICENSE.txt
+ファイルの場所 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07/addons/kaykit_dungeon_remastered/Assets/gltf/
+  bottle_C_green.gltf.glb  … potion_red と potion_blue
+    SHA-256 : f5a58323b1ea2443d52e6bfb28a8e33326f573dd975fe8d9f9f59a45ab8eff00
+  key.gltf.glb  … key
+    SHA-256 : e9ea072e6e5f8b1f049677f62144d9ae1dcc1cfd2252aec54b42bec29d518dff
+  coin.gltf.glb  … coin
+    SHA-256 : 97d3abdd239d8fa365b14957f7bf45c892aad9d211b3c3b47b4b2311bf947297
+  torch_lit.gltf.glb  … torch
+    SHA-256 : 45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396
+
+■ Adventurers
+配布ページ : https://kaylousberg.itch.io/kaykit-adventurers
+入手元     : https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+ライセンス原文 : https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/LICENSE.txt
+ファイルの場所 : https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Assets/gltf/
+  sword_2handed_color.gltf  … sword
+    SHA-256 : fd45e23a61d09b46bad57925fb5edea4a633fde06bd1444b77659ffc35660955
+  sword_2handed_color.bin
+    SHA-256 : 8c6a20309dfa812e4683794a110c7ab359da38c8126d2249d7190899ca1af294
+  shield_badge_color.gltf  … shield
+    SHA-256 : 99c18633f856483dc5ad2e37b397991a469544c7f78aeee331db26d0fbe3b084
+  shield_badge_color.bin
+    SHA-256 : 54ed559b5b44b1d3fa0af1abb2d97bc72793788148bb9c2af40b5e037904adc1
+  staff.gltf  … staff
+    SHA-256 : eb2e277510325a242974ee842453882de2d55b09ec94a43148aff1dd4237c67a
+  staff.bin
+    SHA-256 : acf921e547edd8e05e24e0b2edec74fec7c987ccad1ee73549a0726a8059ebce
+  spellbook_closed.gltf  … spellbook
+    SHA-256 : 25d118c6f1937476eeb480a0e2f072a87f416e15464f63185325b1e3584124d2
+  spellbook_closed.bin
+    SHA-256 : 4cf311c021d81fd418b8eed01dec8f8af743d8f74dd81722f7c5f42f3ba89633
+  smokebomb.gltf  … bomb
+    SHA-256 : 6a71950c30598377555791b6f54db77d9b69c7a0d14f3619ed84f47490bf8ce5
+  smokebomb.bin
+    SHA-256 : a50b0b4807f6f5f9f21ebf9adda2555fa024c36c8afd1395c3d3d6e9d5566e36
+  mug_full.gltf  … mug
+    SHA-256 : 354aa166f25c2e2f88b309129fb5638f98f852358f638293865c7b8767516fda
+  mug_full.bin
+    SHA-256 : b79442e95a5f2d02aec88fca5ea16574e5a5210daf1bc6e294a39a4c7d1aeecb
+  knight_texture.png  … sword と shield の色
+    SHA-256 : 5d250ccc5da020e6126bfa3839f83bd9a465a951ed223e4d13c08b1925e154d4
+  mage_texture.png  … staff と spellbook の色
+    SHA-256 : ea49f094b960402635fe51db9f1864960c97271b17f2e3554e5aca1b2bbba144
+  rogue_texture.png  … bomb の色
+    SHA-256 : a4032e877c3b91939f5cdbb630349c1998fdbc3211bbd587c111125500fe4cc5
+  barbarian_texture.png  … mug の色
+    SHA-256 : 7329b2ff9709e8d54c886d5ef49c08bd42b12be3bbb2facb1488a6b48b1e8a80
+
+変更点     : 1 つの GLB にまとめ、画像の色を頂点の色に移した (画像と UV は外した)
+             部品に名前を付け直した (上の「…」の後ろ)
+             瓶の緑を赤と青に塗り替え、ポーションを 2 色にした
+             剣・盾・杖・たいまつは傾けて地面に少し埋め、本と鍵は寝かせた

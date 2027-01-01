@@ -3,6 +3,8 @@ import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 
 /** Kenney の Nature Kit の 329 個を 1 つにまとめた物。入手元とライセンスは、同じ場所の .LICENSE.txt */
 const KIT_URL = "/models/nature/nature_kit.glb";
+/** KayKit の RPG のアイテム (剣、ポーションなど) を 1 つにまとめた物 */
+export const ITEMS_URL = "/models/items/items.glb";
 /** この大きさ (マス) の区画ごとに 1 つのメッシュにまとめる。画面に入らない区画は描かれない */
 const TILE_SIZE = 24;
 /** 影の側が暗く沈まないように足す明るさ。SceneryModel とそろえる */
@@ -15,14 +17,18 @@ interface Shape {
     indices: ArrayLike<number>;
 }
 
-/** Nature Kit の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
+/** 何種類ものモデルを 1 つにまとめた GLB (Nature Kit など) の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
 export class NatureKitView implements SceneryModelView {
     private loading: Promise<Map<string, Shape>> | null = null;
     private material: StandardMaterial | null = null;
     private meshes: Mesh[] = [];
     private setSeq = 0;
 
-    constructor(private readonly scene: Scene) {}
+    constructor(
+        private readonly scene: Scene,
+        /** 色を頂点に持つ GLB。部品の名前が、飾りの model になる */
+        private readonly url: string = KIT_URL,
+    ) {}
 
     /** 今ある物をすべて置き換える。GLB は、初めて置くときに 1 回だけ読み込む */
     async set(items: readonly SceneryItem[]): Promise<void> {
@@ -38,7 +44,7 @@ export class NatureKitView implements SceneryModelView {
             this.clear();
             this.meshes = groupByTile(items, shapes).map((tile) => this.createMesh(tile, shapes));
         } catch (e) {
-            console.warn(`NatureKitView: ${KIT_URL} を読み込めないため、出しません:`, e);
+            console.warn(`NatureKitView: ${this.url} を読み込めないため、出しません:`, e);
             this.loading = null; // 次に置くときにやり直す
         }
     }
@@ -49,7 +55,7 @@ export class NatureKitView implements SceneryModelView {
     }
 
     private async loadShapes(): Promise<Map<string, Shape>> {
-        const { meshes } = await ImportMeshAsync(KIT_URL, this.scene);
+        const { meshes } = await ImportMeshAsync(this.url, this.scene);
         const shapes = new Map<string, Shape>();
         for (const mesh of meshes) {
             if (!(mesh instanceof Mesh) || mesh.getTotalVertices() === 0) continue;

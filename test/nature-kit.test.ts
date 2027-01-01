@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { FreeCamera, MeshBuilder, NullEngine, Scene, StandardMaterial, Vector3, VertexBuffer, type Mesh } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { NatureKitView } from "../src/NatureKitView";
+import { ITEMS_URL, NatureKitView } from "../src/NatureKitView";
 import type { SceneryItem } from "../src/ScenerySystem";
 
 const mocks = vi.hoisted(() => ({ importMesh: vi.fn() }));
@@ -19,6 +19,9 @@ vi.mock("@babylonjs/core", async (load) => {
 /** サーバー側の一覧。1 行に 1 つ、名前と大きさ (倍率 1 のとき) が書いてある */
 const models = [...readFileSync("nakama/go_src/scenery_kit_models.go", "utf8").matchAll(/\{"(\w+)", (.+?)\}/g)]
     .map(([, name, box]) => ({ name, box: box.split(",").map(Number) }));
+/** サーバーが景色に置くアイテムの名前 */
+const placedItems = [...readFileSync("nakama/go_src/scenery.go", "utf8").matchAll(/Kind: "item", Model: "(\w+)"/g)].map(([, name]) => name);
+const itemNames = ["bomb", "coin", "key", "mug", "potion_blue", "potion_red", "shield", "spellbook", "staff", "sword", "torch"];
 const palm: SceneryItem = { kind: "kit", model: "tree_palm", x: 10, z: 50, rot: 0, scale: 2, color: "#ffffff" };
 
 /** 三角形の巻き方から決まる向きが、法線と同じ側か (1) 反対側か (-1)。混ざっていれば両方を返す */
@@ -121,5 +124,39 @@ describe("NatureKitView", () => {
         const kit = view();
         await Promise.all([kit.set([palm]), kit.set([])]);
         expect(scene.meshes).toHaveLength(0);
+    });
+
+    test("RPG のアイテムも、別の GLB から同じ方法で描ける", async () => {
+        const warn = vi.spyOn(console, "warn");
+        const items = new NatureKitView(scene, ITEMS_URL);
+        for (const model of itemNames) {
+            await items.set([{ ...palm, kind: "item", model, scale: 1 }]);
+            const { y } = bounds();
+            expect(y[1], model).toBeGreaterThan(0.1);
+            expect(y[1], model).toBeLessThan(2);
+            expect(y[0], model).toBeLessThan(0.02); // 浮いていない
+        }
+        await items.set(itemNames.map((model) => ({ ...palm, kind: "item", model })));
+        expect(scene.meshes).toHaveLength(1);
+        expect(warn).not.toHaveBeenCalled();
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1);
+    });
+
+    test("サーバーは、GLB にあるアイテムを全種類置く", () => {
+        expect([...new Set(placedItems)].sort()).toEqual(itemNames);
+    });
+
+    test("ポーションは瓶だけが赤と青で、コルクの色は同じ", async () => {
+        const colorsOf = async (model: string) => {
+            await items.set([{ ...palm, kind: "item", model }]);
+            const data = (scene.meshes[0] as Mesh).getVerticesData(VertexBuffer.ColorKind)!;
+            return Array.from({ length: data.length / 4 }, (_, i) => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]);
+        };
+        const items = new NatureKitView(scene, ITEMS_URL);
+        const [red, blue] = [await colorsOf("potion_red"), await colorsOf("potion_blue")];
+        const isCork = ([r, g, b]: number[]) => r > g && g > b * 1.2;
+        expect(red.some(([r, g, b]) => r > g * 2 && r > b * 2)).toBe(true);
+        expect(blue.some(([r, g, b]) => b > r * 2 && b > g * 1.5)).toBe(true);
+        expect(blue.filter(isCork).length).toBeGreaterThan(0);
     });
 });
