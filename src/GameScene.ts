@@ -43,6 +43,7 @@ import { sceneryName } from "./SceneryName";
 import { ScenerySystem } from "./ScenerySystem";
 import { ITEMS_URL, NatureKitView } from "./NatureKitView";
 import { SignView } from "./SignView";
+import { TorchView } from "./TorchView";
 import { TreasureLabel } from "./TreasureLabel";
 import { showGold } from "./GoldDisplay";
 import { showToast } from "./Toast";
@@ -894,7 +895,7 @@ export class GameScene {
                     this.scene, natureModel("sign"), createLabel, (name) => t(`sign.${name}` as MessageKey), playerPosition, SIGN_READ_DISTANCE,
                 ),
                 kit: new SignView(this.scene, new NatureKitView(this.scene), createLabel, (name) => name, playerPosition, KIT_READ_DISTANCE),
-                item: new NatureKitView(this.scene, ITEMS_URL),
+                item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
                 ...Object.fromEntries(
                     ["stump", "rock", "mushroom", "fence", "lantern", "well", "barrel"].map((name) => [name, natureModel(name)]),
                 ),

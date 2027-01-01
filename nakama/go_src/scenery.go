@@ -134,6 +134,9 @@ var (
 		{Kind: "item", Model: "torch", X: 10.6, Z: -28.8, Rot: 1, Scale: 1.1, Color: noTint},
 		{Kind: "item", Model: "bomb", X: 10.5, Z: -30.2, Rot: 1, Scale: 1, Color: noTint},
 	}
+
+	// obelisk は、開始地点の左手に立つ、高さ 13 マスの目印。色は元の灰色に掛かり、藍色になる
+	obelisk = sceneryItem{Kind: "kit", Model: "statue_obelisk", X: 12.5, Z: -4.5, Scale: 15, Color: "#9286e0"}
 )
 
 // 宝箱までの道と、宝箱や焚き火の周りに空ける幅 (マス)。ゾンビのいる箱は、ゾンビが動く範囲も空ける
@@ -152,7 +155,7 @@ func makeScenery() []sceneryItem {
 	flowers := makeFlowers(rng, trees, placed)
 	mushrooms := makeMushrooms(rng, trees, flowers)
 	rocks := makeRocks(rng, trees, placed)
-	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems)
+	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems, []sceneryItem{obelisk})
 }
 
 func makeStumps() []sceneryItem {

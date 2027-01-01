@@ -16,8 +16,8 @@
     SHA-256 : e9ea072e6e5f8b1f049677f62144d9ae1dcc1cfd2252aec54b42bec29d518dff
   coin.gltf.glb  … coin
     SHA-256 : 97d3abdd239d8fa365b14957f7bf45c892aad9d211b3c3b47b4b2311bf947297
-  torch_lit.gltf.glb  … torch
-    SHA-256 : 45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396
+  torch.gltf.glb  … torch (炎のない物。炎はコードで描く)
+    SHA-256 : 608089ae00c5d5b51adbe702a689677b3fef0b29641030a44401188ce108a316
 
 ■ Adventurers
 配布ページ : https://kaylousberg.itch.io/kaykit-adventurers

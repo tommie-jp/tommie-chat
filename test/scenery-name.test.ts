@@ -15,8 +15,8 @@ describe("sceneryName", () => {
     afterEach(() => setLang("ja"));
 
     test("サーバーが置くすべての種類に、日本語と英語の名前がある", () => {
-        const kinds = new Set([...go.matchAll(/Kind: "(\w+)"/g)].map(([, kind]) => kind).filter((kind) => kind !== "item"));
-        const models = new Set([...go.matchAll(/Kind: "item", Model: "(\w+)"/g)].map(([, model]) => model));
+        const kinds = new Set([...go.matchAll(/Kind: "(\w+)"/g)].map(([, kind]) => kind).filter((kind) => kind !== "item" && kind !== "kit"));
+        const models = new Set([...go.matchAll(/Kind: "(?:item|kit)", Model: "(\w+)"/g)].map(([, model]) => model));
         expect(kinds.size).toBeGreaterThanOrEqual(11);
         expect(models.size).toBeGreaterThanOrEqual(11);
         for (const name of [...kinds, ...models]) {
@@ -29,6 +29,7 @@ describe("sceneryName", () => {
         setLang("ja");
         expect(sceneryName(item("campfire"))).toBe("焚き火");
         expect(sceneryName(item("item", { model: "potion_red" }))).toBe("赤いポーション");
+        expect(sceneryName(item("kit", { model: "statue_obelisk" }))).toBe("オベリスク"); // 景色として置いた物
         setLang("en");
         expect(sceneryName(item("campfire"))).toBe("Campfire");
     });
@@ -42,6 +43,7 @@ describe("sceneryName", () => {
 
     test("Nature Kit の見本と、名前を決めていない物は、モデルか種類の名前のまま出す", () => {
         expect(sceneryName(item("kit", { model: "tree_palm" }))).toBe("tree_palm");
+        expect(sceneryName(item("kit", { model: "statue_obelisk", text: "statue_obelisk" }))).toBe("statue_obelisk"); // 見本市
         expect(sceneryName(item("item", { model: "crown" }))).toBe("crown");
         expect(sceneryName(item("castle"))).toBe("castle");
     });

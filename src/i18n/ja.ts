@@ -223,6 +223,7 @@ export const ja = {
     "scenery.torch": "たいまつ",
     "scenery.bomb": "爆弾",
     "scenery.mug": "ジョッキ",
+    "scenery.statue_obelisk": "オベリスク",
     "zombie.name": "ゾンビ",
     "zombie.hint": "ゾンビに触れると HP が減ります。ゾンビをタップすると、魔法で攻撃できます (MP 10)。",
     "zombie.no_mp": "MP が足りません",

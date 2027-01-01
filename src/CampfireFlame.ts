@@ -1,5 +1,15 @@
 import { Color3, Mesh, StandardMaterial, VertexBuffer, VertexData, type Scene } from "@babylonjs/core";
-import type { SceneryItem } from "./ScenerySystem";
+
+/** 炎を出す所。焚き火の飾りは、そのまま渡せる */
+export interface FlameSpot {
+    x: number;
+    /** 炎の根元の高さ。書かなければ地面 */
+    y?: number;
+    z: number;
+    scale: number;
+    /** #rrggbb */
+    color: string;
+}
 
 /** 炎 1 本。大きさと位置は、焚き火の倍率 1 のときのマス */
 interface Tongue {
@@ -33,14 +43,14 @@ const YELLOW = Color3.FromHexString("#ffe066");
 const glowOf = (color: Color3): Color3 => (color.r > color.b ? YELLOW : Color3.Lerp(color, Color3.White(), 0.65));
 
 interface Flame {
-    fire: SceneryItem;
+    fire: FlameSpot;
     mesh: Mesh;
     positions: Float32Array;
     /** ほかの焚き火とゆれ方をずらす */
     shift: number;
 }
 
-/** 焚き火の炎。焚き火ごとに 1 つのメッシュで、頂点を動かしてゆらす */
+/** 焚き火とたいまつの炎。火ごとに 1 つのメッシュで、頂点を動かしてゆらす */
 export class CampfireFlame {
     private readonly material: StandardMaterial;
     private flames: Flame[] = [];
@@ -52,9 +62,9 @@ export class CampfireFlame {
     }
 
     /** 炎をすべて置き換える */
-    set(items: readonly SceneryItem[]): void {
+    set(spots: readonly FlameSpot[]): void {
         for (const { mesh } of this.flames) mesh.dispose();
-        this.flames = items.map((fire, i) => {
+        this.flames = spots.map((fire, i) => {
             const positions = new Float32Array(TONGUES.length * PROFILE.length * SIDES * 3);
             const shift = i * 1.7;
             fillPositions(positions, fire, shift, 0);
@@ -70,7 +80,7 @@ export class CampfireFlame {
         }
     }
 
-    private createMesh(fire: SceneryItem, positions: Float32Array): Mesh {
+    private createMesh(fire: FlameSpot, positions: Float32Array): Mesh {
         const data = new VertexData();
         data.positions = positions;
         data.colors = createColors(fire);
@@ -85,7 +95,7 @@ export class CampfireFlame {
 }
 
 /** 下から上へ伝わる波で、先へ行くほど大きく横にゆらす。速さの違う波を混ぜ、くり返しに見せない */
-function fillPositions(positions: Float32Array, fire: SceneryItem, shift: number, now: number): void {
+function fillPositions(positions: Float32Array, fire: FlameSpot, shift: number, now: number): void {
     const sec = now * Math.sqrt(BASE_SCALE / fire.scale); // 大きい火ほど、ゆったり動く
     let at = 0;
     for (const tongue of TONGUES) {
@@ -98,7 +108,7 @@ function fillPositions(positions: Float32Array, fire: SceneryItem, shift: number
             for (let side = 0; side < SIDES; side++) {
                 const angle = side / SIDES * Math.PI * 2;
                 positions[at++] = fire.x + (tongue.x + dx + Math.cos(angle) * tongue.radius * width) * fire.scale;
-                positions[at++] = h * height * fire.scale;
+                positions[at++] = (fire.y ?? 0) + h * height * fire.scale;
                 positions[at++] = fire.z + (tongue.z + dz + Math.sin(angle) * tongue.radius * width) * fire.scale;
             }
         }
@@ -106,7 +116,7 @@ function fillPositions(positions: Float32Array, fire: SceneryItem, shift: number
 }
 
 /** 根元は明るく濃く、先は焚き火の色で薄く */
-function createColors(fire: SceneryItem): number[] {
+function createColors(fire: FlameSpot): number[] {
     const color = Color3.FromHexString(fire.color);
     const bright = glowOf(color);
     return TONGUES.flatMap(({ glow: [root, tip] }) => PROFILE.flatMap(([h]) => {

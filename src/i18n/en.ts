@@ -225,6 +225,7 @@ export const en: Record<keyof typeof ja, string> = {
     "scenery.torch": "Torch",
     "scenery.bomb": "Bomb",
     "scenery.mug": "Mug",
+    "scenery.statue_obelisk": "Obelisk",
     "zombie.name": "Zombie",
     "zombie.hint": "Touching a zombie costs HP. Tap a zombie to attack it with magic (10 MP).",
     "zombie.no_mp": "Not enough MP",

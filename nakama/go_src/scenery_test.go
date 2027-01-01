@@ -5,6 +5,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"slices"
 	"testing"
 )
 
@@ -175,6 +176,33 @@ func TestScenery_ItemsAreNearStart(t *testing.T) {
 	}
 	if len(near) != 11 {
 		t.Errorf("近くにあるアイテム = %v", near)
+	}
+}
+
+// 巨大なオベリスクは、開始地点の近くに立つ。開始地点と宝箱への道をふさがず、ほかの物とも重ならない
+func TestScenery_ObeliskTowersNearStart(t *testing.T) {
+	found := sceneryOf("kit")
+	if len(found) != 1 || found[0].Model != "statue_obelisk" {
+		t.Fatalf("オベリスクは 1 本だけのはず: %+v", found)
+	}
+	obelisk := found[0]
+	model := kitModels[slices.IndexFunc(kitModels, func(m kitModel) bool { return m.name == obelisk.Model })]
+	if height := model.height * obelisk.Scale; height < 10 {
+		t.Errorf("巨大ではない: 高さ %.1f マス", height)
+	}
+	radius := math.Hypot(model.maxX, model.maxZ) * obelisk.Scale // 角までの距離
+	if d := math.Hypot(obelisk.X, obelisk.Z); d < radius+5 || d > 16 {
+		t.Errorf("開始地点からの距離 = %.1f マス", d)
+	}
+	for _, chest := range treasures {
+		if d := distToPath(obelisk.X, obelisk.Z, chest.X, chest.Z); d < radius+1 {
+			t.Errorf("%s への道に近すぎる: %.1f マス", chest.ID, d-radius)
+		}
+	}
+	for _, item := range makeScenery() {
+		if d := math.Hypot(item.X-obelisk.X, item.Z-obelisk.Z); item != obelisk && d < radius+1 {
+			t.Errorf("%s (%.1f, %.1f) がオベリスクに近すぎる", item.Kind, item.X, item.Z)
+		}
 	}
 }
 
