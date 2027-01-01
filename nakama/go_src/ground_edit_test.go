@@ -10,7 +10,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/heroiclabs/nakama-common/api"
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -28,6 +30,8 @@ type groundFakeNakama struct {
 	readErr   error
 	writeErr  error
 	signalErr error
+	// beforeWrite は、StorageWrite の初めに呼ぶ (書き込みを途中で止めて、重なりを確かめるため)
+	beforeWrite func()
 }
 
 func newGroundFake() *groundFakeNakama { return &groundFakeNakama{objects: map[string]string{}} }
@@ -49,6 +53,9 @@ func (f *groundFakeNakama) StorageRead(_ context.Context, reads []*runtime.Stora
 }
 
 func (f *groundFakeNakama) StorageWrite(_ context.Context, writes []*runtime.StorageWrite) ([]*api.StorageObjectAck, error) {
+	if f.beforeWrite != nil {
+		f.beforeWrite()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.writeErr != nil {
@@ -268,6 +275,14 @@ func TestGroundEdit_RejectsWithoutChanging(t *testing.T) {
 	}
 	if _, err := rpcSetGroundTiles(treasureCtx(groundOwner), nil, nil, nk, "{"); err == nil {
 		t.Error("壊れた payload を拒否するはず")
+	}
+	// 要素の数が 3 つでないものは、足りない所を 0 (消す) と読まずに断る
+	for _, cells := range []string{`[[1]]`, `[[0,0]]`, `[[0,0,1,2]]`, `[[]]`, `[null]`, `[[0,0,1],[1]]`} {
+		_, err := rpcSetGroundTiles(treasureCtx(groundOwner), nil, nil, nk, fmt.Sprintf(`{"worldId":%d,"cells":%s}`, w.ID, cells))
+		var rtErr *runtime.Error
+		if !errors.As(err, &rtErr) || rtErr.Code != 3 {
+			t.Errorf("cells %s: err = %v, want code 3", cells, err)
+		}
 	}
 	if got := getGround(t, nk, groundOwner, w.ID); len(got.Tiles) != 0 || len(nk.signals) != 0 {
 		t.Errorf("断ったのに地面が変わった: %v, 知らせ %d 回", got.Tiles, len(nk.signals))
@@ -566,6 +581,85 @@ func TestGroundEdit_DeleteRoomDeletesRecords(t *testing.T) {
 	}
 	if _, _, err := w.ground.snapshot(ctx, nk, w); !errors.Is(err, errGroundDeleted) {
 		t.Errorf("消した部屋の地面を読めた: %v", err)
+	}
+}
+
+// holdFirstWrite は、最初の StorageWrite を、書く直前で止める。entered は止まったときに閉じ、release を閉じると進む
+func holdFirstWrite(nk *groundFakeNakama) (entered, release chan struct{}) {
+	entered, release = make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	nk.beforeWrite = func() {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+	}
+	return entered, release
+}
+
+// groundOverlapWait は、重なった 2 つめの処理が、待たされなければ終わるだけの時間
+const groundOverlapWait = 50 * time.Millisecond
+
+// 部屋ごとの MatchLoop が、それぞれ全部の部屋を保存しにくるので、保存は重なることがある。
+// 重なっても、古い中身が新しい中身の後に書かれない
+func TestGroundStore_OverlappingFlushesKeepNewest(t *testing.T) {
+	w, nk := newGroundRoom(t, 9014, 2), newGroundFake()
+	ctx := context.Background()
+	mustSetGround(t, nk, w.ID, [3]int{0, 0, groundKindPath})
+
+	entered, release := holdFirstWrite(nk)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		flushDirtyGround(ctx, nk)
+	}()
+	<-entered
+
+	// 1 つめが書き終える前に地面が変わり、2 つめの保存が来る
+	mustSetGround(t, nk, w.ID, [3]int{1, 0, groundKindPath})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		flushDirtyGround(ctx, nk)
+	}()
+	time.Sleep(groundOverlapWait)
+	close(release)
+	wg.Wait()
+
+	if got, want := nk.objects["w9014_tiles_0_0"], `{"v":1,"cells":[[0,0,1],[1,0,1]]}`; got != want {
+		t.Errorf("保存した値 = %s, want %s (古い中身が、後から書かれた)", got, want)
+	}
+}
+
+// 保存の途中で部屋を消しても、消した後に記録が書き戻されない
+func TestGroundEdit_DeleteRoomDuringFlushLeavesNoRecords(t *testing.T) {
+	w, nk := newGroundRoom(t, 9015, 2), newGroundFake()
+	ctx := context.Background()
+	mustSetGround(t, nk, w.ID, [3]int{0, 0, groundKindPath})
+
+	entered, release := holdFirstWrite(nk)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		flushDirtyGround(ctx, nk)
+	}()
+	<-entered
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if _, err := rpcDeleteRoom(treasureCtx(groundOwner), groundNopLogger{}, nil, nk, `{"worldId":9015}`); err != nil {
+			t.Errorf("deleteRoom: %v", err)
+		}
+	}()
+	time.Sleep(groundOverlapWait)
+	close(release)
+	wg.Wait()
+
+	if len(nk.tileKeys()) != 0 {
+		t.Errorf("部屋を消した後の記録 = %v, want なし", nk.tileKeys())
 	}
 }
 

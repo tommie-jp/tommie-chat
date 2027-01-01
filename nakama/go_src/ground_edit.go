@@ -227,8 +227,8 @@ func rpcSetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 	defer prof("rpcSetGroundTiles")()
 	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	var req struct {
-		WorldID int      `json:"worldId"`
-		Cells   [][3]int `json:"cells"`
+		WorldID int     `json:"worldId"`
+		Cells   [][]int `json:"cells"` // [3]int で受けると、要素の足りない所が 0 (消す) になるので、数もここで確かめる
 	}
 	if err := json.Unmarshal([]byte(payload), &req); err != nil {
 		return "", runtime.NewError("invalid payload", 3)
@@ -243,13 +243,15 @@ func rpcSetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 	if len(req.Cells) == 0 || len(req.Cells) > groundEditMaxCells {
 		return "", runtime.NewError("cells must be 1-128", 3)
 	}
-	for _, c := range req.Cells {
-		if !isGroundCellInRoom(w, [2]int{c[0], c[1]}) || c[2] < groundKindNone || c[2] >= len(groundKindNames) {
+	edits := make([][3]int, len(req.Cells))
+	for i, c := range req.Cells {
+		if len(c) != 3 || !isGroundCellInRoom(w, [2]int{c[0], c[1]}) || c[2] < groundKindNone || c[2] >= len(groundKindNames) {
 			return "", runtime.NewError("invalid cell", 3)
 		}
+		edits[i] = [3]int{c[0], c[1], c[2]}
 	}
 
-	patch, err := w.ground.apply(ctx, nk, w, req.Cells)
+	patch, err := w.ground.apply(ctx, nk, w, edits)
 	if errors.Is(err, errGroundTooMany) {
 		return "", runtime.NewError("too many ground tiles in this room", 8)
 	}

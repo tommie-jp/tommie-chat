@@ -3368,7 +3368,9 @@ func rpcDeleteRoom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 			})
 		}
 	}
-	// 利用者が敷いた地面も消す（この後は保存しないよう、先に止める）
+	// 利用者が敷いた地面も消す（この後は保存しないよう、先に止める）。
+	// 途中の保存が書き終わるのを待ってから消す（消した後に書き戻されないように）
+	groundFlushMu.Lock()
 	w.ground.drop()
 	deletes = append(deletes, groundRegionDeletes(w)...)
 	if len(deletes) > 0 {
@@ -3376,6 +3378,7 @@ func rpcDeleteRoom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 			logger.Warn("deleteRoom StorageDelete chunks: %v", err)
 		}
 	}
+	groundFlushMu.Unlock()
 
 	if err := saveWorldsMeta(ctx, nk); err != nil {
 		logger.Warn("deleteRoom saveWorldsMeta: %v", err)

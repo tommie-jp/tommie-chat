@@ -3014,6 +3014,7 @@
             padding: 3px 8px;
             border-radius: 8px;
             font-size: 13px;
+            font-family: -apple-system, "Segoe UI", "Helvetica Neue", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
             white-space: nowrap;
             color: #fff;
             background: rgba(40, 110, 60, 0.85);
@@ -3036,9 +3037,10 @@
             background: #fff;
             font-weight: bold;
         }
-        /* 幅の狭い画面では、右上の状態表示とミニマップに重ならないよう、見出しを省いて左に寄せる */
-        @media (max-width: 640px) {
+        /* 幅の狭い画面では、まん中に置くと右上の HP・MP・ゴールドの行に重なる。見出しを省き、その行の下に、左へ寄せて出す */
+        @media (max-width: 800px) {
             #ground-edit-bar {
+                top: 36px;
                 left: 8px;
                 transform: none;
             }
@@ -3268,6 +3270,24 @@
             /* --- 右上表示 --- */
             #top-right-status {
                 font-size: 16px;
+            }
+            /* --- 地面の編集の帯: 右上表示の行の下に、左へ寄せて出す。
+               横向きは 3D の画面が左だけになるので、幅にかかわらずこの置き方にする --- */
+            #ground-edit-bar {
+                top: 36px;
+                left: max(8px, env(safe-area-inset-left, 8px));
+                transform: none;
+                gap: 4px;
+                padding: 3px 6px;
+            }
+            #ground-edit-bar > span {
+                display: none;
+            }
+            /* 幅 360 の画面で、英語の表示でもミニマップに届かない幅にする */
+            #ground-edit-bar button {
+                min-width: 36px;
+                min-height: 34px;
+                padding: 4px 8px;
             }
             /* スマホ: カスタムスクロールバーを無効化（ネイティブに戻す） */
             #user-list-wrap::-webkit-scrollbar { display: none; }
@@ -4108,6 +4128,7 @@
         @media (display-mode: standalone) and (pointer: coarse) and (min-resolution: 2dppx) and (orientation: landscape) and (max-height: 440px) {
             /* #menu-btn と #menu-popup はモバイル共通ルールで処理済み（static / display:none） */
             #top-right-status { top: 20px; }
+            #ground-edit-bar { top: 52px; }
             #user-list-panel,
             #chat-history-panel,
             #chat-settings-panel,

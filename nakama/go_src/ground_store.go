@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/heroiclabs/nakama-common/runtime"
 )
@@ -156,9 +157,17 @@ func groundRegionDeletes(w *World) []*runtime.StorageDelete {
 	return deletes
 }
 
+// groundFlushMu は、地面の保存と、部屋を消すときの記録の削除を、1 つずつにする。
+// 部屋ごとの MatchLoop が、それぞれ全部の部屋を保存しにくるので、保存は重なる。重なったままにすると、
+// 先に取り出した古い中身が新しい中身の後に書かれたり、消した部屋の記録が書き戻されたりする
+var groundFlushMu sync.Mutex
+
 // flushDirtyGround は、地面が変わった区画だけを保存する。ブロックの flushDirtyChunks と同じときに呼ぶ。
 // 書けなかった区画は印を戻し、次のときにやり直す
 func flushDirtyGround(ctx context.Context, nk runtime.NakamaModule) {
+	groundFlushMu.Lock()
+	defer groundFlushMu.Unlock()
+
 	worldsMu.RLock()
 	rooms := make([]*World, 0, len(worlds))
 	for _, w := range worlds {
