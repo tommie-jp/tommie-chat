@@ -25,8 +25,48 @@ func sceneryOf(kind string) []sceneryItem {
 	return found
 }
 
+// isGridTree は、全面に格子で立てた木か。開始地点のまわりの木は、ちょうど格子の上には立たない
+func isGridTree(tree sceneryItem) bool {
+	return math.Mod(tree.X, gridTreeStep) == 0 && math.Mod(tree.Z, gridTreeStep) == 0
+}
+
+// 部屋の全面に 50 マスおきに立つ。開始地点と、見本市の場所だけを空ける
+func TestScenery_GridTreesCoverTheRoom(t *testing.T) {
+	at := map[[2]float64]bool{}
+	for _, tree := range sceneryOf("tree") {
+		if isGridTree(tree) {
+			at[[2]float64{tree.X, tree.Z}] = true
+			if h := tree.Scale * treeModelHeight; h < 2.45 || h > 4.55 {
+				t.Errorf("(%.0f, %.0f) の木の高さ = %.2f", tree.X, tree.Z, h)
+			}
+		}
+	}
+	empty := [][2]float64{}
+	for x := -500.0; x <= 500; x += 50 {
+		for z := -500.0; z <= 500; z += 50 {
+			if !at[[2]float64{x, z}] {
+				empty = append(empty, [2]float64{x, z})
+			}
+		}
+	}
+	if want := [][2]float64{{0, 0}, {0, 50}, {0, 100}}; !reflect.DeepEqual(empty, want) {
+		t.Errorf("木のない所 = %v, want %v", empty, want)
+	}
+	if want := 21*21 - 3; len(at) != want {
+		t.Errorf("格子の木 = %d 本, want %d", len(at), want)
+	}
+}
+
+func TestScenery_FairGroundHoldsTheFair(t *testing.T) {
+	for _, item := range kitFair {
+		if !isFairGround(item.X, item.Z) {
+			t.Errorf("見本の %s (%.1f, %.1f) が、空けてある場所の外にある", item.Model, item.X, item.Z)
+		}
+	}
+}
+
 func TestScenery_TreesAreInRange(t *testing.T) {
-	trees := sceneryOf("tree")
+	trees := slices.DeleteFunc(sceneryOf("tree"), isGridTree)
 	if len(trees) != treeCount {
 		t.Fatalf("木の数 = %d, want %d", len(trees), treeCount)
 	}

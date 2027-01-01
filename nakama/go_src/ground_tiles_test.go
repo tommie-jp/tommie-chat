@@ -61,7 +61,7 @@ func TestGroundTiles_ShapeFollowsNeighbors(t *testing.T) {
 		}
 	}
 	river := layGroundTiles("river", map[cell]bool{{0, 0}: true, {0, 1}: true})
-	if len(river) != 2 || groundTileModels[river[0].Model] != "tile_riverEnd" {
+	if len(river) != 2 || groundTileModels[river[0].Model] != "tile_riverEndClosed" {
 		t.Errorf("川も同じ決まりで敷けるはず: %+v", river)
 	}
 }
@@ -69,7 +69,7 @@ func TestGroundTiles_ShapeFollowsNeighbors(t *testing.T) {
 // openSides は、タイルが隣へつながる辺。groundDirs の順
 func openSides(t *testing.T, tile groundTile) [4]bool {
 	t.Helper()
-	name := groundTileModels[tile.Model]
+	name := strings.TrimSuffix(groundTileModels[tile.Model], "Closed") // EndClosed の口は End と同じ
 	for _, shape := range groundShapes {
 		if strings.HasSuffix(name, shape.name) {
 			open := turnGroundSides(shape.open, tile.Rot)

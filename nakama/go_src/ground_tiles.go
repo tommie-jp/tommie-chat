@@ -78,7 +78,11 @@ func shapeGroundTile(kind string, cell [2]int, open int) groundTile {
 	for _, shape := range groundShapes {
 		for rot := range 4 {
 			if turnGroundSides(shape.open, rot) == open {
-				return groundTile{X: cell[0], Z: cell[1], Model: slices.Index(groundTileModels, "tile_"+kind+shape.name), Rot: rot}
+				name := "tile_" + kind + shape.name
+				if name == "tile_riverEnd" {
+					name = "tile_riverEndClosed" // tile_riverEnd は端が土でまっすぐ切れるので、水が丸く終わるほうを使う
+				}
+				return groundTile{X: cell[0], Z: cell[1], Model: slices.Index(groundTileModels, name), Rot: rot}
 			}
 		}
 	}

@@ -78,7 +78,8 @@ describe("GroundTileView", () => {
         expect(shapes.map((shape) => shape.name)).toEqual(["Tile", "End", "Straight", "Bend", "Split", "Cross"]);
         const tiles = view();
         for (const kind of ["path", "river"]) {
-            for (const { name, open } of shapes) {
+            const closed = shapes.filter(({ name }) => name === "End").map(({ open }) => ({ name: "EndClosed", open })); // 川の端に使う。口は End と同じ
+            for (const { name, open } of [...shapes, ...closed]) {
                 for (let rot = 0; rot < 4; rot++) {
                     await tiles.set(ground({ x: 0, z: 0, model: `tile_${kind}${name}`, rot }));
                     const turned = (open >> rot | open << (4 - rot)) & 0b1111; // サーバーの turnGroundSides と同じ
@@ -206,6 +207,26 @@ describe("GroundTileView", () => {
         test("平らでないモデルも、そのままの形で敷き詰める", async () => {
             await setup("tile_pathTile", [], 32);
             expect(layers()[0].getTotalVertices()).toBe(8 * 8 * 116);
+        });
+
+        test("草の濃さを 1 枚おきに変えた市松模様にし、道の両脇の草や、使い回す区画どうしでもつながる", async () => {
+            const tileView = new GroundTileView(scene, () => 1024, "#a2d897");
+            await tileView.set({ tileSize: SIZE, defaultTile: "tile_grass", tiles: [straight, { ...straight, z: 1 }] });
+            const seen = new Map<string, Set<number>>(); // 草の色ごとの、番地の和の偶奇
+            for (const mesh of scene.meshes) {
+                const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+                const colors = mesh.getVerticesData(VertexBuffer.ColorKind)!;
+                for (let face = 0, idx = mesh.getIndices()!; face < idx.length; face += 3) { // 辺の上の頂点はどちらの番地か決まらないので、面の中心で見る
+                    const corners = [idx[face], idx[face + 1], idx[face + 2]];
+                    const tileAt = (axis: number, offset: number) => Math.floor((corners.reduce((sum, i) => sum + positions[i * 3 + axis], 0) / 3 + offset) / SIZE);
+                    const color = Color3.FromArray(colors, corners[0] * 4).toHexString().toLowerCase();
+                    const parity = Math.abs(tileAt(0, mesh.position.x) + tileAt(2, mesh.position.z)) % 2;
+                    seen.set(color, (seen.get(color) ?? new Set()).add(parity));
+                }
+            }
+            const darker = Color3.FromHexString("#a2d897").scale(0.96).toHexString().toLowerCase();
+            expect([...seen.get("#a2d897")!]).toEqual([0]);
+            expect([...seen.get(darker)!]).toEqual([1]);
         });
 
         test("別のタイルを敷いた所は空ける", async () => {

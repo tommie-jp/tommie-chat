@@ -37,6 +37,10 @@ const (
 	treeFar         = 40.0
 	treeGap         = 3.5 // 木どうしの間隔
 
+	// 部屋の全面に、格子にそろえて 1 本ずつ立てる木。開始地点のまわりの木 (treeCount) とは別に数える
+	gridTreeStep = 50.0  // 木の間隔
+	gridTreeFar  = 500.0 // 部屋の端 (512) の手前まで
+
 	blossomColor = "#f4a6c0"
 	blossomCount = 4 // 桜色の木。うち 1 本は firstBlossom
 
@@ -155,7 +159,7 @@ func makeScenery() []sceneryItem {
 	flowers := makeFlowers(rng, trees, placed)
 	mushrooms := makeMushrooms(rng, trees, flowers)
 	rocks := makeRocks(rng, trees, placed)
-	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems, []sceneryItem{obelisk})
+	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks, rpgItems, []sceneryItem{obelisk}, makeGridTrees())
 }
 
 func makeStumps() []sceneryItem {
@@ -256,6 +260,26 @@ func makeTrees(rng *rand.Rand) []sceneryItem {
 			Kind: "tree", X: round2(x), Z: round2(z), Rot: round2(between(rng, 0, 2*math.Pi)),
 			Scale: round2(between(rng, treeMinHeight, treeMaxHeight) / treeModelHeight), Color: color,
 		})
+	}
+	return trees
+}
+
+// makeGridTrees は、部屋の全面に gridTreeStep マスおきに木を立てる。開始地点と、見本市の場所は空ける。
+// 乱数を別にしてあるので、間隔や範囲を変えても、ほかの景色は動かない
+func makeGridTrees() []sceneryItem {
+	rng := rand.New(rand.NewPCG(scenerySeed, 1))
+	trees := []sceneryItem{}
+	for x := -gridTreeFar; x <= gridTreeFar; x += gridTreeStep {
+		for z := -gridTreeFar; z <= gridTreeFar; z += gridTreeStep {
+			tree := sceneryItem{
+				Kind: "tree", X: x, Z: z, Rot: round2(between(rng, 0, 2*math.Pi)),
+				Scale: round2(between(rng, treeMinHeight, treeMaxHeight) / treeModelHeight), Color: treeGreens[rng.IntN(len(treeGreens))],
+			}
+			if x == 0 && z == 0 || isFairGround(x, z) {
+				continue
+			}
+			trees = append(trees, tree)
+		}
 	}
 	return trees
 }

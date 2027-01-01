@@ -13,8 +13,10 @@ const (
 	fairScale = 2.0  // 最初の部屋のほかの飾りと、だいたい同じ縮尺
 	fairStart = 46.0 // 手前の端の Z。木のある範囲の外
 	fairWidth = 44.0
-	fairGap   = 0.8 // となりとのすき間
-	fairAisle = 1.8 // 列と列の間の、歩く幅
+	fairEnd   = 108.0 // 奥の端の Z。モデルを足して列が増えたら、テストが失敗するので延ばす
+	fairRoom  = 4.0   // 見本市のまわりに空ける幅
+	fairGap   = 0.8   // となりとのすき間
+	fairAisle = 1.8   // 列と列の間の、歩く幅
 )
 
 var (
@@ -32,6 +34,11 @@ var (
 
 func hasKitFair(env map[string]string) bool {
 	return slices.Contains(natureKitServers, env["SERVER_NAME"])
+}
+
+// isFairGround は、見本市を並べる場所か。見本市を出さないサーバーでも景色を同じにするため、いつも空けておく
+func isFairGround(x, z float64) bool {
+	return math.Abs(x) < fairWidth/2+fairRoom && z > fairStart-fairRoom && z < fairEnd+fairRoom
 }
 
 func makeKitFair() []sceneryItem {

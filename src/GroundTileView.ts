@@ -8,6 +8,8 @@ import { CHUNK_SIZE } from "./WorldConstants";
 const TILES_URL = "/models/nature/ground_tiles.glb";
 /** GLB の中の草の色 (docs/47 の pack.py の COLORS["grass"]) */
 const KIT_GRASS = Color3.FromHexString("#6cbf55");
+/** 草を 1 枚おきに暗くする割合。市松模様にして、物のない所でも奥行きと、歩いて進んだ分が分かるようにする */
+const CHECKER_SHADE = 0.96;
 /** 向き 0〜3 の cos と sin。90 度刻みなので、隣のタイルと辺がぴったり合う */
 const COS = [1, 0, -1, 0];
 const SIN = [0, 1, 0, -1];
@@ -108,7 +110,7 @@ function groupByChunk({ tileSize, tiles }: GroundTiles, shapes: Map<string, KitS
     return [...chunks.values()];
 }
 
-/** 1 枚ずつの向きと場所を焼き込み、1 つの形にまとめる。横には tileSize 倍に広げ、高さは GLB のままにする。grass があれば、草をその色で塗る */
+/** 1 枚ずつの向きと場所を焼き込み、1 つの形にまとめる。横には tileSize 倍に広げ、高さは GLB のままにする。grass があれば、草をその色の市松模様で塗る */
 function mergeTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>, grass: Color3 | null): VertexData {
     const placed = tiles.map((tile) => ({ tile, shape: shapes.get(tile.model)! }));
     const vertexCount = placed.reduce((sum, { shape }) => sum + shape.positions.length / 3, 0);
@@ -116,10 +118,12 @@ function mergeTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<
     const normals = new Float32Array(vertexCount * 3);
     const colors = new Float32Array(vertexCount * 4);
     const indices = new Uint32Array(placed.reduce((sum, { shape }) => sum + shape.indices.length, 0));
+    const darkGrass = grass?.scale(CHECKER_SHADE) ?? null;
     let vertex = 0;
     let index = 0;
     for (const { tile, shape } of placed) {
         const [cos, sin] = [COS[tile.rot], SIN[tile.rot]];
+        const paint = (tile.x + tile.z) % 2 === 0 ? grass : darkGrass;
         const [centerX, centerZ] = [(tile.x + 0.5) * tileSize, (tile.z + 0.5) * tileSize];
         for (let i = 0; i < shape.indices.length; i++) indices[index++] = vertex + shape.indices[i];
         for (let i = 0; i < shape.positions.length; i += 3) {
@@ -131,7 +135,7 @@ function mergeTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<
             normals[at + 1] = shape.normals[i + 1];
             normals[at + 2] = -shape.normals[i] * sin + shape.normals[i + 2] * cos;
             const color = i / 3 * 4;
-            if (grass && isKitGrass(shape.colors, color)) grass.toArray(colors, vertex * 4);
+            if (paint && isKitGrass(shape.colors, color)) paint.toArray(colors, vertex * 4);
             else for (let k = 0; k < 3; k++) colors[vertex * 4 + k] = shape.colors[color + k];
             colors[vertex * 4 + 3] = shape.colors[color + 3];
             vertex++;

@@ -9,10 +9,14 @@ const TINT_MATERIAL = "tint";
 /** 影の側が暗く沈まないように足す明るさ */
 const GLOW = new Color3(0.05, 0.05, 0.05);
 const UP = Vector3.Up();
+/** この大きさ (マス) の区画ごとに分けて描く。画面に入らない区画は描かれない。区画の中心は原点にそろえ、開始地点のまわりが 1 区画に収まるようにする */
+const REGION_SIZE = 100;
 
-/** 1 種類の飾り。GLB を 1 回だけ読み、いくつ置いても部品の数だけの描画で済ませる (thin instance) */
+/** 1 種類の飾り。GLB を 1 回だけ読み、近くの物は、いくつ置いても部品の数だけの描画で済ませる (thin instance) */
 export class SceneryModel implements SceneryModelView {
+    /** GLB の部品。複製の元にするだけで、これ自体は描かない */
     private parts: Mesh[] = [];
+    private meshes: Mesh[] = [];
     private shape: PickShape | undefined;
     private loading: Promise<void> | null = null;
     private items: readonly SceneryItem[] = [];
@@ -44,22 +48,29 @@ export class SceneryModel implements SceneryModelView {
     }
 
     private place(): void {
-        const matrices = new Float32Array(this.items.length * 16);
-        const colors = new Float32Array(this.items.length * 4);
-        this.items.forEach((item, i) => {
+        for (const mesh of this.meshes) mesh.dispose();
+        this.meshes = groupByRegion(this.items).flatMap((items) => this.createRegion(items));
+    }
+
+    private createRegion(items: readonly SceneryItem[]): Mesh[] {
+        const matrices = new Float32Array(items.length * 16);
+        const colors = new Float32Array(items.length * 4);
+        items.forEach((item, i) => {
             Matrix.Compose(
                 new Vector3(item.scale, item.scale, item.scale), Quaternion.RotationAxis(UP, item.rot), new Vector3(item.x, 0, item.z),
             ).copyToArray(matrices, i * 16);
             const { r, g, b } = Color3.FromHexString(item.color);
             colors.set([r, g, b, 1], i * 4);
         });
-        for (const part of this.parts) {
-            part.setEnabled(this.items.length > 0);
-            if (this.items.length === 0) continue;
-            part.thinInstanceSetBuffer("matrix", matrices, 16);
-            if (part.material?.name === TINT_MATERIAL) part.thinInstanceSetBuffer("color", colors, 4);
-            part.thinInstanceRefreshBoundingInfo(true);
-        }
+        return this.parts.map((part) => {
+            const mesh = part.clone(part.name);
+            mesh.makeGeometryUnique(); // 置き場所は形と一緒に持たれるので、区画どうしで形を共有できない
+            mesh.thinInstanceSetBuffer("matrix", matrices, 16);
+            if (mesh.material?.name === TINT_MATERIAL) mesh.thinInstanceSetBuffer("color", colors, 4);
+            mesh.thinInstanceRefreshBoundingInfo(true);
+            mesh.setEnabled(true);
+            return mesh;
+        });
     }
 
     private async loadParts(): Promise<void> {
@@ -99,4 +110,15 @@ export class SceneryModel implements SceneryModelView {
         part.thinInstanceEnablePicking = false;
         part.setEnabled(false);
     }
+}
+
+function groupByRegion(items: readonly SceneryItem[]): SceneryItem[][] {
+    const regions = new Map<string, SceneryItem[]>();
+    for (const item of items) {
+        const key = `${Math.round(item.x / REGION_SIZE)},${Math.round(item.z / REGION_SIZE)}`;
+        const region = regions.get(key);
+        if (region) region.push(item);
+        else regions.set(key, [item]);
+    }
+    return [...regions.values()];
 }

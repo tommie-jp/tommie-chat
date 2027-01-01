@@ -33,7 +33,7 @@ describe("SceneryModel", () => {
 
     const meshes = () => scene.meshes as Mesh[];
     const shown = () => meshes().filter((m) => m.isEnabled());
-    const byMaterial = (name: string) => meshes().find((m) => m.material?.name === name)!;
+    const byMaterial = (name: string) => shown().find((m) => m.material?.name === name)!;
 
     test("置く物があるまで読み込まず、何度置き直しても読み込みは 1 回だけ", async () => {
         const model = new SceneryModel(scene, URL);
@@ -44,6 +44,18 @@ describe("SceneryModel", () => {
         expect(mocks.importMesh).toHaveBeenCalledTimes(1);
         expect(shown()).toHaveLength(2); // 葉と幹だけ。何本置いても増えない
         expect(shown().map((m) => m.thinInstanceCount)).toEqual([2, 2]);
+    });
+
+    test("離れた所の物は別のメッシュに分け、画面に入らない分を描かずに済ませる", async () => {
+        const model = new SceneryModel(scene, URL);
+        await model.set([green, { ...green, x: 400 }, pink, { ...green, x: 400, z: 10 }, { ...green, z: -400 }]);
+        const leaves = shown().filter((m) => m.material?.name === "tint");
+        expect(leaves.map((m) => m.thinInstanceCount)).toEqual([2, 2, 1]);
+        expect(shown()).toHaveLength(6); // 葉と幹が 3 か所ずつ
+        const centers = leaves.map((m) => m.getBoundingInfo().boundingBox.centerWorld);
+        expect(centers.map(({ x, z }) => [Math.round(x / 100) + 0, Math.round(z / 100) + 0])).toEqual([[0, 0], [4, 0], [0, -4]]); // + 0 は -0 をそろえるため
+        await model.set([green]);
+        expect(shown()).toHaveLength(2); // 置き直すと、前の分は残らない
     });
 
     test("軽い材質に替え、クリックは下の地面へ通す", async () => {
