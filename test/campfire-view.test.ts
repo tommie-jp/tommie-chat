@@ -47,6 +47,14 @@ describe("CampfireView", () => {
         expect(volumeAt(-6, -7)).toBe(1);
     });
 
+    test("大きい火の音は、同じ場所でも大きく聞こえる", () => {
+        const view = new CampfireView(scene, wood, sound, () => player);
+        view.set([fire]);
+        const small = volumeAt(-6, 0);
+        view.set([{ ...fire, scale: 8 }]);
+        expect(volumeAt(-6, 0)).toBeGreaterThan(small * 1.3);
+    });
+
     test("音の大きさは、毎フレームではなく間を置いて変える", () => {
         new CampfireView(scene, wood, sound, () => player).set([fire]);
         volumeAt(0, 0);

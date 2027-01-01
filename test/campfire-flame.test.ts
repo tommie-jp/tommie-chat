@@ -23,15 +23,42 @@ describe("CampfireFlame", () => {
         return Array.from({ length: p.length / 3 }, (_, i) => ({ x: p[i * 3], y: p[i * 3 + 1], z: p[i * 3 + 2] }));
     };
 
-    test("火がないうちは何も作らず、いくつあっても 1 つのメッシュで描く", () => {
+    test("焚き火ごとに 1 つのメッシュで、その場所に描く", () => {
         flame.set([]);
         expect(scene.meshes).toHaveLength(0);
         flame.set([fire, { ...fire, x: 5 }]);
-        expect(scene.meshes).toHaveLength(1);
-        const xs = points().map((p) => p.x);
-        expect(Math.min(...xs)).toBeCloseTo(-6, 0);
-        expect(Math.max(...xs)).toBeCloseTo(5, 0);
-        expect(mesh().isPickable).toBe(false);
+        expect(scene.meshes).toHaveLength(2); // 分けないと、離れた火とアバターの前後が正しく決まらない
+        const centers = scene.meshes.map((m) => m.getBoundingInfo().boundingBox.centerWorld);
+        expect(centers.map((c) => Math.round(c.x))).toEqual([-6, 5]);
+        expect(scene.meshes.every((m) => !m.isPickable && m.material === scene.meshes[0].material)).toBe(true);
+    });
+
+    test("大きい火ほど、炎も大きく、ゆっくりゆれる", () => {
+        const travelOf = (scale: number) => {
+            flame.set([{ ...fire, scale }]);
+            let travel = 0;
+            flame.sway(0);
+            let last = points();
+            const height = Math.max(...last.map((p) => p.y));
+            for (let sec = 0.05; sec < 10; sec += 0.05) {
+                flame.sway(sec);
+                const now = points();
+                travel += Math.abs(now[now.length - 1].x - last[last.length - 1].x) / scale;
+                last = now;
+            }
+            return { height, travel };
+        };
+        const [small, big] = [travelOf(2.4), travelOf(8)];
+        expect(big.height / small.height).toBeCloseTo(8 / 2.4, 1);
+        expect(big.travel).toBeLessThan(small.travel * 0.8);
+    });
+
+    test.each([["#ff7a2a", "黄色"], ["#2f7bff", "淡い青"]])("%s の炎の根元は、%s になる", (color) => {
+        flame.set([{ ...fire, color }]);
+        const [r, g, b] = mesh().getVerticesData(VertexBuffer.ColorKind)!;
+        expect(g).toBeGreaterThan(0.6);
+        if (color === "#2f7bff") expect(b).toBeGreaterThan(r);
+        else expect(r).toBeGreaterThan(b);
     });
 
     test("根元は動かず、上へ行くほど横に大きくゆれる", () => {
@@ -67,9 +94,8 @@ describe("CampfireFlame", () => {
     test("火がなくなったら消え、また置くと出る", () => {
         flame.set([fire]);
         flame.set([]);
-        expect(mesh()?.isEnabled() ?? false).toBe(false);
+        expect(scene.meshes).toHaveLength(0);
         flame.set([fire, fire]);
-        expect(mesh().isEnabled()).toBe(true);
-        expect(scene.meshes).toHaveLength(1);
+        expect(scene.meshes).toHaveLength(2);
     });
 });

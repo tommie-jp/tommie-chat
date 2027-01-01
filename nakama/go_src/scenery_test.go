@@ -70,7 +70,7 @@ func TestScenery_BlossomAndCampfireAreSeenFromStart(t *testing.T) {
 		t.Error("最初の画面に桜色の木がない")
 	}
 	fires := sceneryOf("campfire")
-	if len(fires) != 1 || !isSeen(fires[0]) {
+	if len(fires) == 0 || !isSeen(fires[0]) {
 		t.Errorf("最初の画面に焚き火がない: %+v", fires)
 	}
 }
@@ -178,6 +178,41 @@ func TestScenery_NothingOverlaps(t *testing.T) {
 				t.Errorf("%s (%.1f, %.1f) と %s (%.1f, %.1f) が重なる", a.Kind, a.X, a.Z, b.Kind, b.X, b.Z)
 			}
 		}
+	}
+}
+
+// 倍率 1 のときの、石の輪の半径 (マス)
+const campfireRadius = 0.29
+
+// 小・中・大・特大の順に大きくなり、炎の色はどれも違う
+func TestScenery_CampfiresGrowInSize(t *testing.T) {
+	fires := sceneryOf("campfire")
+	if len(fires) != 4 {
+		t.Fatalf("焚き火の数 = %d", len(fires))
+	}
+	if !reflect.DeepEqual(fires[0], campfire) {
+		t.Errorf("小の焚き火が変わった: %+v", fires[0])
+	}
+	colors := map[string]bool{}
+	for i, fire := range fires {
+		colors[fire.Color] = true
+		if i > 0 && fire.Scale < fires[i-1].Scale*1.3 {
+			t.Errorf("焚き火 %d が前の物より十分に大きくない: %.1f 倍", i, fire.Scale)
+		}
+		if i == 0 {
+			continue // 小の周りは、ほかのテストで見ている
+		}
+		for _, item := range makeScenery() {
+			if d := math.Hypot(item.X-fire.X, item.Z-fire.Z); item != fire && d < campfireRadius*fire.Scale+1.5 {
+				t.Errorf("焚き火 %d のすぐそばに %s がある: %.1f マス", i, item.Kind, d)
+			}
+		}
+		if d := math.Hypot(fire.X, fire.Z); d < campfireRadius*fire.Scale+5 {
+			t.Errorf("焚き火 %d が開始地点に近すぎる: %.1f マス", i, d)
+		}
+	}
+	if len(colors) != len(fires) {
+		t.Errorf("炎の色が重なっている: %v", colors)
 	}
 }
 

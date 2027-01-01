@@ -2,9 +2,11 @@ import type { Nullable, Observer, Scene } from "@babylonjs/core";
 import { CampfireFlame } from "./CampfireFlame";
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 
-/** 焚き火の音がいちばん大きく聞こえる距離と、聞こえなくなる距離 (マス) */
-const LOUD_DISTANCE = 2;
-const SILENT_DISTANCE = 11;
+/** 倍率 1 のときの、石の輪の半径 (マス) */
+const RING_RADIUS = 0.29;
+/** 焚き火の音がいちばん大きく聞こえる距離と、聞こえなくなる距離。石の輪から測るので、大きい火ほど遠くまで届く */
+const LOUD_DISTANCE = 1.3;
+const SILENT_DISTANCE = 10.3;
 const SOUND_INTERVAL_MS = 200;
 
 /** 近いほど大きい 0〜1。離れると急に小さくし、遠くではかすかに聞こえるようにする */
@@ -42,6 +44,6 @@ export class CampfireView implements SceneryModelView {
         if (now < this.nextSoundAt) return;
         this.nextSoundAt = now + SOUND_INTERVAL_MS;
         const { x, z } = this.playerPosition();
-        this.sound.setVolume(volumeAt(Math.min(...this.items.map((fire) => Math.hypot(fire.x - x, fire.z - z)))));
+        this.sound.setVolume(volumeAt(Math.min(...this.items.map((fire) => Math.hypot(fire.x - x, fire.z - z) - RING_RADIUS * fire.scale))));
     }
 }

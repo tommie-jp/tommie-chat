@@ -84,6 +84,14 @@ var (
 	campfire     = sceneryItem{Kind: "campfire", X: -4, Z: -7, Scale: 2.4, Color: "#ff7a2a"}
 	firstBlossom = sceneryItem{Kind: "tree", X: -2.5, Z: -14.5, Rot: 0.6, Scale: 3.4, Color: blossomColor}
 
+	// bigCampfires は、中・大・特大の焚き火。開始地点の後ろの広場に、見比べられるよう並べる。
+	// 木や岩はここを避けて作らないので、種や個数を変えて重なったら (テストで分かる)、場所を選び直す
+	bigCampfires = []sceneryItem{
+		{Kind: "campfire", X: 4, Z: 13, Rot: 0.8, Scale: 3.6, Color: "#2f7bff"},
+		{Kind: "campfire", X: -4.5, Z: 14, Rot: 1.9, Scale: 5.4, Color: "#a33cff"},
+		{Kind: "campfire", X: 0, Z: 22, Rot: 2.7, Scale: 8, Color: "#ff2a2a"},
+	}
+
 	// stumpAngles は、焚き火から見た切り株の方角。開始地点から歩いてくる側を空けて囲む
 	stumpAngles = []float64{2.2, 3.25, -1.15, -0.1}
 
@@ -120,7 +128,7 @@ func makeScenery() []sceneryItem {
 	flowers := makeFlowers(rng, trees, placed)
 	mushrooms := makeMushrooms(rng, trees, flowers)
 	rocks := makeRocks(rng, trees, placed)
-	return slices.Concat([]sceneryItem{campfire}, trees, placed, flowers, makeGarden(rng), mushrooms, rocks)
+	return slices.Concat([]sceneryItem{campfire}, bigCampfires, trees, placed, flowers, makeGarden(rng), mushrooms, rocks)
 }
 
 func makeStumps() []sceneryItem {
