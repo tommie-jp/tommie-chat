@@ -162,6 +162,8 @@ export const en: Record<keyof typeof ja, string> = {
     "ground.edit_failed": "Could not change the ground.",
     "ground.edit_full": "This room cannot hold that many ground tiles.",
     "room.create_user_limit": "You can have up to {n} rooms. Delete a room you no longer use.",
+    "room.create_size_limit": "Rooms can be up to {n} chunks on a side.",
+    "room.create_guest_hint": " Sign in with Google to create more and larger rooms.",
     "room.create_server_limit": "The server has reached its room limit. You cannot create one now.",
     "room.create_rate_limit": "You are creating rooms too quickly. Wait a moment and try again.",
     "room.create_failed": "Could not create the room.",

@@ -253,6 +253,18 @@ else
     check "表示名の属性エスケープ" "0"
 fi
 
+# テストで作った部屋を、その場で消す。一般の人 (端末認証だけ) が持てる部屋は 1 個までなので、
+# 次の部屋を作る前に消しておく (上限は docs/design/50-設計-部屋システム.md)
+delete_test_room() {
+    local wid="$1"
+    if [ -z "$wid" ] || [ "$wid" = "0" ]; then return; fi
+    local payload
+    payload=$(printf '%s' "{\"worldId\":${wid}}" | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read()))')
+    curl -s -o /dev/null -X POST "${API_BASE}/v2/rpc/deleteRoom" \
+        -H "Content-Type: application/json" -H "Authorization: Bearer ${TOKEN}" \
+        -d "$payload" --connect-timeout 3 --max-time 5 2>/dev/null || true
+}
+
 # ── 1-3. ワールド名の HTML エスケープ ──
 echo "[3/38] ワールド名の HTML エスケープ..."
 ROOM_PAYLOAD=$(printf '%s' '{"name":"<b>evil</b>","chunkCountX":2,"chunkCountZ":2}' | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read()))')
@@ -289,6 +301,8 @@ else
     check "ワールド名の HTML エスケープ" "1" \
         "RPC 呼び出し失敗 (HTTP ${ROOM_HTTP}): ${ROOM_BODY}"
 fi
+delete_test_room "${XSS_ROOM_WID_1:-}"
+CLEANUP_WIDS=""
 
 # ── 1-4. nameColor のバリデーション ──
 echo "[4/38] nameColor バリデーション..."
@@ -678,6 +692,8 @@ if [ -n "$CREATED_WID" ] && [ "$CREATED_WID" != "" ]; then
 else
     check "部屋名の上限ちょうど（30文字）は成功" "1" "レスポンス: ${EXACT_ROOM_RESP}"
 fi
+delete_test_room "${CREATED_WID:-}"
+CREATED_WID=""
 
 # 6b-4. 部屋名の HTML がエスケープされる
 echo "[25/38] 部屋名の HTML がエスケープされる..."

@@ -467,6 +467,7 @@ type World struct {
 	ChunkCountZ int
 	Name        string // 表示用
 	OwnerUID    string // 作成者UID（空=システム）
+	OwnerGoogle string // 作成者の Google のアカウントを表す文字列（room_limit.go の roomGoogleKey。認証済みの人が作った部屋だけ）
 	mu          sync.RWMutex                // Chunks map の保護
 	Chunks      map[[2]int]*chunk
 	loaded      map[[2]int]bool             // Storage からロード試行済みか（遅延ロード用）
@@ -564,6 +565,7 @@ type worldDef struct {
 	ChunkCountZ int    `json:"chunkCountZ"`
 	Name        string `json:"name"`
 	OwnerUID    string `json:"ownerUid"` // 作成者（空=システム）
+	OwnerGoogle string `json:"ownerGoogle,omitempty"` // 作成者の Google のアカウントを表す文字列（ID そのものではない）
 }
 
 // nextWorldID は次に割り当てるワールドID
@@ -583,7 +585,7 @@ func saveWorldsMeta(ctx context.Context, nk runtime.NakamaModule) error {
 	for _, w := range worlds {
 		defs = append(defs, worldDef{
 			ID: w.ID, ChunkCountX: w.ChunkCountX, ChunkCountZ: w.ChunkCountZ,
-			Name: w.Name, OwnerUID: w.OwnerUID,
+			Name: w.Name, OwnerUID: w.OwnerUID, OwnerGoogle: w.OwnerGoogle,
 		})
 	}
 	nextID := nextWorldID
@@ -619,6 +621,7 @@ func loadWorldsMeta(ctx context.Context, nk runtime.NakamaModule, logger runtime
 		w := createWorld(d.ID, d.ChunkCountX, d.ChunkCountZ)
 		w.Name = d.Name
 		w.OwnerUID = d.OwnerUID
+		w.OwnerGoogle = d.OwnerGoogle
 	}
 	nextWorldID = meta.NextId
 	logger.Info("loadWorldsMeta: loaded %d worlds, nextId=%d", len(meta.Worlds), nextWorldID)
@@ -1349,8 +1352,14 @@ func initValidationConfig(ctx context.Context) {
 	readInt("MAX_TEXTURE_URL_LEN", &maxTextureUrlLen)
 	readInt("MAX_ARRAY_SIZE", &maxArraySize)
 	readInt("MAX_ROOMS_PER_USER", &maxRoomsPerUser)
+	readInt("MAX_ROOMS_PER_GUEST", &maxRoomsPerGuest)
 	readInt("MAX_ROOMS", &maxRooms)
-	logf("roomLimit: MAX_ROOMS_PER_USER=%d MAX_ROOMS=%d\n", maxRoomsPerUser, maxRooms)
+	readInt("MAX_ROOMS_GUEST", &maxRoomsGuest)
+	readInt("MAX_ROOM_SIZE", &maxRoomSize)
+	readInt("MAX_ROOM_SIZE_GUEST", &maxRoomSizeGuest)
+	normalizeRoomLimits()
+	logf("roomLimit: MAX_ROOMS_PER_USER=%d MAX_ROOMS_PER_GUEST=%d MAX_ROOMS=%d MAX_ROOMS_GUEST=%d MAX_ROOM_SIZE=%d MAX_ROOM_SIZE_GUEST=%d\n",
+		maxRoomsPerUser, maxRoomsPerGuest, maxRooms, maxRoomsGuest, maxRoomSize, maxRoomSizeGuest)
 	// 管理者UID読込（カンマ区切り）— argv 非露出のため env_file→os.Getenv 経由
 	if v := os.Getenv("ADMIN_UIDS"); v != "" {
 		for _, uid := range strings.Split(v, ",") {
@@ -1400,8 +1409,7 @@ func isAdminByEmail(ctx context.Context, nk runtime.NakamaModule, uid string) bo
 		return false
 	}
 	// メールの記録だけでは信じない。Google 連携が実際にあるアカウントだけを管理者にする
-	acc, err := nk.AccountGetId(ctx, uid)
-	return err == nil && acc.GetUser().GetGoogleId() != ""
+	return isGoogleLinked(ctx, nk, uid)
 }
 
 // isAdmin は管理者かどうかを判定する（ADMIN_UIDS || ADMIN_EMAILS）
@@ -3316,13 +3324,15 @@ func rpcCreateRoom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 		return "", runtime.NewError(fmt.Sprintf("name must be 1-%d characters", maxDisplayNameLen), 3)
 	}
 	name = html.EscapeString(name)
-	if req.ChunkCountX < 2 { req.ChunkCountX = 2 }
-	if req.ChunkCountZ < 2 { req.ChunkCountZ = 2 }
-	if req.ChunkCountX > 64 { req.ChunkCountX = 64 }
-	if req.ChunkCountZ > 64 { req.ChunkCountZ = 64 }
-
-	// 部屋の数と、作る回数の上限 (room_limit.go)。管理者はかからない
-	w, err := addRoom(uid, name, req.ChunkCountX, req.ChunkCountZ, isAdmin(ctx, nk, uid))
+	// 大きさ・部屋の数・作る回数の上限は、一般・認証済み・管理者で違う (room_limit.go)
+	limits := roomLimitsFor(ctx, nk, uid)
+	req.ChunkCountX = max(req.ChunkCountX, roomSizeMin)
+	req.ChunkCountZ = max(req.ChunkCountZ, roomSizeMin)
+	if req.ChunkCountX > limits.size || req.ChunkCountZ > limits.size {
+		// 黙って小さくすると、頼んだ大きさと違う部屋ができる。断って、画面に理由を出させる
+		return "", runtime.NewError(fmt.Sprintf("room size limit: %d", limits.size), 3)
+	}
+	w, err := addRoom(uid, name, req.ChunkCountX, req.ChunkCountZ, limits)
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "room limit:") {
 			// サーバー全体の上限。ほかの人も作れなくなっているので、運用者が気づけるようにする
@@ -5318,6 +5328,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"saveBookmarks", rpcSaveBookmarks},
 		{"getWorldList", rpcGetWorldList},
 		{"createRoom", rpcCreateRoom},
+		{"getRoomLimits", rpcGetRoomLimits},
 		{"deleteRoom", rpcDeleteRoom},
 		{"listOnlinePlayers", rpcListOnlinePlayers},
 		{"linkGoogleByCode", rpcLinkGoogleByCode},

@@ -8,7 +8,7 @@ import { AI_NPC_SUFFIX } from "./AiNpcSystem";
 import { escapeHtml, sanitizeColor, resolveAvatarUrl, isAvatarUrl, fetchAvatarList, formatLoginTime, formatNumber } from "./utils";
 import { isGold, parseGold } from "./GoldDisplay";
 import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
-import { roomCreateFailureText } from "./RoomLimits";
+import { ROOM_SIZE_FALLBACK_MAX, ROOM_SIZE_MIN, roomCreateFailureText } from "./RoomLimits";
 import { recheckVersion } from "./VersionCheck";
 import { GroundEditUI } from "./GroundEditUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
@@ -4504,15 +4504,20 @@ export function setupHtmlUI(game: GameScene): void {
                 roomCreateBtn.addEventListener("click", async () => {
                     const name = prompt("部屋名を入力（30文字以内）:");
                     if (!name || !name.trim()) return;
-                    const sizeStr = prompt("サイズ（チャンク数、2〜64）:", "8");
-                    const size = Math.max(2, Math.min(64, parseInt(sizeStr || "8") || 8));
+                    // 作れる大きさは、一般・認証済み・管理者で違う。サーバーに聞いてから選ばせる
+                    const limits = await game.nakama.getRoomLimits();
+                    const maxSize = limits?.maxSize ?? ROOM_SIZE_FALLBACK_MAX;
+                    const defaultSize = Math.min(8, maxSize);
+                    const sizeStr = prompt(`サイズ（チャンク数、${ROOM_SIZE_MIN}〜${maxSize}）:`, String(defaultSize));
+                    if (sizeStr === null) return; // キャンセル
+                    const size = Math.max(ROOM_SIZE_MIN, Math.min(maxSize, parseInt(sizeStr) || defaultSize));
                     try {
                         await game.nakama.createRoom(name.trim(), size, size);
                         lastWorldListJson = "";
                         renderRoomList();
                     } catch (e) {
                         console.warn("createRoom:", e);
-                        showToast({ text: roomCreateFailureText(e) }); // 部屋の数の上限などで断られたら、理由を出す
+                        showToast({ text: roomCreateFailureText(e, limits?.isGuest ?? false) }); // 部屋の数の上限などで断られたら、理由を出す
                     }
                 });
             }

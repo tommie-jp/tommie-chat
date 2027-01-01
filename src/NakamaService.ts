@@ -3,6 +3,7 @@ import { prof } from "./Profiler";
 import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
+import { parseRoomLimits, type RoomLimits } from "./RoomLimits";
 import { groundEditFailure, parseGroundPatch, parseGroundState, type GroundEditResult, type GroundPatch, type GroundState, type TilePosition } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
@@ -933,6 +934,18 @@ export class NakamaService {
             return data.worldId ?? -1;
         }
         return -1;
+    }
+
+    /** 自分が部屋を作るときの上限 (数と大きさ)。一般・認証済み・管理者で違う。聞けなければ null */
+    async getRoomLimits(): Promise<RoomLimits | null> {
+        try {
+            if (!this.socket) return null;
+            const r = await this.socket.rpc("getRoomLimits");
+            return r?.payload ? parseRoomLimits(JSON.parse(r.payload)) : null;
+        } catch (e) {
+            console.warn("NakamaService.getRoomLimits:", e);
+            return null;
+        }
     }
 
     /** 部屋を削除 */

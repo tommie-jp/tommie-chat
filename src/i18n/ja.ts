@@ -160,6 +160,8 @@ export const ja = {
     "ground.edit_failed": "地面を変えられませんでした。",
     "ground.edit_full": "この部屋に敷ける枚数を超えます。",
     "room.create_user_limit": "作れる部屋は {n} 個までです。使っていない部屋を消してください。",
+    "room.create_size_limit": "作れる部屋の大きさは {n} までです。",
+    "room.create_guest_hint": "Google で認証すると、もっと多く、もっと大きく作れます。",
     "room.create_server_limit": "部屋の数が上限に達しています。今は作れません。",
     "room.create_rate_limit": "部屋を続けて作りすぎです。少し待ってから、やり直してください。",
     "room.create_failed": "部屋を作れませんでした。",

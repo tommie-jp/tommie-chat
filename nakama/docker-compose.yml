@@ -96,8 +96,12 @@ services:
             --runtime.env MAX_DISPLAY_NAME_LEN=30 `# 表示名文字数上限` \
             --runtime.env MAX_TEXTURE_URL_LEN=128 `# テクスチャURL長上限[bytes]` \
             --runtime.env MAX_ARRAY_SIZE=100 `# 配列リクエスト要素数上限` \
-            --runtime.env MAX_ROOMS_PER_USER=3 `# 1 人が持てる部屋の数（管理者は除く）` \
-            --runtime.env MAX_ROOMS=300 `# 利用者が作った部屋の、サーバー全体の数` \
+            --runtime.env MAX_ROOMS_PER_USER=3 `# 認証済み（Google 連携）の人が持てる部屋の数` \
+            --runtime.env MAX_ROOMS_PER_GUEST=1 `# 一般（端末認証だけ）の人が持てる部屋の数` \
+            --runtime.env MAX_ROOMS=300 `# 作成者のいる部屋の、サーバー全体の数` \
+            --runtime.env MAX_ROOMS_GUEST=200 `# 全体がこの数に達したら、一般の人は作れない` \
+            --runtime.env MAX_ROOM_SIZE=32 `# 認証済みの人が作れる部屋の一辺[チャンク]` \
+            --runtime.env MAX_ROOM_SIZE_GUEST=8 `# 一般の人が作れる部屋の一辺[チャンク]` \
             --runtime.env SERVER_NAME=dev `# どのサーバーか。Nature Kit の見本市は、開発環境とテスト版だけに出す` \
             --runtime.env NPC_AI_WORLDS=0 `# AI の NPC を置く部屋番号（カンマ区切り、空で無効）` \
             --runtime.env NPC_AI_USER_INTERVAL_SEC=5 `# NPC: 1人が次に返事をもらえるまで[秒]` \
