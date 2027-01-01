@@ -1986,7 +1986,7 @@ export function setupDebugOverlay(game: GameScene): void {
             // 自分のアバターをスプライトに切り替え
             const selfId = "__self__";
             const p = game.playerBox.position;
-            game.spriteAvatarSystem.createAvatar(selfId, url, cc, cr, p.x, p.z, "", new Color3(1.0, 0.0, 0.0), game.playerBox.rotation.y).then(() => {
+            game.spriteAvatarSystem.createAvatar(selfId, url, cc, cr, p.x, p.z, "", game.playerBox.rotation.y).then(() => {
                 // await中にプレイヤーが動いた場合に備えて最新位置を反映
                 const cur = game.playerBox.position;
                 game.spriteAvatarSystem.setPosition(selfId, cur.x, cur.z);

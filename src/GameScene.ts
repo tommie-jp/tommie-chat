@@ -921,8 +921,7 @@ export class GameScene {
         this.playerBox.getChildMeshes().forEach(m => m.isVisible = false);
         // スプライトアバターを作成
         this.spriteAvatarSystem.createAvatar(
-            "__self__", this.playerTextureUrl, this.playerCharCol, this.playerCharRow, 0, 0, "",
-            new Color3(1.0, 0.0, 0.0)
+            "__self__", this.playerTextureUrl, this.playerCharCol, this.playerCharRow, 0, 0, ""
         ).catch(e => console.error("Failed to create player sprite avatar:", e));
 
         // NPCシステム

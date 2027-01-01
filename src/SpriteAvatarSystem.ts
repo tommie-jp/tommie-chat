@@ -1,6 +1,6 @@
 import {
     Scene, Mesh, MeshBuilder, Vector3, StandardMaterial, Color3, Color4,
-    TransformNode, Texture, DynamicTexture, VertexData
+    TransformNode, Texture, DynamicTexture
 } from "@babylonjs/core";
 import { SpriteManager, Sprite } from "@babylonjs/core";
 import { AdvancedDynamicTexture, TextBlock, StackPanel } from "@babylonjs/gui";
@@ -8,6 +8,7 @@ import {
     cellIndex, animRange, worldDirToSpriteDir,
     buildTransparentPNG, sampleBgColor, type SheetInfo
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
+import { AvatarStands, SELF_AVATAR_ID, STAND_Y } from "./AvatarStand";
 import { isWalking, stillTime } from "./ServerWalk";
 import { prof } from "./Profiler";
 import { formatNumber } from "./utils";
@@ -21,7 +22,7 @@ const NAME_LINE_PX = 26;
 interface SpriteAvatarData {
     sprite: Sprite;
     root: TransformNode;
-    standBase: Mesh;
+    standBase: TransformNode;
     namePlane: Mesh;
     nameUpdate: (name: string, color?: string, suffix?: string) => void;
     goldUpdate: (gold: number | null) => void;
@@ -72,7 +73,11 @@ export class SpriteAvatarSystem {
     private concurrentCreating = 0;
     private createQueue: Array<{ resolve: () => void }> = [];
 
-    constructor(private scene: Scene) {}
+    private readonly stands: AvatarStands;
+
+    constructor(private scene: Scene) {
+        this.stands = new AvatarStands(scene);
+    }
 
     private async getOrCreateManager(sheetUrl: string): Promise<ManagerEntry> {
         if (this.failedUrls.has(sheetUrl)) {
@@ -151,7 +156,7 @@ export class SpriteAvatarSystem {
 
     async createAvatar(
         id: string, sheetUrl: string, charCol: number, charRow: number,
-        x: number, z: number, name: string, baseColor?: Color3, ry?: number
+        x: number, z: number, name: string, ry?: number
     ): Promise<TransformNode> {
         const _end = prof("SpriteAvatarSystem.createAvatar");
         // 作成中なら無視
@@ -205,8 +210,8 @@ export class SpriteAvatarSystem {
         s.cellIndex = idle;
 
         // stand base（自分のアバターは常に表示）
-        const standBase = this.createStandBase(id, root, baseColor);
-        standBase.setEnabled(id === "__self__" || this.standBaseVisible);
+        const standBase = this.stands.create(id, root);
+        standBase.setEnabled(id === SELF_AVATAR_ID || this.standBaseVisible);
 
         // name tag
         const { plane: namePlane, update: nameUpdate, updateGold: goldUpdate } = this.createNameTag(root, name, s.height);
@@ -236,11 +241,7 @@ export class SpriteAvatarSystem {
             this.creating.delete(id);
             s.dispose();
             root.getChildMeshes().forEach(m => {
-                if (m.material) {
-                    const mat = m.material as StandardMaterial;
-                    if (mat.diffuseTexture) mat.diffuseTexture.dispose();
-                    mat.dispose();
-                }
+                this.stands.disposeMaterial(m);
                 m.dispose();
             });
             root.dispose();
@@ -295,12 +296,12 @@ export class SpriteAvatarSystem {
                 data.jumpStart = 0;
                 root.position.y = 0;
                 sprite.position.y = data.spriteBaseY;
-                data.standBase.position.y = 0.025 + 0.01;
+                data.standBase.position.y = STAND_Y;
             } else {
                 const offset = 4 * t * (1 - t) * data.jumpHeight;
                 root.position.y = offset;
                 sprite.position.y = data.spriteBaseY + offset;
-                data.standBase.position.y = 0.025 + 0.01 - offset;
+                data.standBase.position.y = STAND_Y - offset;
             }
         }
 
@@ -366,7 +367,7 @@ export class SpriteAvatarSystem {
     setStandBaseVisible(visible: boolean): void {
         this.standBaseVisible = visible;
         for (const [id, data] of this.avatars.entries()) {
-            data.standBase.setEnabled(id === "__self__" || visible);
+            data.standBase.setEnabled(id === SELF_AVATAR_ID || visible);
         }
     }
 
@@ -445,11 +446,7 @@ export class SpriteAvatarSystem {
                 disposeMeshTree(child);
             }
             if (node instanceof Mesh) {
-                if (node.material) {
-                    const mat = node.material as StandardMaterial;
-                    if (mat.diffuseTexture) mat.diffuseTexture.dispose();
-                    mat.dispose();
-                }
+                this.stands.disposeMaterial(node);
                 // AdvancedDynamicTexture (GUI) はメッシュの _linkedControls ではなくテクスチャリストに残る
                 const guiTextures = this.scene.textures.filter(
                     t => t instanceof AdvancedDynamicTexture && (t as any)._meshByName === node.name
@@ -484,109 +481,6 @@ export class SpriteAvatarSystem {
 
     isCreating(id: string): boolean {
         return this.creating.has(id);
-    }
-
-    // 台座の頂点データ（形状は全アバター共通）をキャッシュ
-    private _standFrontVd: VertexData | null = null;
-    private _standBackVd: VertexData | null = null;
-    // デフォルト色のMaterialを共有（色指定なしのアバター全員で使い回す）
-    private _defaultFrontMat: StandardMaterial | null = null;
-    private _defaultBackMat: StandardMaterial | null = null;
-
-    private getStandVertexData(): { front: VertexData; back: VertexData } {
-        if (this._standFrontVd && this._standBackVd) {
-            return { front: this._standFrontVd, back: this._standBackVd };
-        }
-        const y = 0.025; // baseThickness(0.05) / 2
-        // 頂点座標（上面5点 + 底面5点）
-        const p = [
-            [0, y, -0.5], [0.5, y, -0.1], [0.5, y, 0.5], [-0.5, y, 0.5], [-0.5, y, -0.1],
-            [0, -y, -0.5], [0.5, -y, -0.1], [0.5, -y, 0.5], [-0.5, -y, 0.5], [-0.5, -y, -0.1],
-        ];
-        const v = (i: number) => p[i];
-        // Front mesh: 先頭三角形（p0-p1-p4 + 底面 + 側面）
-        const fPos: number[] = [], fInd: number[] = [];
-        let fi = 0;
-        const fAdd = (a: number[], b: number[], c: number[]) => {
-            fPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-            fInd.push(fi, fi + 1, fi + 2); fi += 3;
-        };
-        const fQuad = (a: number[], b: number[], c: number[], d: number[]) => { fAdd(a, b, c); fAdd(a, c, d); };
-        fAdd(v(0), v(4), v(1));
-        fAdd(v(5), v(6), v(9));
-        fQuad(v(0), v(1), v(6), v(5));
-        fQuad(v(4), v(0), v(5), v(9));
-        const fNorm: number[] = [];
-        VertexData.ComputeNormals(fPos, fInd, fNorm);
-        this._standFrontVd = new VertexData();
-        this._standFrontVd.positions = fPos; this._standFrontVd.indices = fInd; this._standFrontVd.normals = fNorm;
-        // Back mesh: 後方四角形（p1-p2-p3-p4 + 底面 + 側面）
-        const bPos: number[] = [], bInd: number[] = [];
-        let bi = 0;
-        const bAdd = (a: number[], b: number[], c: number[]) => {
-            bPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-            bInd.push(bi, bi + 1, bi + 2); bi += 3;
-        };
-        const bQuad = (a: number[], b: number[], c: number[], d: number[]) => { bAdd(a, b, c); bAdd(a, c, d); };
-        bQuad(v(1), v(2), v(3), v(4));
-        bQuad(v(9), v(8), v(7), v(6));
-        bQuad(v(1), v(2), v(7), v(6));
-        bQuad(v(2), v(3), v(8), v(7));
-        bQuad(v(3), v(4), v(9), v(8));
-        const bNorm: number[] = [];
-        VertexData.ComputeNormals(bPos, bInd, bNorm);
-        this._standBackVd = new VertexData();
-        this._standBackVd.positions = bPos; this._standBackVd.indices = bInd; this._standBackVd.normals = bNorm;
-        return { front: this._standFrontVd, back: this._standBackVd };
-    }
-
-    private getDefaultStandMaterials(): { front: StandardMaterial; back: StandardMaterial } {
-        if (!this._defaultFrontMat) {
-            const c = new Color3(0.4, 0.75, 0.95);
-            const f = new StandardMaterial("sprBaseMatFront_default", this.scene);
-            f.diffuseColor = c; f.alpha = 0.8; f.specularColor = Color3.Black();
-            f.backFaceCulling = false; f.needDepthPrePass = true;
-            this._defaultFrontMat = f;
-            const b = new StandardMaterial("sprBaseMatBack_default", this.scene);
-            b.diffuseColor = c; b.alpha = 0.4; b.specularColor = Color3.Black();
-            b.backFaceCulling = false; b.needDepthPrePass = true;
-            this._defaultBackMat = b;
-        }
-        return { front: this._defaultFrontMat, back: this._defaultBackMat! };
-    }
-
-    private createStandBase(id: string, parent: TransformNode, color?: Color3): Mesh {
-        const { front: fVd, back: bVd } = this.getStandVertexData();
-
-        const frontMesh = new Mesh("sprStandFront_" + id, this.scene);
-        fVd.applyToMesh(frontMesh);
-        const backMesh = new Mesh("sprStandBack_" + id, this.scene);
-        bVd.applyToMesh(backMesh);
-
-        if (color) {
-            // カスタム色（自分のアバター）は専用Material
-            const fm = new StandardMaterial("sprBaseMatFront_" + id, this.scene);
-            fm.diffuseColor = color; fm.alpha = 0.8; fm.specularColor = Color3.Black();
-            fm.backFaceCulling = false; fm.needDepthPrePass = true;
-            frontMesh.material = fm;
-            const bm = new StandardMaterial("sprBaseMatBack_" + id, this.scene);
-            bm.diffuseColor = color; bm.alpha = 0.4; bm.specularColor = Color3.Black();
-            bm.backFaceCulling = false; bm.needDepthPrePass = true;
-            backMesh.material = bm;
-        } else {
-            // デフォルト色は共有Material
-            const { front: fm, back: bm } = this.getDefaultStandMaterials();
-            frontMesh.material = fm;
-            backMesh.material = bm;
-        }
-
-        const standRoot = new TransformNode("sprStand_" + id, this.scene);
-        standRoot.parent = parent;
-        standRoot.position.set(0, 0.025 + 0.01, 0);
-        frontMesh.parent = standRoot;
-        backMesh.parent = standRoot;
-
-        return standRoot as unknown as Mesh;
     }
 
     private createNameTag(parent: TransformNode, nameText: string, spriteHeight: number): {

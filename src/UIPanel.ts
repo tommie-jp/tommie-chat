@@ -2451,7 +2451,7 @@ export function setupHtmlUI(game: GameScene): void {
         const px = oldRoot?.position.x ?? 0;
         const pz = oldRoot?.position.z ?? 0;
         const ry = oldRoot?.rotation.y ?? 0;
-        game.spriteAvatarSystem.createAvatar(sessionId, sheetUrl, charCol, charRow, px, pz, chgLbl.text, undefined, ry).then(root => {
+        game.spriteAvatarSystem.createAvatar(sessionId, sheetUrl, charCol, charRow, px, pz, chgLbl.text, ry).then(root => {
             game.remoteAvatars.set(sessionId, root as unknown as Mesh);
             game.remoteNameUpdaters.set(sessionId, game.spriteAvatarSystem.getNameUpdate(sessionId)!);
             const su = game.spriteAvatarSystem.getSpeechUpdate(sessionId);
@@ -2525,7 +2525,7 @@ export function setupHtmlUI(game: GameScene): void {
                     const oldAvatar = game.remoteAvatars.get(sid);
                     const oldPos = oldAvatar?.position ?? { x: 0, z: 0 };
                     const oldRy = oldAvatar?.rotation?.y ?? 0;
-                    game.spriteAvatarSystem.createAvatar(sid, newSheetUrl, cc, cr, oldPos.x, oldPos.z, plbl.text, undefined, oldRy).then(root => {
+                    game.spriteAvatarSystem.createAvatar(sid, newSheetUrl, cc, cr, oldPos.x, oldPos.z, plbl.text, oldRy).then(root => {
                         game.remoteAvatars.set(sid, root as unknown as Mesh);
                         game.remoteNameUpdaters.set(sid, game.spriteAvatarSystem.getNameUpdate(sid)!);
                         const su = game.spriteAvatarSystem.getSpeechUpdate(sid);
@@ -2559,7 +2559,7 @@ export function setupHtmlUI(game: GameScene): void {
         } else if (!game.spriteAvatarSystem.isCreating(sessionId)) {
             const cc = cached?.charCol ?? 0;
             const cr = cached?.charRow ?? 0;
-            game.spriteAvatarSystem.createAvatar(sessionId, sheetUrl, cc, cr, x, z, aoiLbl.text, undefined, ry).then(root => {
+            game.spriteAvatarSystem.createAvatar(sessionId, sheetUrl, cc, cr, x, z, aoiLbl.text, ry).then(root => {
                 game.remoteAvatars.set(sessionId, root as unknown as Mesh);
                 game.remoteNameUpdaters.set(sessionId, game.spriteAvatarSystem.getNameUpdate(sessionId)!);
                 const su = game.spriteAvatarSystem.getSpeechUpdate(sessionId);
@@ -2571,7 +2571,7 @@ export function setupHtmlUI(game: GameScene): void {
                 const latestUrl = isAvatarUrl(latest?.textureUrl) ? latest.textureUrl : null;
                 if (latestUrl && (latestUrl !== sheetUrl || (latest!.charCol ?? 0) !== cc || (latest!.charRow ?? 0) !== cr)) {
                     const lbl2 = resolveDisplayLabel(latest!.displayName ?? "", userMap.get(sessionId)?.username ?? sessionId.slice(0, 8), sessionId);
-                    game.spriteAvatarSystem.createAvatar(sessionId, latestUrl, latest!.charCol ?? 0, latest!.charRow ?? 0, root.position.x, root.position.z, lbl2.text, undefined, root.rotation.y).then(root2 => {
+                    game.spriteAvatarSystem.createAvatar(sessionId, latestUrl, latest!.charCol ?? 0, latest!.charRow ?? 0, root.position.x, root.position.z, lbl2.text, root.rotation.y).then(root2 => {
                         game.remoteAvatars.set(sessionId, root2 as unknown as Mesh);
                         game.remoteNameUpdaters.set(sessionId, game.spriteAvatarSystem.getNameUpdate(sessionId)!);
                         const su2 = game.spriteAvatarSystem.getSpeechUpdate(sessionId);
@@ -2926,7 +2926,7 @@ export function setupHtmlUI(game: GameScene): void {
                         const p = game.playerBox.position;
                         await game.spriteAvatarSystem.createAvatar(
                             selfId, url, game.playerCharCol, game.playerCharRow,
-                            p.x, p.z, "", undefined, game.playerBox.rotation.y,
+                            p.x, p.z, "", game.playerBox.rotation.y,
                         );
                         game.spriteAvatarSystem.setPosition(selfId, p.x, p.z);
                         game.playerBox.getChildMeshes().forEach(m => m.isVisible = false);
