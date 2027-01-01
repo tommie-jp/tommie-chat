@@ -15,7 +15,8 @@ async function serveVersions(page: Page, versions: { page: () => string; server:
 
 const versionOf = (page: Page): Promise<string> => page.evaluate(() => (window as unknown as { APP_VERSION: string }).APP_VERSION);
 
-test.use({ locale: "ja-JP" });
+// 本番とテスト版では Service Worker が通信を引き受け、page.route の差し替えが効かないので止める
+test.use({ locale: "ja-JP", serviceWorkers: "block" });
 
 test.describe("画面の版の確認", () => {
   test("古い画面を開いたら、自動で新しい画面に読み込み直す", async ({ page }) => {
