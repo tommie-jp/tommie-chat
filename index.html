@@ -3008,6 +3008,10 @@
             background: #fff;
             border-radius: 2px;
         }
+        /* 地面の編集を始めるボタン。PC はメニューから始めるので、スマホだけに出す (モバイル共通ルール) */
+        #ground-edit-btn {
+            display: none;
+        }
         /* 地面の編集の帯。ビルドモードの帯と同じ所に出す (同時には出ない) */
         #ground-edit-bar {
             position: fixed;
@@ -3155,7 +3159,7 @@
         }
         /* iOS Safari/Chrome: user-select:none な要素の長押しコピーメニューも抑制 */
         [style*="user-select"],
-        .ui-btn, .menu-item, #menu-btn,
+        .ui-btn, .menu-item, #menu-btn, #ground-edit-btn,
         #user-list thead th,
         #debug-overlay td.label,
         .srv-row label,
@@ -3707,6 +3711,26 @@
             #menu-btn span {
                 width: 16px !important;
                 height: 2px !important;
+            }
+            /* 地面の編集: ☰ の隣に、同じ大きさで出す。編集できない部屋では、JS が style で隠す */
+            #ground-edit-btn {
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                width: 32px;
+                height: 32px;
+                padding: 0;
+                border: none;
+                border-radius: 6px;
+                flex-shrink: 0;
+                font-size: 18px;
+                line-height: 1;
+                background: rgba(0, 0, 0, 0.55);
+                cursor: pointer;
+            }
+            #ground-edit-btn.selected {
+                background: rgb(40, 110, 60);
+                box-shadow: 0 0 0 2px #fff;
             }
             #menu-popup {
                 font-size: 16px !important;
@@ -5087,6 +5111,7 @@
             <button id="menu-btn" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;">
                 <span></span><span></span><span></span>
             </button>
+            <button type="button" id="ground-edit-btn" style="display:none;" aria-label="地面の編集" aria-pressed="false" title="地面の編集">🛤️</button>
             <textarea id="chatInput" placeholder="セリフ" data-i18n-placeholder="chat.placeholder" title="アバターのセリフを入力します&#10;Enter: 送信 / Shift+Enter: 改行&#10;縦方向にリサイズ可能（行単位）&#10;──────────&#10;最大5行（長い行は自動折り返し）&#10;5行を超える分は省略されます&#10;フォントサイズ: デバッグツール46で変更可"></textarea>
             <button id="sendBtn" class="ui-btn" data-i18n="chat.send" title="セリフを送信します（Enter）&#10;空欄で送信すると吹き出しの表示/非表示を切り替えます">送信</button>
         </div>

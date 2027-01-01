@@ -246,7 +246,7 @@ describe("GroundEditUI", () => {
         const handlers: Record<string, () => void> = {};
         const classes = new Set<string>();
         return {
-            style: { display: "none" }, textContent: "", title: "", ariaLabel: "", dataset,
+            style: { display: "none" }, textContent: "", title: "", ariaLabel: "", ariaPressed: "", dataset,
             classList: { toggle: (name: string, isOn: boolean) => { if (isOn) classes.add(name); else classes.delete(name); } },
             addEventListener: (type: string, fn: () => void) => { handlers[type] = fn; },
             click: () => handlers.click(),
@@ -255,17 +255,18 @@ describe("GroundEditUI", () => {
     };
     const page = () => {
         const menuItem = element();
+        const mobileButton = element();
         const bar = element();
         const close = element();
         const area = element();
         const buttons = (["path", "river", "erase"] as const).map((kind) => element({ groundKind: kind }));
         const keyHandlers: ((e: { key: string }) => void)[] = [];
         vi.stubGlobal("document", {
-            getElementById: (id: string) => ({ "menu-ground-edit": menuItem, "ground-edit-bar": bar, "ground-edit-close": close, "ground-edit-area": area })[id] ?? null,
+            getElementById: (id: string) => ({ "menu-ground-edit": menuItem, "ground-edit-btn": mobileButton, "ground-edit-bar": bar, "ground-edit-close": close, "ground-edit-area": area })[id] ?? null,
             querySelectorAll: () => buttons,
         });
         vi.stubGlobal("window", { addEventListener: (_type: string, fn: (e: { key: string }) => void) => keyHandlers.push(fn) });
-        return { menuItem, bar, close, area, buttons, pressKey: (key: string) => keyHandlers.forEach((fn) => fn({ key })) };
+        return { menuItem, mobileButton, bar, close, area, buttons, pressKey: (key: string) => keyHandlers.forEach((fn) => fn({ key })) };
     };
     let engine: NullEngine;
     beforeEach(() => { engine = new NullEngine(); });
@@ -319,6 +320,32 @@ describe("GroundEditUI", () => {
         editor.start("river");
         pressKey("a");
         expect(editor.isOn).toBe(true);
+    });
+
+    test("スマホのボタンは、編集できる人にだけ出す", async () => {
+        const { mobileButton, ui } = await setup();
+        expect(mobileButton.style.display).toBe("none");
+        ui.setCanEdit(true);
+        expect(mobileButton.style.display).toBe(""); // PC で隠すのは CSS
+        ui.setCanEdit(false);
+        expect(mobileButton.style.display).toBe("none");
+    });
+
+    test("スマホのボタンを押すたびに、編集を始めたりやめたりする", async () => {
+        const { mobileButton, menuItem, bar, close, editor, ui } = await setup();
+        ui.setCanEdit(true);
+        const state = () => [editor.currentKind, bar.style.display, mobileButton.isSelected(), mobileButton.ariaPressed];
+        expect(state()).toEqual([null, "none", false, "false"]);
+        mobileButton.click();
+        expect(state()).toEqual(["path", "flex", true, "true"]);
+        mobileButton.click();
+        expect(state()).toEqual([null, "none", false, "false"]);
+
+        // ほかの入口で始めたりやめたりしても、印が合う
+        menuItem.click();
+        expect(state()).toEqual(["path", "flex", true, "true"]);
+        close.click();
+        expect(state()).toEqual([null, "none", false, "false"]);
     });
 
     test("「四角」を押すたびに、四角で敷くかどうかが切り替わる", async () => {
