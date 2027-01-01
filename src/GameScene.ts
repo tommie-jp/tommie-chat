@@ -42,7 +42,8 @@ import { SceneryModel } from "./SceneryModel";
 import { SceneryHover } from "./SceneryHover";
 import { nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem } from "./ScenerySystem";
-import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
+import { ITEMS_URL, NatureKitView } from "./NatureKitView";
+import { TownView } from "./TownView";
 import { GroundTileSystem } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
@@ -925,7 +926,7 @@ export class GameScene {
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
             kit: new NatureKitView(this.scene),
             item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
-            town: new NatureKitView(this.scene, TOWN_URL),
+            town: new TownView(this.scene, playerPosition),
             tile: new NatureKitView(this.scene, TILES_URL), // 見本市だけで使う。地面に敷く分は GroundTileView が描く
             chest: new SceneryModel(this.scene, TREASURE_MODEL_URL), // 見本市だけで使う。取れる宝箱は TreasureBox が描く
             ...Object.fromEntries(

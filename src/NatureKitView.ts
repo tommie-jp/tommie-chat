@@ -1,6 +1,6 @@
 import { Color3, Mesh, VertexData, type Ray, type Scene, type StandardMaterial } from "@babylonjs/core";
 import { createKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
-import { pickItem, type SceneryHit } from "./SceneryPick";
+import { pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
 import type { SceneryItem, SceneryModelView } from "./ScenerySystem";
 
 /** Kenney の Nature Kit の 329 個を 1 つにまとめた物。入手元とライセンスは、同じ場所の .LICENSE.txt */
@@ -16,11 +16,17 @@ const LEAF_COLORS = ["#5fbf4a", "#2f7d3a", "#e08a35"].map((hex) => Color3.FromHe
 /** GLB の色は 1/255 刻みなので、これより近ければ同じ色 */
 const SAME_COLOR = 0.5 / 255;
 
+/** 1 つのメッシュと、そこにまとめた物 */
+export interface KitPart {
+    mesh: Mesh;
+    items: readonly SceneryItem[];
+}
+
 /** 何種類ものモデルを 1 つにまとめた GLB (Nature Kit など) の飾り。種類が多くても描画回数が増えないよう、色を頂点に持たせ、近くの物を 1 つのメッシュにまとめる */
 export class NatureKitView implements SceneryModelView {
     private loading: Promise<Map<string, KitShape>> | null = null;
     private material: StandardMaterial | null = null;
-    private meshes: Mesh[] = [];
+    private placed: readonly KitPart[] = [];
     private items: readonly SceneryItem[] = [];
     private shapes: Map<string, KitShape> | null = null;
     private setSeq = 0;
@@ -29,9 +35,19 @@ export class NatureKitView implements SceneryModelView {
         private readonly scene: Scene,
         /** 色を頂点に持つ GLB。部品の名前が、飾りの model になる */
         private readonly url: string = KIT_URL,
-        /** まとめる広さ。木のように離れて立つ物だけなら、広くして描画回数を減らす */
-        private readonly tileSize = TILE_SIZE,
+        /** まとめる広さ。木のように離れて立つ物だけなら、広くして描画回数を減らす。null なら、まとめずに 1 個ずつ描く */
+        private readonly tileSize: number | null = TILE_SIZE,
     ) {}
+
+    /** 今出しているメッシュ */
+    get parts(): readonly KitPart[] {
+        return this.placed;
+    }
+
+    /** item の、倍率 1 のときの形。まだ読み込んでいなければ undefined */
+    shapeOf(item: SceneryItem): PickShape | undefined {
+        return this.shapes?.get(item.model ?? "")?.pick;
+    }
 
     /** 今ある物をすべて置き換える。GLB は、初めて置くときに 1 回だけ読み込む */
     async set(items: readonly SceneryItem[]): Promise<void> {
@@ -47,7 +63,7 @@ export class NatureKitView implements SceneryModelView {
             this.clear();
             this.items = items;
             this.shapes = shapes;
-            this.meshes = groupByTile(items, shapes, this.tileSize).map((tile) => this.createMesh(tile, shapes));
+            this.placed = groupByTile(items, shapes, this.tileSize).map((tile) => ({ mesh: this.createMesh(tile, shapes), items: tile }));
         } catch (e) {
             console.warn(`NatureKitView: ${this.url} を読み込めないため、出しません:`, e);
             this.loading = null; // 次に置くときにやり直す
@@ -55,13 +71,13 @@ export class NatureKitView implements SceneryModelView {
     }
 
     private clear(): void {
-        for (const mesh of this.meshes) mesh.dispose();
-        this.meshes = [];
+        for (const { mesh } of this.placed) mesh.dispose();
+        this.placed = [];
         this.items = [];
     }
 
     pick(ray: Ray): SceneryHit | null {
-        return pickItem(ray, this.items, (item) => this.shapes?.get(item.model ?? "")?.pick);
+        return pickItem(ray, this.items, (item) => this.shapeOf(item));
     }
 
     private createMesh(items: readonly SceneryItem[], shapes: Map<string, KitShape>): Mesh {
@@ -74,7 +90,7 @@ export class NatureKitView implements SceneryModelView {
     }
 }
 
-function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape>, tileSize: number): SceneryItem[][] {
+function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape>, tileSize: number | null): SceneryItem[][] {
     const tiles = new Map<string, SceneryItem[]>();
     const unknown = new Set<string>();
     for (const item of items) {
@@ -82,7 +98,7 @@ function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape
             unknown.add(item.model ?? "(名前なし)");
             continue;
         }
-        const key = `${Math.round(item.x / tileSize)},${Math.round(item.z / tileSize)}`;
+        const key = tileSize === null ? `${tiles.size}` : `${Math.round(item.x / tileSize)},${Math.round(item.z / tileSize)}`;
         const tile = tiles.get(key);
         if (tile) tile.push(item);
         else tiles.set(key, [item]);

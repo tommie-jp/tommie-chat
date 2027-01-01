@@ -65,15 +65,47 @@ export function nearestHit(hits: readonly (SceneryHit | null)[]): SceneryHit | n
 function hitItem(ray: Ray, item: SceneryItem, shape: PickShape): SceneryHit | null {
     const local = toLocal(ray, item);
     if (!local.intersectsBoxMinMax(shape.min, shape.max, BOX_MARGIN / item.scale)) return null;
-    let nearest = Infinity;
-    for (let i = 0; i < shape.indices.length; i += 3) {
-        const [a, b, c] = [shape.corners[shape.indices[i]], shape.corners[shape.indices[i + 1]], shape.corners[shape.indices[i + 2]]];
-        const distance = local.intersectsTriangle(a, b, c)?.distance ?? Infinity;
-        if (distance >= 0 && distance < nearest) nearest = distance;
-    }
+    const nearest = distanceToShape(local, shape);
     const isExact = nearest < Infinity;
     const distance = isExact ? nearest : Math.hypot(item.x - ray.origin.x, ray.origin.y, item.z - ray.origin.z);
     return { item, distance, isExact, height: shape.max.y * item.scale };
+}
+
+/**
+ * eye から point を見たとき、飾りが間に入って隠すか。
+ * isLoose なら、形そのものではなく、形を囲む箱が間に入るだけで隠すことにする
+ */
+export function hidesPoint(eye: Vector3, point: Vector3, item: SceneryItem, shape: PickShape, isLoose: boolean): boolean {
+    const line = point.subtract(eye);
+    const length = line.length();
+    if (length === 0) return false;
+    const local = toLocal(new Ray(eye, line.scaleInPlace(1 / length), length), item);
+    return crossesBox(local, shape) && (isLoose || distanceToShape(local, shape) < Infinity);
+}
+
+/** ray が、その長さの内に、形を囲む箱を通るか。Ray.intersectsBoxMinMax は長さを見ないので、奥の箱にも当たってしまう */
+function crossesBox({ origin, direction, length }: Ray, { min, max }: PickShape): boolean {
+    let [enter, leave] = [0, length];
+    for (const axis of ["x", "y", "z"] as const) {
+        if (direction[axis] === 0) {
+            if (origin[axis] < min[axis] || origin[axis] > max[axis]) return false;
+            continue;
+        }
+        const [a, b] = [(min[axis] - origin[axis]) / direction[axis], (max[axis] - origin[axis]) / direction[axis]];
+        enter = Math.max(enter, Math.min(a, b));
+        leave = Math.min(leave, Math.max(a, b));
+    }
+    return enter <= leave;
+}
+
+/** 形に当たるまでの距離。ray の長さの内で当たらなければ Infinity */
+function distanceToShape(local: Ray, { corners, indices }: PickShape): number {
+    let nearest = Infinity;
+    for (let i = 0; i < indices.length; i += 3) {
+        const distance = local.intersectsTriangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]])?.distance ?? Infinity;
+        if (distance >= 0 && distance < nearest) nearest = distance;
+    }
+    return nearest;
 }
 
 /** ray を、飾りの向き・大きさ・場所を取り除いた座標に直す。向きの長さを倍率で割るので、距離は元の座標のまま測れる */
