@@ -4,6 +4,7 @@ import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
 import { parseRoomLimits, type RoomLimits } from "./RoomLimits";
+import { groundPlanRefusal, parseGroundPlan, parseGroundPlanAck, type GroundPlan, type GroundPlanReply } from "./GroundPlan";
 import { groundEditFailure, parseGroundEditReply, parseGroundPatch, parseGroundState, type GroundEditReply, type GroundPatch, type GroundState, type TilePosition } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseOthersVitals, parseVitals, type OthersVitals, type Vitals } from "./VitalsDisplay";
@@ -42,6 +43,7 @@ const OP_VITALS            = 25; // S→C     自分の HP と MP（{hp,mp}、�
 const OP_DIED              = 26; // S→C     HP が尽きた（{}、本人の全画面へ）
 const OP_GOLD_LOST         = 27; // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
 const OP_GROUND_PATCH      = 28; // S→C     地面の変わったタイル（{worldId,rev,tiles:[[x,z,番号,向き]]}、部屋の全員へ）
+const OP_GROUND_PLAN       = 30; // S→C     地面に敷く案（{id,cells:[[x,z,種類]],message,error?,clipped?}、頼んだ本人へ）
 const OP_VITALS_BARS       = 29; // S→C     ほかの人の頭の上に出す HP と MP（[{sid,hp,mp}]、hp 0 は倒れた、見えている人へ）
 
 
@@ -184,6 +186,8 @@ export class NakamaService {
     onZombies?: (worldId: number, zombies: ZombieState[]) => void;
     /** 部屋の地面の、変わったタイルが届いた */
     onGroundPatch?: (patch: GroundPatch) => void;
+    /** 文章で頼んだ、地面に敷く案が届いた (同じ人の別のタブが頼んだ案も届く) */
+    onGroundPlan?: (plan: GroundPlan) => void;
     /** sid の人がゾンビに魔法を撃った */
     onMagic?: (zombieId: string, sid: string) => void;
     onVitals?: (vitals: Vitals) => void;
@@ -319,6 +323,11 @@ export class NakamaService {
             const patch = parseGroundPatch(p);
             if (patch) this.onGroundPatch?.(patch);
             else console.warn("NakamaService: 地面の差分の形が違います:", p);
+        }},
+        [OP_GROUND_PLAN]: { name: "GROUND_PLAN", silent: true, fn: (p) => {
+            const plan = parseGroundPlan(p);
+            if (plan) this.onGroundPlan?.(plan);
+            else console.warn("NakamaService: 地面に敷く案の形が違います:", p);
         }},
         [OP_GOLD_LOST]: { name: "GOLD_LOST", silent: true, fn: (p) => {
             const msg = p as { uid: string; gold: number; lost: number };
@@ -1177,6 +1186,22 @@ export class NakamaService {
      */
     undoGroundTiles(worldId: number): Promise<GroundEditReply> {
         return this.editGround("undoGroundTiles", { worldId });
+    }
+
+    /**
+     * 指示の文から、地面に敷く案を AI に作ってもらう。tile は自分のいるタイル、dir は「前」の向き (4 方向のどれか)。
+     * 応答はすぐ返り、案は後から OP_GROUND_PLAN で届く (onGroundPlan)。地面は変わらない。断られたら、その理由を返す
+     */
+    async planGround(worldId: number, text: string, tile: TilePosition, dir: readonly [number, number]): Promise<GroundPlanReply> {
+        const _end = prof("NakamaService.planGround");
+        try {
+            if (!this.socket) return { ok: false, reason: "failed" };
+            const result = await this.socket.rpc("planGround", JSON.stringify({ worldId, text, tile: [tile.x, tile.z], dir }));
+            return parseGroundPlanAck(result?.payload ? JSON.parse(result.payload) : null);
+        } catch (e) {
+            console.warn("NakamaService.planGround:", e);
+            return { ok: false, reason: groundPlanRefusal(e) };
+        } finally { _end(); }
     }
 
     /** 地面を変える RPC を呼ぶ */

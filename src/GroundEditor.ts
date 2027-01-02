@@ -1,8 +1,9 @@
 import { Color3, MeshBuilder, StandardMaterial, type Mesh, type Scene } from "@babylonjs/core";
+import { GROUND_KIND_COLORS } from "./GroundPlanPreview";
 import { GROUND_FILL_MAX_TILES, type GroundKindName, type TilePosition } from "./GroundTiles";
 
-/** 敷く物ごとの、枠の色 */
-const CURSOR_COLORS: Record<GroundKindName, string> = { path: "#c8923c", river: "#3c9be0", erase: "#e0503c" };
+/** 敷く物ごとの、枠の色。AI の案の下見と同じ色にする */
+const CURSOR_COLORS = GROUND_KIND_COLORS;
 /** 四角が広すぎて敷けないときの、枠の色 */
 const TOO_LARGE_COLOR = "#303030";
 const CURSOR_ALPHA = 0.45;

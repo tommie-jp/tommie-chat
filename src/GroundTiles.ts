@@ -33,6 +33,8 @@ export interface GroundState {
     canEdit: boolean;
     /** 自分がこの部屋で、元に戻せる回数 (サーバーが覚えている分) */
     undoSteps: number;
+    /** 自分がこの部屋で、文章で敷く案を AI に頼めるか (サーバーが決める。機能が有効で、管理者か Google 連携済み) */
+    canPlan: boolean;
 }
 
 /** 部屋の全員に届く、変わったタイルだけの知らせ (OP_GROUND_PATCH) */
@@ -129,15 +131,16 @@ export function parseGroundTiles(data: unknown): GroundTiles {
     };
 }
 
-/** getGroundTiles RPC の応答から、タイルに加えて、番号の表・版・編集できるか・元に戻せる回数を取り出す */
+/** getGroundTiles RPC の応答から、タイルに加えて、番号の表・版・編集できるか・元に戻せる回数・AI に頼めるかを取り出す */
 export function parseGroundState(data: unknown): GroundState {
-    const { models, rev, canEdit, undo } = (data ?? {}) as Partial<Record<"models" | "rev" | "canEdit" | "undo", unknown>>;
+    const { models, rev, canEdit, undo, ai } = (data ?? {}) as Partial<Record<"models" | "rev" | "canEdit" | "undo" | "ai", unknown>>;
     return {
         ground: parseGroundTiles(data),
         models: Array.isArray(models) ? models : [],
         rev: Number.isSafeInteger(rev) ? rev as number : 0,
         canEdit: canEdit === true,
         undoSteps: countOf(undo) ?? 0,
+        canPlan: canEdit === true && ai === true,
     };
 }
 
@@ -170,6 +173,7 @@ export class GroundTileSystem {
     /** 読み込みが終わったら、もう 1 回取り直す (待たせた差分があふれたとき) */
     private needsReload = false;
     private canEditNow = false;
+    private canPlanNow = false;
 
     constructor(
         private readonly view: GroundTileViewLike,
@@ -179,6 +183,8 @@ export class GroundTileSystem {
         private readonly onCanEdit: (canEdit: boolean) => void = () => {},
         /** 地面を読み込むたびに、自分が元に戻せる回数を渡して呼ぶ (部屋を出たら 0) */
         private readonly onUndoSteps: (steps: number) => void = () => {},
+        /** 文章で敷く案を AI に頼めるかどうかが変わったら呼ぶ */
+        private readonly onCanPlan: (canPlan: boolean) => void = () => {},
     ) {}
 
     /** 今いる部屋の地面を、自分が編集できるか */
@@ -241,13 +247,15 @@ export class GroundTileSystem {
         this.waiting = [];
         this.needsReload = false;
         this.setCanEdit(false);
+        this.setCanPlan(false);
         this.onUndoSteps(0);
         this.view.set(NO_TILES);
     }
 
-    private accept({ ground, models, rev, canEdit, undoSteps }: GroundState): void {
+    private accept({ ground, models, rev, canEdit, undoSteps, canPlan }: GroundState): void {
         this.state = { tileSize: ground.tileSize, defaultTile: ground.defaultTile, models, rev, tiles: new Map(ground.tiles.map((tile) => [tileKey(tile), tile])) };
         this.setCanEdit(canEdit);
+        this.setCanPlan(canPlan);
         this.onUndoSteps(undoSteps);
         this.view.set(ground);
         const waiting = this.waiting.sort((a, b) => a.rev - b.rev);
@@ -292,5 +300,11 @@ export class GroundTileSystem {
         if (canEdit === this.canEditNow) return;
         this.canEditNow = canEdit;
         this.onCanEdit(canEdit);
+    }
+
+    private setCanPlan(canPlan: boolean): void {
+        if (canPlan === this.canPlanNow) return;
+        this.canPlanNow = canPlan;
+        this.onCanPlan(canPlan);
     }
 }

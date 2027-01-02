@@ -11,6 +11,7 @@ import { showToast, showCenterDialog, primeNotificationSound } from "./Toast";
 import { ROOM_SIZE_FALLBACK_MAX, ROOM_SIZE_MIN, roomCreateFailureText } from "./RoomLimits";
 import { recheckVersion } from "./VersionCheck";
 import { GroundEditUI } from "./GroundEditUI";
+import { GroundPlanUI } from "./GroundPlanUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import { playerRows } from "./DevInfo";
 import { SELF_AVATAR_ID } from "./AvatarStand";
@@ -2485,8 +2486,12 @@ export function setupHtmlUI(game: GameScene): void {
     };
     game.nakama.onZombies = (worldId, zombies) => game.zombieSystem.onStates(worldId, zombies);
     game.nakama.onGroundPatch = (patch) => game.groundTileSystem.applyPatch(patch);
-    const groundEditUI = new GroundEditUI(game.groundEditor);
+    const groundPlanUI = new GroundPlanUI(game.groundPlanner);
+    onLangChangeCallbacks.push(() => groundPlanUI.refresh());
+    const groundEditUI = new GroundEditUI(game.groundEditor, () => groundPlanUI.handleEscape());
     game.onGroundCanEdit = (canEdit) => groundEditUI.setCanEdit(canEdit);
+    game.onGroundCanPlan = (canPlan) => groundPlanUI.setCanPlan(canPlan);
+    game.nakama.onGroundPlan = (plan) => game.groundPlanner.receive(plan);
     game.nakama.onMagic = (zombieId, sid) => game.showMagic(zombieId, sid);
     game.nakama.onVitals = (vitals) => game.setVitals(vitals);
     game.nakama.onOthersVitals = (list) => {

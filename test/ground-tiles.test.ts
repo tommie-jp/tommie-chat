@@ -44,7 +44,7 @@ describe("parseGroundTiles", () => {
 describe("parseGroundState", () => {
     test("タイルに加えて、番号の表・版・編集できるかを取り出す", () => {
         const state = parseGroundState({ tileSize: 2, models, default: 1, tiles: [[0, -3, 2, 1]], rev: 1767290000123, canEdit: true });
-        expect(state).toEqual({ ground: road, models, rev: 1767290000123, canEdit: true, undoSteps: 0 });
+        expect(state).toEqual({ ground: road, models, rev: 1767290000123, canEdit: true, undoSteps: 0, canPlan: false });
         expect(parseGroundState({ tileSize: 2, models, default: 1, tiles: [], undo: 3 }).undoSteps).toBe(3);
     });
 
@@ -55,7 +55,7 @@ describe("parseGroundState", () => {
         for (const undo of ["3", 1.5, -1, null, true]) {
             expect(parseGroundState({ tileSize: 2, models, default: 1, tiles: [], undo }).undoSteps, JSON.stringify(undo)).toBe(0);
         }
-        expect(parseGroundState(null)).toEqual({ ground: empty, models: [], rev: 0, canEdit: false, undoSteps: 0 });
+        expect(parseGroundState(null)).toEqual({ ground: empty, models: [], rev: 0, canEdit: false, undoSteps: 0, canPlan: false });
     });
 });
 
@@ -79,15 +79,16 @@ describe("GroundTileSystem", () => {
     afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
     /** fetch が返す地面に、番号の表と版 (rev) を付けて渡す */
-    const setup = (fetch: (worldId: number) => Promise<GroundTiles | null>, rev: () => number = () => 0, canEdit = false, undoSteps: () => number = () => 0) => {
+    const setup = (fetch: (worldId: number) => Promise<GroundTiles | null>, rev: () => number = () => 0, canEdit = false, undoSteps: () => number = () => 0, canPlan = false) => {
         const view = { set: vi.fn(), patch: vi.fn() };
         const onCanEdit = vi.fn();
         const onUndoSteps = vi.fn();
+        const onCanPlan = vi.fn();
         const fetchTiles = vi.fn(async (worldId: number): Promise<GroundState | null> => {
             const ground = await fetch(worldId);
-            return ground && { ground, models, rev: rev(), canEdit, undoSteps: undoSteps() };
+            return ground && { ground, models, rev: rev(), canEdit, undoSteps: undoSteps(), canPlan };
         });
-        return { sys: new GroundTileSystem(view, fetchTiles, onCanEdit, onUndoSteps), view, fetchTiles, onCanEdit, onUndoSteps };
+        return { sys: new GroundTileSystem(view, fetchTiles, onCanEdit, onUndoSteps, onCanPlan), view, fetchTiles, onCanEdit, onUndoSteps, onCanPlan };
     };
 
     test("部屋のタイルを読み込んで敷く", async () => {
@@ -280,6 +281,23 @@ describe("GroundTileSystem", () => {
         });
     });
 
+    test("AI に頼めるかどうかが変わったら知らせる。部屋を出たら、頼めなくなる", async () => {
+        const { sys, onCanPlan } = setup(async () => road, () => 0, true, () => 0, true);
+        await sys.load(3);
+        await sys.load(3); // 変わらなければ、知らせない
+        expect(onCanPlan.mock.calls).toEqual([[true]]);
+        sys.clear();
+        expect(onCanPlan.mock.calls).toEqual([[true], [false]]);
+    });
+
+    test("AI に頼めるのは、編集できて、サーバーが ai を true にしたときだけ", () => {
+        const base = { tileSize: 2, models, default: 1, tiles: [] };
+        expect(parseGroundState({ ...base, canEdit: true, ai: true }).canPlan).toBe(true);
+        expect(parseGroundState({ ...base, canEdit: true }).canPlan).toBe(false);
+        expect(parseGroundState({ ...base, canEdit: true, ai: "true" }).canPlan).toBe(false);
+        expect(parseGroundState({ ...base, canEdit: false, ai: true }).canPlan).toBe(false);
+    });
+
     test("編集できるかどうかが変わったら知らせる", async () => {
         const { sys, onCanEdit } = setup(async () => road, () => 0, true);
         expect(sys.canEdit).toBe(false);
@@ -300,7 +318,7 @@ describe("GroundTileSystem の、元に戻せる回数", () => {
         let steps = 2;
         const view = { set: vi.fn(), patch: vi.fn() };
         const onUndoSteps = vi.fn();
-        const fetchTiles = async (): Promise<GroundState> => ({ ground: road, models, rev: 0, canEdit: true, undoSteps: steps });
+        const fetchTiles = async (): Promise<GroundState> => ({ ground: road, models, rev: 0, canEdit: true, undoSteps: steps, canPlan: false });
         const sys = new GroundTileSystem(view, fetchTiles, () => {}, onUndoSteps);
         await sys.load(3); // 入る前に、前の部屋の分を 0 にする
         steps = 0; // 取り直したら、サーバーが再起動していて、戻せる変更がなくなっていた

@@ -24,6 +24,9 @@ test.describe("スマホ", () => {
     await button.tap();
     await expect(bar).toBeVisible();
     await expect(button).toHaveAttribute("aria-pressed", "true");
+    // 文章で AI に頼む入力欄は、管理者と Google 連携済みの人にだけ出す (テストの利用者は端末認証だけ)
+    await expect(page.locator("#ground-plan-row")).toBeHidden();
+    await expect(page.locator("#ground-plan-status")).toBeHidden();
     await page.screenshot({ path: `test/ss/ground-edit-button-${testInfo.project.name}.png` });
 
     await button.tap();

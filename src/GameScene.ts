@@ -59,6 +59,9 @@ import { loadLeafTexture } from "./LeafTexture";
 import { isLeafColor, ITEMS_URL, KIT_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
 import { GroundEditor } from "./GroundEditor";
+import { planForward, type GroundPlanCell, type GroundPlanReply } from "./GroundPlan";
+import { GroundPlanPreview } from "./GroundPlanPreview";
+import { GroundPlanner } from "./GroundPlanner";
 import { GROUND_KIND, GroundTileSystem, groundEditMessage, type GroundEditReply, type GroundKindName, type TilePosition } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, isKitGrass, TILES_URL } from "./GroundTileView";
@@ -114,6 +117,8 @@ const GROUND_MARK_Y = 0.04;
 const BUILD_GRID_Y = 0.035;
 /** 地面の編集の枠の高さ。足元の印より上、足元の台の上面 (0.06) より下 */
 const GROUND_EDIT_Y = 0.045;
+/** AI の案の下見の高さ。編集の枠のすぐ上 */
+const GROUND_PLAN_Y = GROUND_EDIT_Y + 0.005;
 /** 左下の部屋名・座標と、右下のバージョン表示の間に空ける幅 */
 const COORD_DISPLAY_GAP_PX = 12;
 
@@ -285,6 +290,10 @@ export class GameScene {
     groundEditor!: GroundEditor;
     /** 今いる部屋の地面を、自分が編集できるかが変わったら呼ばれる */
     onGroundCanEdit?: (canEdit: boolean) => void;
+    /** 地面を文章で敷く案の進み具合 (AI に頼む・下見・敷く)。画面の操作は GroundPlanUI */
+    groundPlanner!: GroundPlanner;
+    /** 今いる部屋で、文章で敷く案を AI に頼めるかが変わったら呼ばれる */
+    onGroundCanPlan?: (canPlan: boolean) => void;
     zombieSystem!: ZombieSystem;
     /** 頭の上の HP と MP の棒 */
     vitalsBars!: VitalsBars;
@@ -928,6 +937,22 @@ export class GameScene {
         this.sendGroundEdit("undoGroundEdit", (worldId) => this.nakama.undoGroundTiles(worldId), true);
     }
 
+    /** AI の案のタイルを、地面に敷くよう、サーバーに頼む (1 枚ずつ敷くのと同じ RPC。元に戻せる) */
+    private layGroundPlan(cells: readonly GroundPlanCell[]): void {
+        this.sendGroundEdit("layGroundPlan", (worldId) => this.nakama.setGroundTiles(worldId, cells));
+    }
+
+    /**
+     * 指示の文を送って、地面に敷く案を AI に頼む。自分のいるタイルと、カメラの向きを添える。
+     * 指示の「前」は、アバターの向きではなく、画面の奥にする (見たままで頼める)
+     */
+    private requestGroundPlan(text: string): Promise<GroundPlanReply> {
+        const tile = this.groundEditor.tileAt(this.playerBox.position);
+        if (!tile) return Promise.resolve({ ok: false, reason: "failed" });
+        const toward = this.camera.target.subtract(this.camera.position);
+        return this.nakama.planGround(this.currentWorldId, text, tile, planForward(toward.x, toward.z));
+    }
+
     /** 地面を変える RPC を呼び、返事から、元に戻せるかどうかを覚える。変えられなかったら、理由を知らせる */
     private sendGroundEdit(name: string, send: (worldId: number) => Promise<GroundEditReply>, isUndo = false): void {
         const worldId = this.currentWorldId;
@@ -1130,6 +1155,17 @@ export class GameScene {
             (worldId) => this.nakama.getGroundTiles(worldId),
             (canEdit) => this.onGroundCanEdit?.(canEdit),
             (steps) => this.groundEditor?.setCanUndo(steps > 0),
+            (canPlan) => {
+                if (!canPlan) this.groundPlanner?.discard(); // 部屋を出たら、待っている案も下見もやめる
+                this.onGroundCanPlan?.(canPlan);
+            },
+        );
+        this.groundPlanner = new GroundPlanner(
+            (text) => this.requestGroundPlan(text),
+            (cells) => this.layGroundPlan(cells),
+            new GroundPlanPreview(this.scene, GROUND_PLAN_Y, () => this.groundTileSystem.tileSize),
+            undefined,
+            () => this.currentWorldId,
         );
         this.groundEditor = new GroundEditor(
             this.scene, GROUND_EDIT_Y, () => this.groundTileSystem.tileSize, () => this.currentWorldSize,
@@ -1139,6 +1175,7 @@ export class GameScene {
         );
         this.groundEditor.listen((kind) => {
             if (kind !== null && this.buildMode) this.exitBuildMode();
+            if (kind === null) this.groundPlanner.discard(); // 編集をやめたら、待っている案も下見もやめる
             this.buildGrid?.setVisible(this.isBuildMode || kind !== null); // タイル 1 枚 (4 マス) ごとの線が、敷く所の目安になる
             this.cloudSystem.setHidden(kind !== null); // 上から見下ろして敷くのに、雲が邪魔になる
             this.sceneFog.setHidden(kind !== null); // 遠くが霞むと、離れた所に敷いたタイルが見えない

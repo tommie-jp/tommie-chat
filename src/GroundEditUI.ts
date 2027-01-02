@@ -12,6 +12,7 @@ const FIRST_KIND: GroundKindName = "path";
  * 地面の編集の画面まわり。☰ の隣のボタンか、メニューの「地面の編集」で始め、上に出る帯で「道」「川」「消す」を選ぶ。
  * 帯の「四角」を押すと、1 枚ずつの代わりに、角を 2 回タップして四角でまとめて敷く。
  * 帯の「元に戻す」と Ctrl+Z (Mac は Cmd+Z) で、自分の直前の変更を 1 回ずつ戻す。
+ * 文章で AI に頼む入力欄は、同じ帯の中にあり、GroundPlanUI が受け持つ。
  * スマホではメニューを出さないので、ボタンだけで始める。
  * メニューの項目とボタンは、今いる部屋の地面を編集できる人にだけ出す (setCanEdit)
  */
@@ -24,7 +25,11 @@ export class GroundEditUI {
     private readonly areaButton = document.getElementById("ground-edit-area");
     private readonly undoButton = document.getElementById("ground-edit-undo") as HTMLButtonElement | null;
 
-    constructor(private readonly editor: GroundEditor) {
+    constructor(
+        private readonly editor: GroundEditor,
+        /** ESC を、編集をやめる前に、ほかの用 (AI の案をやめる) に使ったら true を返す */
+        handleEscapeFirst: () => boolean = () => false,
+    ) {
         for (const entry of [this.menuItem, this.entryButton]) {
             entry?.addEventListener("click", () => {
                 if (editor.isOn) editor.stop();
@@ -45,7 +50,7 @@ export class GroundEditUI {
         });
         window.addEventListener("keyup", (e) => {
             // 四角の角を決めた後なら、その角だけを取り消す。もう一度押すと、編集をやめる
-            if (e.key === "Escape" && !editor.cancelArea()) editor.stop();
+            if (e.key === "Escape" && !handleEscapeFirst() && !editor.cancelArea()) editor.stop();
         });
         editor.listen((kind) => this.show(kind));
         this.show(editor.currentKind);
