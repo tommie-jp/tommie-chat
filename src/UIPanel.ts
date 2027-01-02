@@ -2596,6 +2596,9 @@ export function setupHtmlUI(game: GameScene): void {
     };
     game.nakama.onDisplayName = (sessionId: string, displayName: string, nameColor?: string) => {
         console.log(`rcv onDisplayName sid=${sessionId.slice(0, 8)} displayName=${displayName} nc=${nameColor}`);
+        // アバターを変えたときに古い名前で名札を作り直さないよう、控えも新しくする
+        const cachedProfile = profileCache.get(sessionId);
+        if (cachedProfile) profileCache.set(sessionId, { ...cachedProfile, displayName });
         // アバターのnameTag更新
         const username = userMap.get(sessionId)?.username ?? sessionId.slice(0, 8);
         const lbl = resolveDisplayLabel(displayName, username, sessionId);
