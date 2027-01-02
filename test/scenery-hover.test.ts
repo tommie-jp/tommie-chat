@@ -12,7 +12,7 @@ describe("SceneryHover", () => {
     let scene: Scene;
     let anchor: TransformNode;
     let hover: SceneryHover;
-    const label = { show: vi.fn(), hide: vi.fn() };
+    const label = { show: vi.fn(), hide: vi.fn(), screenTop: null };
     const pick = vi.fn<() => SceneryHit | null>();
     beforeEach(() => {
         vi.resetAllMocks();

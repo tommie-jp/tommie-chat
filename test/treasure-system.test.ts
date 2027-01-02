@@ -8,7 +8,7 @@ const taken: TreasureClaim = { claimed: true, waitMs: 30000, restMs: 0, amount: 
 const mine = { amount: 70, isMine: true };
 const others = { amount: 30, isMine: false };
 
-const makeBox = () => ({ show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn(), showRest: vi.fn(), setNear: vi.fn(), showName: vi.fn(), isHovered: false });
+const makeBox = () => ({ show: vi.fn(), hide: vi.fn(), open: vi.fn(), refill: vi.fn(), showRest: vi.fn(), setNear: vi.fn(), showName: vi.fn(), isHovered: false, labelTop: null });
 
 function setup(fetched: Treasure | null | (() => Promise<Treasure[]>), result: TreasureClaim | null = taken) {
     const box = makeBox();

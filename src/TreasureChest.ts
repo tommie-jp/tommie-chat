@@ -34,6 +34,8 @@ export interface TreasureGain {
 export interface TreasureBoxView {
     /** マウスを載せて止めた */
     readonly isHovered: boolean;
+    /** 出している札の上の端の、画面での高さ (CSS px)。出していなければ null */
+    readonly labelTop: number | null;
     /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
     show(x: number, z: number, isEmpty: boolean, isRed: boolean): void;
     hide(): void;
@@ -103,6 +105,10 @@ export class TreasureChest {
 
     get isHovered(): boolean {
         return this.box.isHovered;
+    }
+
+    get labelTop(): number | null {
+        return this.box.labelTop;
     }
 
     get info(): TreasureInfo {

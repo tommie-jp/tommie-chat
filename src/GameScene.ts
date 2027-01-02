@@ -1091,7 +1091,10 @@ export class GameScene {
         // マウスの下にアバターがいる間は、名前を出すのを待っている間も、その後ろの物の名前を出さない
         const scenery = { pick: (ray: Ray) => this.avatarHover.isOverName ? null : this.scenerySystem.pick(ray) };
         this.sceneryHover = new SceneryHover(this.scene, scenery, createLabel, sceneryName);
-        new DevHoverInfo(this.scene, () => this.describeHovered());
+        new DevHoverInfo(
+            this.scene, () => this.describeHovered(),
+            () => this.avatarHover.labelTop ?? this.treasureSystem.hoveredLabelTop ?? this.sceneryHover.labelTop,
+        );
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
         const groundTileView = new GroundTileView(

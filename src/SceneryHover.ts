@@ -12,7 +12,7 @@ const MAX_LABEL_HEIGHT = 2.5;
 /** 景色の物にマウスを載せて止めるか、指で長押しすると、その名前を札で出す。札は 1 枚を使い回す */
 export class SceneryHover {
     private readonly anchor: TransformNode;
-    private readonly label: Pick<TreasureLabel, "show" | "hide">;
+    private readonly label: Pick<TreasureLabel, "show" | "hide" | "screenTop">;
     private readonly mouse: MouseOver;
     private nextPickAt = 0;
     private shown: SceneryItem | null = null;
@@ -21,7 +21,7 @@ export class SceneryHover {
     constructor(
         private readonly scene: Scene,
         private readonly scenery: { pick(ray: Ray): SceneryHit | null },
-        createLabel: (anchor: TransformNode) => Pick<TreasureLabel, "show" | "hide">,
+        createLabel: (anchor: TransformNode) => Pick<TreasureLabel, "show" | "hide" | "screenTop">,
         private readonly nameOf: (item: SceneryItem) => string,
     ) {
         this.anchor = new TransformNode("sceneryHoverAnchor", scene);
@@ -42,6 +42,11 @@ export class SceneryHover {
     /** 名前の札を出している */
     get isLabelShown(): boolean {
         return this.shown !== null;
+    }
+
+    /** 出している札の上の端の、画面での高さ (CSS px)。出していなければ null */
+    get labelTop(): number | null {
+        return this.label.screenTop;
     }
 
     private update(now: number): void {

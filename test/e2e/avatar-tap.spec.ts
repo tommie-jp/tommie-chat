@@ -9,13 +9,14 @@ import { expect, openAndLogin, test } from "./helpers";
 
 interface Point { x: number; y: number }
 interface Vector { x: number; y: number; z: number }
+interface LabelMesh { isEnabled(): boolean; getBoundingInfo(): { boundingBox: { vectorsWorld: Vector[] } } }
 interface GameWindow {
   game: {
     nakama: { selfSessionId: string | null };
     playerTextureUrl: string;
     targetPosition: Vector | null;
     spriteAvatarSystem: { bodyOf(id: string): { center: Vector; width: number; height: number } | null };
-    scene: { getTransformNodeByName(name: string): { getChildMeshes(): { isEnabled(): boolean }[] } | null };
+    scene: { getTransformNodeByName(name: string): { getChildMeshes(): LabelMesh[] } | null };
     camera: { getTransformationMatrix(): { m: ArrayLike<number> } };
   };
 }
@@ -60,6 +61,19 @@ async function touchDown(page: Page, at: Point): Promise<() => Promise<void>> {
 /** アバターの名前の札が出ているか */
 const isNameShown = (page: Page): Promise<boolean> => page.evaluate(() =>
   (window as unknown as GameWindow).game.scene.getTransformNodeByName("avatarHoverAnchor")!.getChildMeshes().some((mesh) => mesh.isEnabled()));
+/** アバターの名前の札の、画面での上下の端 */
+const nameLabelOnScreen = (page: Page): Promise<{ top: number; bottom: number }> => page.evaluate(() => {
+  const { game } = window as unknown as GameWindow;
+  const plane = game.scene.getTransformNodeByName("avatarHoverAnchor")!.getChildMeshes().find((mesh) => mesh.isEnabled())!;
+  const rect = document.getElementById("renderCanvas")!.getBoundingClientRect();
+  const m = game.camera.getTransformationMatrix().m;
+  const yOf = ({ x, y, z }: Vector): number => {
+    const along = (i: number): number => x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i];
+    return rect.top + (1 - along(1) / along(3)) / 2 * rect.height;
+  };
+  const ys = plane.getBoundingInfo().boundingBox.vectorsWorld.map(yOf);
+  return { top: Math.min(...ys), bottom: Math.max(...ys) };
+});
 const isWalking = (page: Page): Promise<boolean> =>
   page.evaluate(() => (window as unknown as GameWindow).game.targetPosition !== null);
 const avatarUrl = (page: Page): Promise<string> =>
@@ -233,8 +247,11 @@ test.describe("スマホ", () => {
       const liftAgain = await touchDown(page, other);
       await expect(info).toContainText(`SessionID: ${otherId}`);
       const box = (await info.boundingBox())!;
-      // 指の上。行が多くて入り切らなければ、画面の上の端
-      expect(box.y === 0 || box.y + box.height < other.y).toBe(true);
+      const label = await nameLabelOnScreen(page);
+      // 名前の札の上。行が多くて入り切らなければ、指の下。どちらでも、札と指には重ねない
+      const isAboveLabel = box.y + box.height <= label.top;
+      const isBelowFinger = box.y > other.y;
+      expect(isAboveLabel || isBelowFinger).toBe(true);
       await page.screenshot({ path: "test/ss/dev-hold-mobile.png" });
       await liftAgain();
       await expect(selected).toHaveCount(0);

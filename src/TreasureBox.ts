@@ -82,6 +82,11 @@ export class TreasureBox implements TreasureBoxView {
         scene.onBeforeRenderObservable.add(() => this.updateHover(performance.now()));
     }
 
+    /** 出している札の上の端の、画面での高さ (CSS px)。出していなければ null */
+    get labelTop(): number | null {
+        return this.label?.screenTop ?? null;
+    }
+
     /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
     show(x: number, z: number, isEmpty: boolean, isRed: boolean): void {
         this.resetLabel();

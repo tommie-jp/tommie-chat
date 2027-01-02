@@ -29,6 +29,12 @@ export function isTapOnBillboard(scene: Scene, { center, width, height }: Billbo
 
 /** 画面に映った center から、タップした所までのずれ (CSS px) と、そこでの 1 マスの大きさ。カメラの後ろなら null */
 function pointerOffset(scene: Scene, center: Vector3): { x: number; y: number; pxPerUnit: number } | null {
+    const at = screenPoint(scene, center);
+    return at && { x: scene.pointerX - at.x, y: scene.pointerY - at.y, pxPerUnit: at.pxPerUnit };
+}
+
+/** center が画面のどこに映るか (CSS px。scene.pointerX と同じ測り方) と、そこでの 1 マスの大きさ。カメラの後ろなら null */
+export function screenPoint(scene: Scene, center: Vector3): { x: number; y: number; pxPerUnit: number } | null {
     const camera = scene.activeCamera;
     if (!camera) return null;
     const engine = scene.getEngine();
@@ -39,7 +45,7 @@ function pointerOffset(scene: Scene, center: Vector3): { x: number; y: number; p
     const onScreen = Vector3.Project(center, Matrix.IdentityReadOnly, camera.getTransformationMatrix(), viewport);
     if (onScreen.z < 0 || onScreen.z > 1) return null; // カメラの後ろ
     const pxPerUnit = height / 2 / Math.tan(camera.fov / 2) / Vector3.Distance(camera.globalPosition, center);
-    return { x: scene.pointerX - onScreen.x, y: scene.pointerY - onScreen.y, pxPerUnit };
+    return { x: onScreen.x, y: onScreen.y, pxPerUnit };
 }
 
 /** 箱へ歩くときの行き先。箱に重ならないよう、from の側の隣のマス。もう隣にいれば from のまま */

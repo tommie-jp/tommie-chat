@@ -1,4 +1,5 @@
 import { Color3, DynamicTexture, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
+import { screenPoint } from "./TapTarget";
 
 const TEX_WIDTH = 480;
 const TEX_HEIGHT = 72;
@@ -86,6 +87,13 @@ export class TreasureLabel {
 
     hide(): void {
         this.plane.setEnabled(false);
+    }
+
+    /** 札の上の端が、画面のどの高さにあるか (CSS px。scene.pointerY と同じ測り方)。出していないか、カメラの後ろなら null */
+    get screenTop(): number | null {
+        if (!this.plane.isEnabled()) return null;
+        const center = screenPoint(this.plane.getScene(), this.plane.getAbsolutePosition());
+        return center && center.y - TEX_HEIGHT * PX_TO_WORLD * this.plane.scaling.y / 2 * center.pxPerUnit;
     }
 
     private fitScale(scene: Scene): void {

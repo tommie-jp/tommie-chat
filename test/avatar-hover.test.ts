@@ -19,7 +19,7 @@ describe("AvatarHover", () => {
         bodyOf: () => ({ center: new Vector3(-3, 1, 10), width: 1, height: 2 }),
         nameTagOf: () => ({ text: "NPC", y: 2 }),
     };
-    const label = { show: vi.fn(), hide: vi.fn() };
+    const label = { show: vi.fn(), hide: vi.fn(), screenTop: null };
     beforeEach(() => {
         vi.resetAllMocks();
         sight = Infinity;

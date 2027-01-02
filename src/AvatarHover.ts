@@ -17,7 +17,7 @@ export interface HoverAvatars {
 /** アバターにマウスを載せて止めるか、指で長押しすると、遠くでも読める大きさの札で名前を出す。自分は赤、ほかは青。札は 1 枚を使い回す */
 export class AvatarHover {
     private readonly anchor: TransformNode;
-    private readonly label: Pick<TreasureLabel, "show" | "hide">;
+    private readonly label: Pick<TreasureLabel, "show" | "hide" | "screenTop">;
     private readonly mouse: MouseOver;
     private nextPickAt = 0;
     /** マウスの下のアバター。名前は、しばらく止まってから出す */
@@ -31,7 +31,7 @@ export class AvatarHover {
         private readonly sources: readonly HoverAvatars[],
         /** マウスの先で、向こうを隠す物までの距離。maxDistance までになければ Infinity */
         private readonly sightDistance: (maxDistance: number) => number,
-        createLabel: (anchor: TransformNode) => Pick<TreasureLabel, "show" | "hide">,
+        createLabel: (anchor: TransformNode) => Pick<TreasureLabel, "show" | "hide" | "screenTop">,
     ) {
         this.anchor = new TransformNode("avatarHoverAnchor", scene);
         this.label = createLabel(this.anchor);
@@ -56,6 +56,11 @@ export class AvatarHover {
     /** 名前の札を出している */
     get isLabelShown(): boolean {
         return this.shownText !== "";
+    }
+
+    /** 出している札の上の端の、画面での高さ (CSS px)。出していなければ null */
+    get labelTop(): number | null {
+        return this.label.screenTop;
     }
 
     private update(now: number): void {

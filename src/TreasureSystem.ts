@@ -86,6 +86,11 @@ export class TreasureSystem {
         return this.chests.find((chest) => chest.isHovered)?.info ?? null;
     }
 
+    /** その箱の札の上の端の、画面での高さ (CSS px)。なければ null */
+    get hoveredLabelTop(): number | null {
+        return this.chests.find((chest) => chest.isHovered)?.labelTop ?? null;
+    }
+
     /** 毎フレーム呼ぶ。宝に近づいたら取る */
     update(playerX: number, playerZ: number): void {
         for (const chest of this.chests) chest.update(playerX, playerZ);

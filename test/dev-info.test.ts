@@ -87,8 +87,18 @@ describe("指の長押しのときの置き場所", () => {
         expect(placeCentered(390, 100, 400)).toBe(300);
     });
 
-    it("指で隠れないよう上に置き、入り切らなければ画面の上の端に寄せる", () => {
-        expect(placeAbove(300, 80)).toBe(172);
-        expect(placeAbove(100, 80)).toBe(0);
+    it("指で隠れないよう、指の上に置く", () => {
+        expect(placeAbove(300, 80, 600, null)).toBe(172);
+    });
+
+    it("名前の札が出ていれば、札に重ねず、その上に置く", () => {
+        expect(placeAbove(300, 80, 600, 200)).toBe(112);
+        expect(placeAbove(300, 80, 600, 290)).toBe(172); // 札が指のすぐ上なら、指からの間を保つ
+    });
+
+    it("上に入り切らなければ、札にも指にも重ねず、指の下に置く", () => {
+        expect(placeAbove(100, 80, 600, null)).toBe(148);
+        expect(placeAbove(300, 230, 600, 200)).toBe(348);
+        expect(placeAbove(500, 230, 600, 200)).toBe(370); // 下にも入り切らなければ、画面の下の端に寄せる
     });
 });
