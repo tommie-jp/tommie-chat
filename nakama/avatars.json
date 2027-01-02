@@ -942,5 +942,26 @@
     "png_paths": [
       "./avatars/051-pipoya-christmas/*.png"
     ]
+  },
+  {
+    "no": "055",
+    "enable": true,
+    "title": "ぴぽや倉庫 ぴぽや32×32 出力画像＋α",
+    "author": "ぴぽや (Pipoya)",
+    "author_url": "https://pipoya.net/",
+    "site_url": "https://pipoya.net/sozai/assets/charachip/character-chip-2/",
+    "terms_url": "https://pipoya.net/sozai/terms-of-use/",
+    "license": "ぴぽや倉庫 無料素材利用規約 (https://pipoya.net/sozai/terms-of-use/) / 商用利用可・改変可・著作権表記不要。無償での再配布は条件つきで可（規約を添える）。素材データの販売は禁止。",
+    "credit": "ぴぽや https://pipoya.net/",
+    "commercial_use": true,
+    "modification": true,
+    "redistribution": true,
+    "credit_required": false,
+    "size": "32x32",
+    "total": 203,
+    "note": "ぴぽやキャラチップ32出力素材.zip（295 枚）から、001・012・044・046 と同じ絵の 81 枚と、次の 11 枚を除いた 203 枚。除外: 影2・素体・女 下着・男 下着（アバターに向かない）、会社員男1・メイド1・ゴブリンキング・パンプキンメイド・闇神官・骸骨戦士2・魔王（背景の透過処理で黒い部分が欠ける）。フォルダーを 1 つにまとめ、ファイル名は「種類_元の名前」に変えた。",
+    "png_paths": [
+      "./avatars/055-pipoya-output32/*.png"
+    ]
   }
 ]
