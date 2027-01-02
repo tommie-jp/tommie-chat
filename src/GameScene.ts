@@ -24,6 +24,7 @@ import { loadAllChunks, saveChunks, ChunkRecord } from "./ChunkDB";
 import { CHUNK_SIZE, CHUNK_COUNT } from "./WorldConstants";
 import { BuildGrid } from "./BuildGrid";
 import { CloudSystem } from "./CloudSystem";
+import { SceneFog } from "./SceneFog";
 import { AvatarSystem } from "./AvatarSystem";
 import { SpriteAvatarSystem } from "./SpriteAvatarSystem";
 import { NPCSystem } from "./NPCSystem";
@@ -249,6 +250,8 @@ export class GameScene {
     avatarSystem!: AvatarSystem;
     spriteAvatarSystem!: SpriteAvatarSystem;
     cloudSystem!: CloudSystem;
+    /** フォグの入り切り。地面の編集中は、設定を変えずに消す */
+    sceneFog!: SceneFog;
     npcSystem!: NPCSystem;
     aiNpcSystem!: AiNpcSystem;
     treasureSystem!: TreasureSystem;
@@ -391,7 +394,7 @@ export class GameScene {
         this.scene.clearColor = new Color4(skyColor.r, skyColor.g, skyColor.b, 1.0);
         this.scene.ambientColor = new Color3(0.65, 0.65, 0.75);
 
-        this.scene.fogMode = Scene.FOGMODE_LINEAR;
+        this.sceneFog = new SceneFog(this.scene);
         this.scene.fogColor = skyColor;
         this.scene.fogStart = 30.0;
         this.scene.fogEnd = this.camera.maxZ;
@@ -1040,6 +1043,7 @@ export class GameScene {
             if (kind !== null && this.buildMode) this.exitBuildMode();
             this.buildGrid?.setVisible(this.isBuildMode || kind !== null); // タイル 1 枚 (4 マス) ごとの線が、敷く所の目安になる
             this.cloudSystem.setHidden(kind !== null); // 上から見下ろして敷くのに、雲が邪魔になる
+            this.sceneFog.setHidden(kind !== null); // 遠くが霞むと、離れた所に敷いたタイルが見えない
             if (kind !== null) {
                 this.hoverMarker.isVisible = false;
                 this.previewBlock.isVisible = false;

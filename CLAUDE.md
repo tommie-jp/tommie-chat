@@ -46,6 +46,7 @@ bash nakama/doVersionUp.sh [X.Y.Z]   # public/js/app-init.js と package.json �
 | `NPCSystem.ts`          | NPC アバター（自動歩行・自動チャット）                                  |
 | `AiNpcSystem.ts`        | AI の NPC の表示（位置はサーバーが決める）                              |
 | `CloudSystem.ts`        | 空の雲メッシュ                                                          |
+| `SceneFog.ts`           | フォグの入り切り（地面の編集中は消す）                                  |
 | `Minimap.ts`            | 2Dミニマップ（DynamicTextureでチャンク表示）                            |
 | `ChunkDB.ts`            | IndexedDB chunk cache                                                   |
 | `WorldConstants.ts`     | `CHUNK_SIZE=16`, `CHUNK_COUNT=64`, `WORLD_SIZE=1024`                    |

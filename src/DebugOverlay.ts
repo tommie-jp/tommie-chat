@@ -1,5 +1,5 @@
 import type { GameScene } from "./GameScene";
-import { Scene, Color3, Color4, Vector3, SceneInstrumentation, EngineInstrumentation } from "@babylonjs/core";
+import { Color3, Color4, Vector3, SceneInstrumentation, EngineInstrumentation } from "@babylonjs/core";
 import { CHUNK_SIZE } from "./WorldConstants";
 import { profSetEnabled, profReset } from "./Profiler";
 import { t } from "./i18n";
@@ -1459,15 +1459,15 @@ export function setupDebugOverlay(game: GameScene): void {
         let isFogEnabled = true;
         if (dbgGetCookie("dbgFog") === "0") {
             isFogEnabled = false;
-            game.scene.fogMode = Scene.FOGMODE_NONE;
+            game.sceneFog.setEnabled(false);
             fogBtn.innerText = "Off"; fogBtn.classList.add("off");
         }
         markNonDefault(fogBtn, "On", fogBtn.innerText, () => {
-            isFogEnabled = true; game.scene.fogMode = Scene.FOGMODE_LINEAR; fogBtn.innerText = "On"; fogBtn.classList.remove("off"); dbgSetCookie("dbgFog", "1"); markNonDefault(fogBtn, "On", "On");
+            isFogEnabled = true; game.sceneFog.setEnabled(true); fogBtn.innerText = "On"; fogBtn.classList.remove("off"); dbgSetCookie("dbgFog", "1"); markNonDefault(fogBtn, "On", "On");
         });
         fogBtn.addEventListener("click", () => {
             isFogEnabled = !isFogEnabled;
-            game.scene.fogMode = isFogEnabled ? Scene.FOGMODE_LINEAR : Scene.FOGMODE_NONE;
+            game.sceneFog.setEnabled(isFogEnabled); // 地面の編集中は、設定だけが変わり、編集をやめた時に効く
             fogBtn.innerText = isFogEnabled ? "On" : "Off";
             if (isFogEnabled) fogBtn.classList.remove("off");
             else fogBtn.classList.add("off");
