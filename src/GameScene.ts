@@ -50,7 +50,7 @@ import { loadLeafTexture } from "./LeafTexture";
 import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
 import { GroundEditor } from "./GroundEditor";
-import { GROUND_KIND, GroundTileSystem, type GroundEditResult, type GroundKindName, type TilePosition } from "./GroundTiles";
+import { GROUND_KIND, GroundTileSystem, groundEditMessage, type GroundEditReply, type GroundKindName, type TilePosition } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
 import { GroundTileView, TILES_URL } from "./GroundTileView";
 import { setThinInstanceCount } from "./ThinInstanceCount";
@@ -852,22 +852,30 @@ export class GameScene {
 
     /** タイル (x, z) を kind に変えるよう、サーバーに頼む。変わったタイルは、部屋の全員に差分で届く (自分にも) */
     private placeGroundTile(x: number, z: number, kind: GroundKindName): void {
-        this.nakama.setGroundTiles(this.currentWorldId, [[x, z, GROUND_KIND[kind]]])
-            .then((result) => this.showGroundEditResult(result))
-            .catch((e) => console.warn("GameScene.placeGroundTile:", e));
+        this.sendGroundEdit("placeGroundTile", (worldId) => this.nakama.setGroundTiles(worldId, [[x, z, GROUND_KIND[kind]]]));
     }
 
     /** from と to を角にした四角の全部を kind に変えるよう、サーバーに頼む */
     private fillGroundTiles(from: TilePosition, to: TilePosition, kind: GroundKindName): void {
-        this.nakama.fillGroundTiles(this.currentWorldId, from, to, GROUND_KIND[kind])
-            .then((result) => this.showGroundEditResult(result))
-            .catch((e) => console.warn("GameScene.fillGroundTiles:", e));
+        this.sendGroundEdit("fillGroundTiles", (worldId) => this.nakama.fillGroundTiles(worldId, from, to, GROUND_KIND[kind]));
     }
 
-    /** 地面を変えられなかったら、理由を知らせる */
-    private showGroundEditResult(result: GroundEditResult): void {
-        if (result === "full") showToast({ text: t("ground.edit_full") });
-        else if (result === "failed") showToast({ text: t("ground.edit_failed") });
+    /** 自分がこの部屋で最後にした地面の変更を、1 回分だけ元に戻すよう、サーバーに頼む */
+    private undoGroundEdit(): void {
+        this.sendGroundEdit("undoGroundEdit", (worldId) => this.nakama.undoGroundTiles(worldId), true);
+    }
+
+    /** 地面を変える RPC を呼び、返事から、元に戻せるかどうかを覚える。変えられなかったら、理由を知らせる */
+    private sendGroundEdit(name: string, send: (worldId: number) => Promise<GroundEditReply>, isUndo = false): void {
+        const worldId = this.currentWorldId;
+        send(worldId)
+            .then((reply) => {
+                // 返事を待つ間に部屋を移ったら、前の部屋の回数は使わない
+                if (reply.undoSteps !== null && worldId === this.currentWorldId) this.groundEditor.setCanUndo(reply.undoSteps > 0);
+                const message = groundEditMessage(reply, isUndo);
+                if (message) showToast({ text: t(message) });
+            })
+            .catch((e) => console.warn(`GameScene.${name}:`, e));
     }
 
     /** 地面メッシュを現在のワールドサイズで再作成 */
@@ -1008,11 +1016,13 @@ export class GameScene {
             ),
             (worldId) => this.nakama.getGroundTiles(worldId),
             (canEdit) => this.onGroundCanEdit?.(canEdit),
+            (steps) => this.groundEditor?.setCanUndo(steps > 0),
         );
         this.groundEditor = new GroundEditor(
             this.scene, GROUND_EDIT_Y, () => this.groundTileSystem.tileSize, () => this.currentWorldSize,
             (x, z, kind) => this.placeGroundTile(x, z, kind),
             (from, to, kind) => this.fillGroundTiles(from, to, kind),
+            () => this.undoGroundEdit(),
         );
         this.groundEditor.listen((kind) => {
             if (kind !== null && this.buildMode) this.exitBuildMode();

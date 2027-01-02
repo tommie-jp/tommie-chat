@@ -70,7 +70,7 @@ func TestGroundFill_FillsRectangle(t *testing.T) {
 	}
 
 	// 同じ四角をもう一度敷いても、何も変わらず、知らせも送らない
-	if out, err := fillGround(nk, groundOwner, w.ID, [2]int{-1, -1}, [2]int{2, 1}, groundKindRiver); err != nil || out != `{"changed":0}` {
+	if out, err := fillGround(nk, groundOwner, w.ID, [2]int{-1, -1}, [2]int{2, 1}, groundKindRiver); err != nil || out != `{"changed":0,"undo":1}` {
 		t.Errorf("同じ四角 = %s, %v, want changed 0", out, err)
 	}
 	if len(nk.signals) != 1 {

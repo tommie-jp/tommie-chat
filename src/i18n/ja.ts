@@ -157,6 +157,8 @@ export const ja = {
     "ground.kind_erase": "消す",
     "ground.edit_close": "編集をやめる",
     "ground.area": "四角で敷く（角を 2 回タップ）",
+    "ground.undo": "元に戻す（Ctrl+Z）",
+    "ground.undo_none": "元に戻せる変更がありません。",
     "ground.edit_failed": "地面を変えられませんでした。",
     "ground.edit_full": "この部屋に敷ける枚数を超えます。",
     "room.create_user_limit": "作れる部屋は {n} 個までです。使っていない部屋を消してください。",

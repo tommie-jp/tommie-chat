@@ -4,7 +4,7 @@ import { parseNpcList, type AiNpc } from "./AiNpcSystem";
 import { parseGold } from "./GoldDisplay";
 import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim } from "./TreasureSystem";
 import { parseRoomLimits, type RoomLimits } from "./RoomLimits";
-import { groundEditFailure, parseGroundPatch, parseGroundState, type GroundEditResult, type GroundPatch, type GroundState, type TilePosition } from "./GroundTiles";
+import { groundEditFailure, parseGroundEditReply, parseGroundPatch, parseGroundState, type GroundEditReply, type GroundPatch, type GroundState, type TilePosition } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
 import { parseVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
@@ -1155,7 +1155,7 @@ export class NakamaService {
      * 部屋の地面を変える。cells は [x, z, 種類] (種類は GROUND_KIND) で、1 回に 128 枚まで。
      * 変わったタイルは、部屋の全員に OP_GROUND_PATCH で届く (自分にも)。断られたら、その理由を返す
      */
-    setGroundTiles(worldId: number, cells: readonly (readonly [number, number, number])[]): Promise<GroundEditResult> {
+    setGroundTiles(worldId: number, cells: readonly (readonly [number, number, number])[]): Promise<GroundEditReply> {
         return this.editGround("setGroundTiles", { worldId, cells });
     }
 
@@ -1163,20 +1163,28 @@ export class NakamaService {
      * from と to を角にした四角の全部を、kind (GROUND_KIND) に変える。1 回に GROUND_FILL_MAX_TILES 枚まで。
      * 変わったタイルは、setGroundTiles と同じく OP_GROUND_PATCH で届く。断られたら、その理由を返す
      */
-    fillGroundTiles(worldId: number, from: TilePosition, to: TilePosition, kind: number): Promise<GroundEditResult> {
+    fillGroundTiles(worldId: number, from: TilePosition, to: TilePosition, kind: number): Promise<GroundEditReply> {
         return this.editGround("fillGroundTiles", { worldId, from: [from.x, from.z], to: [to.x, to.z], kind });
     }
 
+    /**
+     * 自分がこの部屋で最後にした地面の変更を、1 回分だけ元に戻す。ほかの人が後から変えた所は、そのまま残る。
+     * 戻ったタイルは、setGroundTiles と同じく OP_GROUND_PATCH で届く。戻す変更がなければ、changed が 0 になる
+     */
+    undoGroundTiles(worldId: number): Promise<GroundEditReply> {
+        return this.editGround("undoGroundTiles", { worldId });
+    }
+
     /** 地面を変える RPC を呼ぶ */
-    private async editGround(name: "setGroundTiles" | "fillGroundTiles", payload: object): Promise<GroundEditResult> {
+    private async editGround(name: "setGroundTiles" | "fillGroundTiles" | "undoGroundTiles", payload: object): Promise<GroundEditReply> {
         const _end = prof(`NakamaService.${name}`);
         try {
-            if (!this.socket) return "failed";
-            await this.socket.rpc(name, JSON.stringify(payload));
-            return "ok";
+            if (!this.socket) return { result: "failed", changed: 0, undoSteps: null };
+            const result = await this.socket.rpc(name, JSON.stringify(payload));
+            return parseGroundEditReply(result?.payload ? JSON.parse(result.payload) : null);
         } catch (e) {
             console.warn(`NakamaService.${name}:`, e);
-            return groundEditFailure(e);
+            return { result: groundEditFailure(e), changed: 0, undoSteps: null };
         } finally { _end(); }
     }
 

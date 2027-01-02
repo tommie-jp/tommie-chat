@@ -11,6 +11,7 @@ const CURSOR_ALPHA = 0.45;
  * 地面の編集モード。道・川・消すのどれかを選んでいる間、マウスの下のタイルに枠を出し、タップした所を変える。
  * 1 枚ずつ敷くほかに、向かい合う角を 2 回タップして、四角でまとめて敷ける (setAreaMode)。
  * ドラッグを使わないので、視点を回す操作とぶつからず、タッチの画面でも同じ操作になる。
+ * 敷いた分は、新しい変更から 1 回ずつ元に戻せる (undo)。戻せる変更を覚えているのはサーバーで、ここは、あるかどうかだけを持つ。
  * 実際に変えるのはサーバーで、変わったタイルは差分 (GroundPatch) で届く。ここでは地面を書き換えない
  */
 export class GroundEditor {
@@ -20,6 +21,8 @@ export class GroundEditor {
     private anchor: TilePosition | null = null;
     /** 今出している枠が、広すぎて敷けない四角か */
     private isTooLargeShown = false;
+    /** 元に戻せる変更があるか */
+    private isUndoable = false;
     private cursor: Mesh | null = null;
     private material: StandardMaterial | null = null;
     private readonly listeners: ((kind: GroundKindName | null) => void)[] = [];
@@ -36,9 +39,11 @@ export class GroundEditor {
         private readonly place: (x: number, z: number, kind: GroundKindName) => void,
         /** from と to を角にした四角の全部を kind に変えるよう、サーバーに頼む */
         private readonly fill: (from: TilePosition, to: TilePosition, kind: GroundKindName) => void = () => {},
+        /** 自分の直前の変更を元に戻すよう、サーバーに頼む */
+        private readonly undoLast: () => void = () => {},
     ) {}
 
-    /** 選んでいる種類か、四角で敷くかどうかが変わったら fn を呼ぶ (null は編集の終わり) */
+    /** 選んでいる種類・四角で敷くかどうか・元に戻せるかどうかが変わったら fn を呼ぶ (null は編集の終わり) */
     listen(fn: (kind: GroundKindName | null) => void): void {
         this.listeners.push(fn);
     }
@@ -59,6 +64,24 @@ export class GroundEditor {
     /** 四角の 1 つ目の角。決める前は null */
     get areaAnchor(): TilePosition | null {
         return this.anchor;
+    }
+
+    /** 元に戻せる変更があるか (サーバーが答えた結果) */
+    get canUndo(): boolean {
+        return this.isUndoable;
+    }
+
+    /** 元に戻せる変更があるかどうかが分かった。編集していない間も覚えておく */
+    setCanUndo(canUndo: boolean): void {
+        if (canUndo === this.isUndoable) return;
+        this.isUndoable = canUndo;
+        this.notify();
+    }
+
+    /** 自分の直前の変更を元に戻すよう頼む。編集していない間と、戻せる変更がない間は何もしない */
+    undo(): void {
+        if (this.kind === null || !this.isUndoable) return;
+        this.undoLast();
     }
 
     /** kind を選んで編集を始める (編集中なら、選び直す)。決めてある角は残す */

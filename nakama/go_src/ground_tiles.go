@@ -151,7 +151,8 @@ func groundLineCells(lines [][4]int) map[[2]int]bool {
 
 // rpcGetGroundTiles は、部屋の地面に敷くタイルを返す。payload: {"worldId": N}
 // 応答: {"tileSize": マス, "models": 番号 → モデルの名前, "default": 何も敷いていない所の番号, "tiles": [[x, z, 番号, 向き], ...],
-// "rev": 地面の版 (この後に届く opGroundPatch と比べる), "canEdit": 呼んだ人が編集できるか}
+// "rev": 地面の版 (この後に届く opGroundPatch と比べる), "canEdit": 呼んだ人が編集できるか,
+// "undo": 呼んだ人が元に戻せる回数 (undoGroundTiles)}
 func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
 	defer prof("rpcGetGroundTiles")()
 	var req struct {
@@ -182,9 +183,13 @@ func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 		tiles[i] = [4]int{tile.X, tile.Z, tile.Model, tile.Rot}
 	}
 	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
+	canEdit, undo := canEditGround(ctx, nk, w, uid), 0
+	if canEdit {
+		undo = w.ground.undoSteps(uid)
+	}
 	out, err := json.Marshal(map[string]any{
 		"tileSize": groundTileSize, "models": groundTileModels, "default": slices.Index(groundTileModels, groundDefaultModel), "tiles": tiles,
-		"rev": rev, "canEdit": canEditGround(ctx, nk, w, uid),
+		"rev": rev, "canEdit": canEdit, "undo": undo,
 	})
 	if err != nil {
 		return "", fmt.Errorf("marshal ground tiles: %w", err)

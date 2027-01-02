@@ -229,7 +229,7 @@ func TestGroundEdit_NoChangeNoPatch(t *testing.T) {
 
 	for _, cell := range [][3]int{{2, 2, groundKindPath}, {5, 5, groundKindNone}} {
 		out, err := setGround(nk, groundOwner, w.ID, cell)
-		if err != nil || out != `{"changed":0}` {
+		if err != nil || out != `{"changed":0,"undo":1}` {
 			t.Errorf("setGroundTiles(%v) = %s, %v, want changed 0", cell, out, err)
 		}
 	}

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { GroundTileSystem, groundEditFailure, parseGroundPatch, parseGroundState, parseGroundTiles, type GroundPatch, type GroundState, type GroundTiles } from "../src/GroundTiles";
+import {
+    GroundTileSystem, groundEditFailure, groundEditMessage, parseGroundEditReply, parseGroundPatch, parseGroundState, parseGroundTiles,
+    type GroundPatch, type GroundState, type GroundTiles,
+} from "../src/GroundTiles";
 
 const models = ["", "tile_grass", "tile_pathStraight", "tile_riverOpen"];
 const road: GroundTiles = { tileSize: 2, defaultTile: "tile_grass", tiles: [{ x: 0, z: -3, model: "tile_pathStraight", rot: 1 }] };
@@ -41,14 +44,18 @@ describe("parseGroundTiles", () => {
 describe("parseGroundState", () => {
     test("タイルに加えて、番号の表・版・編集できるかを取り出す", () => {
         const state = parseGroundState({ tileSize: 2, models, default: 1, tiles: [[0, -3, 2, 1]], rev: 1767290000123, canEdit: true });
-        expect(state).toEqual({ ground: road, models, rev: 1767290000123, canEdit: true });
+        expect(state).toEqual({ ground: road, models, rev: 1767290000123, canEdit: true, undoSteps: 0 });
+        expect(parseGroundState({ tileSize: 2, models, default: 1, tiles: [], undo: 3 }).undoSteps).toBe(3);
     });
 
     test("版と編集できるかがなければ、0 と false にする", () => {
         for (const extra of [{}, { rev: "5", canEdit: "true" }, { rev: 1.5, canEdit: 1 }, { rev: null, canEdit: null }]) {
             expect(parseGroundState({ tileSize: 2, models, default: 1, tiles: [], ...extra }), JSON.stringify(extra)).toMatchObject({ rev: 0, canEdit: false });
         }
-        expect(parseGroundState(null)).toEqual({ ground: empty, models: [], rev: 0, canEdit: false });
+        for (const undo of ["3", 1.5, -1, null, true]) {
+            expect(parseGroundState({ tileSize: 2, models, default: 1, tiles: [], undo }).undoSteps, JSON.stringify(undo)).toBe(0);
+        }
+        expect(parseGroundState(null)).toEqual({ ground: empty, models: [], rev: 0, canEdit: false, undoSteps: 0 });
     });
 });
 
@@ -72,14 +79,15 @@ describe("GroundTileSystem", () => {
     afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
     /** fetch が返す地面に、番号の表と版 (rev) を付けて渡す */
-    const setup = (fetch: (worldId: number) => Promise<GroundTiles | null>, rev: () => number = () => 0, canEdit = false) => {
+    const setup = (fetch: (worldId: number) => Promise<GroundTiles | null>, rev: () => number = () => 0, canEdit = false, undoSteps: () => number = () => 0) => {
         const view = { set: vi.fn(), patch: vi.fn() };
         const onCanEdit = vi.fn();
+        const onUndoSteps = vi.fn();
         const fetchTiles = vi.fn(async (worldId: number): Promise<GroundState | null> => {
             const ground = await fetch(worldId);
-            return ground && { ground, models, rev: rev(), canEdit };
+            return ground && { ground, models, rev: rev(), canEdit, undoSteps: undoSteps() };
         });
-        return { sys: new GroundTileSystem(view, fetchTiles, onCanEdit), view, fetchTiles, onCanEdit };
+        return { sys: new GroundTileSystem(view, fetchTiles, onCanEdit, onUndoSteps), view, fetchTiles, onCanEdit, onUndoSteps };
     };
 
     test("部屋のタイルを読み込んで敷く", async () => {
@@ -284,6 +292,53 @@ describe("GroundTileSystem", () => {
         expect(sys.canEdit).toBe(false);
         expect(sys.tileSize).toBeNull();
         expect(onCanEdit.mock.calls).toEqual([[true], [false]]);
+    });
+});
+
+describe("GroundTileSystem の、元に戻せる回数", () => {
+    test("読み込むたびに、サーバーの答えた回数を知らせる。部屋を出たら 0 にする", async () => {
+        let steps = 2;
+        const view = { set: vi.fn(), patch: vi.fn() };
+        const onUndoSteps = vi.fn();
+        const fetchTiles = async (): Promise<GroundState> => ({ ground: road, models, rev: 0, canEdit: true, undoSteps: steps });
+        const sys = new GroundTileSystem(view, fetchTiles, () => {}, onUndoSteps);
+        await sys.load(3); // 入る前に、前の部屋の分を 0 にする
+        steps = 0; // 取り直したら、サーバーが再起動していて、戻せる変更がなくなっていた
+        await sys.load(3);
+        expect(onUndoSteps.mock.calls).toEqual([[0], [2], [0]]);
+        steps = 5;
+        await sys.load(3);
+        sys.clear();
+        expect(onUndoSteps.mock.calls).toEqual([[0], [2], [0], [5], [0]]);
+    });
+});
+
+describe("parseGroundEditReply", () => {
+    test("地面を変える RPC の応答から、変わった枚数と、元に戻せる回数を取り出す", () => {
+        expect(parseGroundEditReply({ rev: 12, changed: 5, undo: 3 })).toEqual({ result: "ok", changed: 5, undoSteps: 3 });
+        expect(parseGroundEditReply({ changed: 0, undo: 0 })).toEqual({ result: "ok", changed: 0, undoSteps: 0 });
+    });
+
+    test("形の違う項目は、枚数を 0、回数を「分からない」(null) にする", () => {
+        expect(parseGroundEditReply({ rev: 12, changed: 5 })).toEqual({ result: "ok", changed: 5, undoSteps: null }); // 古いサーバー
+        for (const data of [null, undefined, "x", {}, { changed: "5", undo: "3" }, { changed: -1, undo: -1 }, { changed: 1.5, undo: 0.5 }]) {
+            expect(parseGroundEditReply(data), JSON.stringify(data)).toEqual({ result: "ok", changed: 0, undoSteps: null });
+        }
+    });
+});
+
+describe("groundEditMessage", () => {
+    test("断られたら理由を知らせ、うまくいったら何も知らせない", () => {
+        for (const isUndo of [false, true]) {
+            expect(groundEditMessage({ result: "full", changed: 0, undoSteps: null }, isUndo)).toBe("ground.edit_full");
+            expect(groundEditMessage({ result: "failed", changed: 0, undoSteps: null }, isUndo)).toBe("ground.edit_failed");
+            expect(groundEditMessage({ result: "ok", changed: 3, undoSteps: 1 }, isUndo)).toBeNull();
+        }
+    });
+
+    test("元に戻すを押したのに何も戻らなかったときだけ、そう知らせる", () => {
+        expect(groundEditMessage({ result: "ok", changed: 0, undoSteps: 0 }, true)).toBe("ground.undo_none");
+        expect(groundEditMessage({ result: "ok", changed: 0, undoSteps: 2 }, false)).toBeNull(); // 今と同じ地面を敷いた
     });
 });
 

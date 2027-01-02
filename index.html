@@ -3051,9 +3051,21 @@
         #ground-edit-area {
             margin-left: 4px;
         }
-        #ground-edit-area svg {
+        #ground-edit-area svg,
+        #ground-edit-undo svg {
             display: block;
             margin: 0 auto;
+        }
+        /* 「元に戻す」は、戻せる変更がない間は押せない */
+        #ground-edit-bar button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+        /* 種類 (道・川・消す) と道具 (四角・元に戻す・✕) の組。折り返すときは、組ごとに段を分ける */
+        #ground-edit-bar .ground-edit-group {
+            display: flex;
+            align-items: center;
+            gap: inherit;
         }
         /* 幅の狭い画面では、まん中に置くと右上の HP・MP・ゴールドの行に重なる。見出しを省き、その行の下に、左へ寄せて出す */
         @media (max-width: 800px) {
@@ -3069,6 +3081,17 @@
             }
             #ground-edit-bar > span {
                 display: none;
+            }
+        }
+        /* スマホの縦向きの幅では、ボタン 6 つが 1 段に収まらない。種類と道具の 2 段に積み、帯の幅を中身に合わせる */
+        @media (max-width: 440px) {
+            #ground-edit-bar {
+                flex-direction: column;
+                flex-wrap: nowrap;
+                align-items: flex-start;
+            }
+            #ground-edit-area {
+                margin-left: 0;
             }
         }
         #menu-popup {
@@ -5125,11 +5148,16 @@
     </div>
     <div id="ground-edit-bar" style="display:none;">
         <span data-i18n="ground.edit_title">🛤️ 地面の編集</span>
-        <button type="button" data-ground-kind="path" data-i18n="ground.kind_path">道</button>
-        <button type="button" data-ground-kind="river" data-i18n="ground.kind_river">川</button>
-        <button type="button" data-ground-kind="erase" data-i18n="ground.kind_erase">消す</button>
-        <button type="button" id="ground-edit-area" aria-label="四角で敷く（角を 2 回タップ）" title="四角で敷く（角を 2 回タップ）"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/></svg></button>
-        <button type="button" id="ground-edit-close" aria-label="編集をやめる">✕</button>
+        <div class="ground-edit-group">
+            <button type="button" data-ground-kind="path" data-i18n="ground.kind_path">道</button>
+            <button type="button" data-ground-kind="river" data-i18n="ground.kind_river">川</button>
+            <button type="button" data-ground-kind="erase" data-i18n="ground.kind_erase">消す</button>
+        </div>
+        <div class="ground-edit-group">
+            <button type="button" id="ground-edit-area" aria-label="四角で敷く（角を 2 回タップ）" title="四角で敷く（角を 2 回タップ）"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/></svg></button>
+            <button type="button" id="ground-edit-undo" aria-label="元に戻す（Ctrl+Z）" title="元に戻す（Ctrl+Z）" disabled><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path d="M5.5 1.5 2 5l3.5 3.5M2 5h8a3.75 3.75 0 0 1 0 7.5H6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" id="ground-edit-close" aria-label="編集をやめる">✕</button>
+        </div>
     </div>
     <div id="build-mode-indicator" data-i18n="buildmode.indicator.click" style="display:none;position:fixed;top:4px;left:50%;transform:translateX(-50%);font-size:13px;font-family:monospace;color:#fff;background:rgba(30,100,220,0.75);padding:2px 12px;border-radius:6px;text-shadow:0 1px 2px rgba(0,0,0,0.6);z-index:9999;pointer-events:auto;cursor:pointer;" title="クリックでビルドモード解除">🔨 ビルドモード（B/ESC/クリックで解除）</div>
 

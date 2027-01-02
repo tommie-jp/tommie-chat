@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 )
 
 // 地面の編集。部屋の作成者と管理者が、道と川を 1 枚ずつ (setGroundTiles)、または四角でまとめて (fillGroundTiles) 敷く。
+// 敷いた分は、元に戻せる (undoGroundTiles。ground_undo.go)。
 //
-//	setGroundTiles / fillGroundTiles RPC → 検査 → メモリを変更 (版を進める) → MatchSignal("groundPatch") → 部屋の全員へ opGroundPatch
+//	setGroundTiles / fillGroundTiles / undoGroundTiles RPC → 検査 → メモリを変更 (版を進める) → MatchSignal("groundPatch") → 部屋の全員へ opGroundPatch
 //
 // 保存するのは「道」「川」の種類だけで、形と向きは、まわりのタイルから毎回決める (ground_area.go の shapeLaidTile)。
 // 2×2 枚より広くまとまった所は、広場や池の形になる。部屋の全員へ送るのは、変わったタイルだけ。保存は ground_store.go、設計は docs/design/60-設計-地面の編集.md
@@ -52,17 +54,19 @@ var groundFillLimiter = &rpcRateLimiter{buckets: map[string]*rpcBucket{}, rate: 
 var (
 	errGroundTooMany = errors.New("ground: 1 部屋に敷ける枚数を超える")
 	errGroundDeleted = errors.New("ground: 部屋が消された")
+	errGroundBusy    = errors.New("ground: 広い変更を続けて戻しすぎ")
 )
 
 // roomGround は、部屋に利用者が敷いた地面。World に 1 つずつ持ち、ゼロ値のまま使える
 type roomGround struct {
-	sendMu  sync.Mutex // 変更と、その知らせを、版の順に部屋へ送る (changeGround)。mu より先に取る
+	sendMu  sync.Mutex // 変更と、その知らせを、版の順に部屋へ送る (sendGroundChange)。mu より先に取る
 	mu      sync.Mutex
-	loaded  bool             // 保存した地面を読み込んだか
-	deleted bool             // 部屋が消された (この後は保存しない)
-	rev     int64            // 版。変えるたびに 1 つ進む
-	cells   map[[2]int]uint8 // タイルの位置 → 種類。敷いた所だけ
-	dirty   map[[2]int]bool  // まだ保存していない区画
+	loaded  bool                        // 保存した地面を読み込んだか
+	deleted bool                        // 部屋が消された (この後は保存しない)
+	rev     int64                       // 版。変えるたびに 1 つ進む
+	cells   map[[2]int]uint8            // タイルの位置 → 種類。敷いた所だけ
+	dirty   map[[2]int]bool             // まだ保存していない区画
+	history map[string][]groundUndoStep // 変えた人 → 戻せる変更 (古い順)。保存しない (ground_undo.go)
 }
 
 // load は、初めて使うときに、保存した地面を読み込む。mu を持って呼ぶ。
@@ -118,15 +122,26 @@ type groundPatch struct {
 	Tiles   [][4]int `json:"tiles"`
 }
 
-// apply は、edits ([x, z, 種類]。検査の済んだもの) のとおりに地面を変える。
+// apply は、uid の人が、edits ([x, z, 種類]。検査の済んだもの) のとおりに地面を変える。変えた分は、後で元に戻せる (undo)。
 // 返すのは、変えた所と、それで形の変わった、まわりのタイル。何も変わらなければ、版を進めずに nil を返す
-func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *World, edits [][3]int) (*groundPatch, error) {
+func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *World, uid string, edits [][3]int) (*groundPatch, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.load(ctx, nk, w); err != nil {
 		return nil, err
 	}
+	patch, step, err := g.change(w, edits)
+	if err != nil {
+		return nil, err
+	}
+	g.forgetOthers(uid, step)
+	g.remember(uid, step)
+	return patch, nil
+}
 
+// change は、読み込みの済んだ地面を、edits のとおりに変える。mu を持って呼ぶ。
+// 返すのは、部屋へ送る差分と、変わった所の「変える前」と「変えた後」。何も変わらなければ、どちらも nil
+func (g *roomGround) change(w *World, edits [][3]int) (*groundPatch, groundUndoStep, error) {
 	// 同じ所が 2 回あれば後のものを使い、今と同じ種類のものは除く
 	changes := map[[2]int]uint8{}
 	for _, edit := range edits {
@@ -145,10 +160,10 @@ func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *Worl
 		}
 	}
 	if len(changes) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if count > groundRoomMaxTiles {
-		return nil, errGroundTooMany
+		return nil, nil, errGroundTooMany
 	}
 
 	// 形の変わりうる所の、変える前のタイルを控える
@@ -163,7 +178,9 @@ func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *Worl
 			}
 		}
 	}
+	step := make(groundUndoStep, 0, len(changes))
 	for cell, kind := range changes {
+		step = append(step, groundUndoCell{x: int16(cell[0]), z: int16(cell[1]), before: g.cells[cell], after: kind})
 		if kind == groundKindNone {
 			delete(g.cells, cell)
 		} else {
@@ -185,7 +202,7 @@ func (g *roomGround) apply(ctx context.Context, nk runtime.NakamaModule, w *Worl
 	for i, tile := range tiles {
 		patch.Tiles[i] = [4]int{tile.X, tile.Z, tile.Model, tile.Rot}
 	}
-	return patch, nil
+	return patch, step, nil
 }
 
 // takeDirty は、まだ保存していない区画と、その今の中身を取り出し、印を消す
@@ -219,6 +236,7 @@ func (g *roomGround) drop() {
 	g.deleted = true
 	g.cells = nil
 	g.dirty = nil
+	g.history = nil
 }
 
 func isGroundCellInRoom(w *World, cell [2]int) bool {
@@ -252,7 +270,7 @@ func groundInts(raw []*int, n int) ([]int, bool) {
 
 // rpcSetGroundTiles は、部屋の地面を変える。payload: {"worldId": N, "cells": [[x, z, 種類], ...]}
 // 種類は 0 が「消す」、1 が道、2 が川。1 つでも決まりに外れたら、何も変えない。
-// 応答: {"rev": 変えた後の版, "changed": 変わったタイルの枚数 (形の変わった隣も数える)}
+// 応答: {"rev": 変えた後の版, "changed": 変わったタイルの枚数 (形の変わった隣も数える), "undo": 呼んだ人が元に戻せる回数}
 func rpcSetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
 	defer prof("rpcSetGroundTiles")()
 	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
@@ -335,35 +353,41 @@ func rpcFillGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk run
 	return changeGround(ctx, nk, w, uid, "fill", edits)
 }
 
-// changeGround は、検査の済んだ edits ([x, z, 種類]) のとおりに地面を変え、変わったタイルを部屋の全員に知らせる。
+// changeGround は、uid の人が、検査の済んだ edits ([x, z, 種類]) のとおりに地面を変え、変わったタイルを部屋の全員に知らせる。
 // what は、ログに残す呼び出しの種類
 func changeGround(ctx context.Context, nk runtime.NakamaModule, w *World, uid, what string, edits [][3]int) (string, error) {
+	return sendGroundChange(ctx, nk, w, uid, fmt.Sprintf("%s cells=%d", what, len(edits)), func() (*groundPatch, error) {
+		return w.ground.apply(ctx, nk, w, uid, edits)
+	})
+}
+
+// sendGroundChange は、change で地面を変え、変わったタイルを部屋の全員に知らせて、RPC の応答を作る。
+// what は、ログに残す呼び出しの種類
+func sendGroundChange(ctx context.Context, nk runtime.NakamaModule, w *World, uid, what string, change func() (*groundPatch, error)) (string, error) {
 	// 変えてから知らせるまでを 1 つずつにする。同時に呼ばれて知らせの順が入れ替わると、版が飛んで、部屋の全員が地面を取り直す。
 	// mu を持ったまま知らせると、保存 (flushDirtyGround) を待たせるので、別の鍵にする
 	w.ground.sendMu.Lock()
 	defer w.ground.sendMu.Unlock()
-	patch, err := w.ground.apply(ctx, nk, w, edits)
-	if errors.Is(err, errGroundTooMany) {
+	patch, err := change()
+	switch {
+	case errors.Is(err, errGroundTooMany):
 		return "", runtime.NewError("too many ground tiles in this room", 8)
-	}
-	if errors.Is(err, errGroundDeleted) {
+	case errors.Is(err, errGroundBusy):
+		return "", runtime.NewError("rate limit exceeded", 8)
+	case errors.Is(err, errGroundDeleted):
 		return "", runtime.NewError("world not found", 5)
-	}
-	if err != nil {
+	case err != nil:
 		logf("ground: 変更できません world=%d: %v\n", w.ID, err)
 		return "", runtime.NewError("ground tiles unavailable", 13)
 	}
-	if patch == nil { // 今と同じだった
-		return `{"changed":0}`, nil
+	undo := w.ground.undoSteps(uid)
+	if patch == nil { // 今と同じだった (元に戻すときは、戻す変更がなかった)
+		return fmt.Sprintf(`{"changed":0,"undo":%d}`, undo), nil
 	}
-	logf("ground: %s world=%d uid=%s%s cells=%d changed=%d rev=%d\n", what, w.ID, uid, dn(uid), len(edits), len(patch.Tiles), patch.Rev)
+	logf("ground: %s world=%d uid=%s%s changed=%d rev=%d undo=%d\n", what, w.ID, uid, dn(uid), len(patch.Tiles), patch.Rev, undo)
 	// 知らせを送れなくても、変更は取り消さない。届かなかった画面は、次の知らせで版が飛ぶので、そこで全部を取り直す
 	if _, err := signalRoom(ctx, nk, w.ID, "groundPatch", patch); err != nil {
 		logf("ground: 部屋に知らせられません: %v\n", err)
 	}
-	out, err := json.Marshal(map[string]any{"rev": patch.Rev, "changed": len(patch.Tiles)})
-	if err != nil {
-		return "", runtime.NewError("internal error", 13)
-	}
-	return string(out), nil
+	return fmt.Sprintf(`{"rev":%d,"changed":%d,"undo":%d}`, patch.Rev, len(patch.Tiles), undo), nil
 }

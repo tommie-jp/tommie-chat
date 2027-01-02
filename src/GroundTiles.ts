@@ -31,6 +31,8 @@ export interface GroundState {
     rev: number;
     /** 自分がこの部屋の地面を編集できるか (サーバーが決める) */
     canEdit: boolean;
+    /** 自分がこの部屋で、元に戻せる回数 (サーバーが覚えている分) */
+    undoSteps: number;
 }
 
 /** 部屋の全員に届く、変わったタイルだけの知らせ (OP_GROUND_PATCH) */
@@ -48,10 +50,37 @@ export type GroundKindName = keyof typeof GROUND_KIND;
 /** 地面を変える RPC の結果。full は、1 部屋に敷ける枚数を超えるので断られた */
 export type GroundEditResult = "ok" | "full" | "failed";
 
-/** 地面を変える RPC が断られたときのエラーから、理由を決める。サーバーの文 (ground_edit.go の changeGround) と合わせる */
+/** 地面を変える RPC (敷く・四角で敷く・元に戻す) の返事 */
+export interface GroundEditReply {
+    result: GroundEditResult;
+    /** 変わったタイルの枚数 (形の変わった隣も数える)。断られたときと、今と同じだったときは 0 */
+    changed: number;
+    /** この後に、元に戻せる回数。分からなければ null (断られたとき) */
+    undoSteps: number | null;
+}
+
+function countOf(value: unknown): number | null {
+    return Number.isInteger(value) && (value as number) >= 0 ? value as number : null;
+}
+
+/** 地面を変える RPC の応答 ({rev, changed, undo}) を確かめる。形の違う項目は、枚数を 0、回数を null にする */
+export function parseGroundEditReply(data: unknown): GroundEditReply {
+    const { changed, undo } = (data ?? {}) as Partial<Record<"changed" | "undo", unknown>>;
+    return { result: "ok", changed: countOf(changed) ?? 0, undoSteps: countOf(undo) };
+}
+
+/** 地面を変える RPC が断られたときのエラーから、理由を決める。サーバーの文 (ground_edit.go の sendGroundChange) と合わせる */
 export function groundEditFailure(error: unknown): Exclude<GroundEditResult, "ok"> {
     const message = (error as { message?: unknown } | null)?.message;
     return typeof message === "string" && message.includes("too many ground tiles") ? "full" : "failed";
+}
+
+/** 地面を変える RPC の返事で、利用者に知らせる文 (i18n のキー)。知らせることがなければ null */
+export function groundEditMessage(reply: GroundEditReply, isUndo: boolean): "ground.edit_full" | "ground.edit_failed" | "ground.undo_none" | null {
+    if (reply.result === "full") return "ground.edit_full";
+    if (reply.result === "failed") return "ground.edit_failed";
+    // 押せたのに何も戻らなかった (ほかの画面で先に戻した、サーバーが再起動した、など)
+    return isUndo && reply.changed === 0 ? "ground.undo_none" : null;
 }
 
 /** 四角でまとめて変えられる枚数 (32×32 枚)。サーバー (ground_edit.go の groundFillMaxCells) と同じ数にする。超える四角は、サーバーが断る */
@@ -100,14 +129,15 @@ export function parseGroundTiles(data: unknown): GroundTiles {
     };
 }
 
-/** getGroundTiles RPC の応答から、タイルに加えて、番号の表・版・編集できるかを取り出す */
+/** getGroundTiles RPC の応答から、タイルに加えて、番号の表・版・編集できるか・元に戻せる回数を取り出す */
 export function parseGroundState(data: unknown): GroundState {
-    const { models, rev, canEdit } = (data ?? {}) as Partial<Record<"models" | "rev" | "canEdit", unknown>>;
+    const { models, rev, canEdit, undo } = (data ?? {}) as Partial<Record<"models" | "rev" | "canEdit" | "undo", unknown>>;
     return {
         ground: parseGroundTiles(data),
         models: Array.isArray(models) ? models : [],
         rev: Number.isSafeInteger(rev) ? rev as number : 0,
         canEdit: canEdit === true,
+        undoSteps: countOf(undo) ?? 0,
     };
 }
 
@@ -147,6 +177,8 @@ export class GroundTileSystem {
         private readonly fetchTiles: (worldId: number) => Promise<GroundState | null>,
         /** 自分が編集できるかどうかが変わったら呼ぶ */
         private readonly onCanEdit: (canEdit: boolean) => void = () => {},
+        /** 地面を読み込むたびに、自分が元に戻せる回数を渡して呼ぶ (部屋を出たら 0) */
+        private readonly onUndoSteps: (steps: number) => void = () => {},
     ) {}
 
     /** 今いる部屋の地面を、自分が編集できるか */
@@ -209,12 +241,14 @@ export class GroundTileSystem {
         this.waiting = [];
         this.needsReload = false;
         this.setCanEdit(false);
+        this.onUndoSteps(0);
         this.view.set(NO_TILES);
     }
 
-    private accept({ ground, models, rev, canEdit }: GroundState): void {
+    private accept({ ground, models, rev, canEdit, undoSteps }: GroundState): void {
         this.state = { tileSize: ground.tileSize, defaultTile: ground.defaultTile, models, rev, tiles: new Map(ground.tiles.map((tile) => [tileKey(tile), tile])) };
         this.setCanEdit(canEdit);
+        this.onUndoSteps(undoSteps);
         this.view.set(ground);
         const waiting = this.waiting.sort((a, b) => a.rev - b.rev);
         const isBehind = this.needsReload || !waiting.every((patch) => this.consume(patch));

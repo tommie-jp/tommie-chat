@@ -20,12 +20,13 @@ describe("GroundEditor", () => {
     const setup = (roomSize = 32, tileSize: number | null = SIZE) => {
         const place = vi.fn();
         const fill = vi.fn();
+        const undoLast = vi.fn();
         const size = { tile: tileSize, room: roomSize };
-        const editor = new GroundEditor(scene, HEIGHT, () => size.tile, () => size.room, place, fill);
+        const editor = new GroundEditor(scene, HEIGHT, () => size.tile, () => size.room, place, fill, undoLast);
         const cursor = () => scene.getMeshByName("groundEditCursor");
         /** 枠の色 (#rrggbb) */
         const color = () => (cursor()!.material as StandardMaterial).emissiveColor.toHexString().toLowerCase();
-        return { editor, place, fill, size, cursor, color };
+        return { editor, place, fill, undoLast, size, cursor, color };
     };
 
     test("選ぶまでは、タップしても枠を出しても何もしない", () => {
@@ -238,6 +239,38 @@ describe("GroundEditor", () => {
         expect(seen).toEqual(["path", "river", null]);
         expect(editor.currentKind).toBeNull();
     });
+
+    test("元に戻すのは、編集中で、戻せる変更があるときだけ頼む", () => {
+        const { editor, undoLast } = setup();
+        editor.setCanUndo(true);
+        editor.undo(); // 編集を始める前
+        expect(undoLast).not.toHaveBeenCalled();
+
+        editor.start("path");
+        editor.undo();
+        editor.undo(); // 続けて押したら、その回数だけ頼む
+        expect(undoLast).toHaveBeenCalledTimes(2);
+
+        editor.setCanUndo(false);
+        editor.undo();
+        expect(undoLast).toHaveBeenCalledTimes(2);
+    });
+
+    test("戻せる変更があるかどうかが変わったら知らせる。編集をやめても、覚えている", () => {
+        const { editor } = setup();
+        const seen: boolean[] = [];
+        editor.listen(() => seen.push(editor.canUndo));
+        expect(editor.canUndo).toBe(false);
+        editor.setCanUndo(true);
+        editor.setCanUndo(true); // 変わらなければ、知らせない
+        editor.setCanUndo(false);
+        expect(seen).toEqual([true, false]);
+
+        editor.setCanUndo(true);
+        editor.start("path");
+        editor.stop();
+        expect(editor.canUndo).toBe(true);
+    });
 });
 
 describe("GroundEditUI", () => {
@@ -246,7 +279,7 @@ describe("GroundEditUI", () => {
         const handlers: Record<string, () => void> = {};
         const classes = new Set<string>();
         return {
-            style: { display: "none" }, textContent: "", title: "", ariaLabel: "", ariaPressed: "", dataset,
+            style: { display: "none" }, textContent: "", title: "", ariaLabel: "", ariaPressed: "", disabled: false, dataset,
             classList: { toggle: (name: string, isOn: boolean) => { if (isOn) classes.add(name); else classes.delete(name); } },
             addEventListener: (type: string, fn: () => void) => { handlers[type] = fn; },
             click: () => handlers.click(),
@@ -259,14 +292,30 @@ describe("GroundEditUI", () => {
         const bar = element();
         const close = element();
         const area = element();
+        const undo = element();
         const buttons = (["path", "river", "erase"] as const).map((kind) => element({ groundKind: kind }));
-        const keyHandlers: ((e: { key: string }) => void)[] = [];
+        type KeyEvent = { key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; repeat?: boolean; target?: unknown; preventDefault?: () => void };
+        const keyHandlers: { type: string; fn: (e: KeyEvent) => void }[] = [];
+        const send = (type: string, e: KeyEvent) => keyHandlers.filter((handler) => handler.type === type).forEach(({ fn }) => fn(e));
         vi.stubGlobal("document", {
-            getElementById: (id: string) => ({ "menu-ground-edit": menuItem, "ground-edit-btn": mobileButton, "ground-edit-bar": bar, "ground-edit-close": close, "ground-edit-area": area })[id] ?? null,
+            getElementById: (id: string) => ({
+                "menu-ground-edit": menuItem, "ground-edit-btn": mobileButton, "ground-edit-bar": bar,
+                "ground-edit-close": close, "ground-edit-area": area, "ground-edit-undo": undo,
+            })[id] ?? null,
             querySelectorAll: () => buttons,
         });
-        vi.stubGlobal("window", { addEventListener: (_type: string, fn: (e: { key: string }) => void) => keyHandlers.push(fn) });
-        return { menuItem, mobileButton, bar, close, area, buttons, pressKey: (key: string) => keyHandlers.forEach((fn) => fn({ key })) };
+        vi.stubGlobal("window", { addEventListener: (type: string, fn: (e: KeyEvent) => void) => keyHandlers.push({ type, fn }) });
+        return {
+            menuItem, mobileButton, bar, close, area, undo, buttons,
+            /** キーを離した */
+            pressKey: (key: string) => send("keyup", { key }),
+            /** キーを押した。既定の動きを止めたら true */
+            pressKeyDown: (e: KeyEvent) => {
+                const preventDefault = vi.fn();
+                send("keydown", { preventDefault, ...e });
+                return preventDefault.mock.calls.length > 0;
+            },
+        };
     };
     let engine: NullEngine;
     beforeEach(() => { engine = new NullEngine(); });
@@ -279,8 +328,9 @@ describe("GroundEditUI", () => {
     const setup = async () => {
         const parts = page();
         const { GroundEditUI } = await import("../src/GroundEditUI");
-        const editor = new GroundEditor(new Scene(engine), HEIGHT, () => SIZE, () => 32, vi.fn());
-        return { ...parts, editor, ui: new GroundEditUI(editor) };
+        const undoLast = vi.fn();
+        const editor = new GroundEditor(new Scene(engine), HEIGHT, () => SIZE, () => 32, vi.fn(), vi.fn(), undoLast);
+        return { ...parts, editor, undoLast, ui: new GroundEditUI(editor) };
     };
 
     test("メニューの項目は、編集できる人にだけ出す", async () => {
@@ -369,5 +419,47 @@ describe("GroundEditUI", () => {
         expect([editor.isOn, editor.areaAnchor]).toEqual([true, null]);
         pressKey("Escape");
         expect(editor.isOn).toBe(false);
+    });
+
+    test("「元に戻す」は、戻せる変更があるときだけ押せる。押すと、直前の変更を戻すよう頼む", async () => {
+        const { undo, editor, undoLast, ui } = await setup();
+        ui.setCanEdit(true);
+        editor.start("path");
+        expect([undo.disabled, undo.title]).toEqual([true, "元に戻す（Ctrl+Z）"]);
+
+        editor.setCanUndo(true);
+        expect(undo.disabled).toBe(false);
+        undo.click();
+        expect(undoLast).toHaveBeenCalledTimes(1);
+
+        editor.setCanUndo(false);
+        expect(undo.disabled).toBe(true);
+    });
+
+    test("編集中は、Ctrl+Z と Cmd+Z で元に戻す。文字を入力している間と、編集していない間は何もしない", async () => {
+        const { editor, undoLast, ui, pressKeyDown } = await setup();
+        ui.setCanEdit(true);
+        editor.setCanUndo(true);
+        expect(pressKeyDown({ key: "z", ctrlKey: true })).toBe(false); // 編集を始める前
+        expect(undoLast).not.toHaveBeenCalled();
+
+        editor.start("path");
+        expect(pressKeyDown({ key: "z", ctrlKey: true })).toBe(true);
+        expect(pressKeyDown({ key: "Z", metaKey: true })).toBe(true);
+        expect(undoLast).toHaveBeenCalledTimes(2);
+
+        // Z だけ、Ctrl+Shift+Z (やり直し)、ほかのキー
+        for (const e of [{ key: "z" }, { key: "z", ctrlKey: true, shiftKey: true }, { key: "y", ctrlKey: true }]) expect(pressKeyDown(e)).toBe(false);
+        // チャットの入力欄では、入力欄の「元に戻す」に任せる
+        for (const target of [{ tagName: "INPUT" }, { tagName: "TEXTAREA" }, { tagName: "DIV", isContentEditable: true }]) {
+            expect(pressKeyDown({ key: "z", ctrlKey: true, target })).toBe(false);
+        }
+        expect(undoLast).toHaveBeenCalledTimes(2);
+        expect(pressKeyDown({ key: "z", ctrlKey: true, target: { tagName: "CANVAS" } })).toBe(true);
+        expect(undoLast).toHaveBeenCalledTimes(3);
+
+        // 押しっぱなしで続けて届く分は、戻さない (1 回のつもりが、全部戻ってしまう)。ブラウザの「元に戻す」は止めておく
+        expect(pressKeyDown({ key: "z", ctrlKey: true, repeat: true })).toBe(true);
+        expect(undoLast).toHaveBeenCalledTimes(3);
     });
 });

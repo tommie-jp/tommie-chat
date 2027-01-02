@@ -5352,6 +5352,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"getGroundTiles", rpcGetGroundTiles},
 		{"setGroundTiles", rpcSetGroundTiles},
 		{"fillGroundTiles", rpcFillGroundTiles},
+		{"undoGroundTiles", rpcUndoGroundTiles},
 		{"claimTreasure", rpcClaimTreasure},
 		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},
