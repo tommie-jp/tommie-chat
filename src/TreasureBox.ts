@@ -2,7 +2,7 @@ import {
     AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, PointerEventTypes, Scene,
     StandardMaterial, TransformNode, type PointerInfo,
 } from "@babylonjs/core";
-import type { TreasureGain } from "./TreasureChest";
+import type { TreasureBoxView, TreasureGain } from "./TreasureChest";
 import { TreasureLabel, type LabelColor } from "./TreasureLabel";
 
 /** 素材の入手元とライセンスは public/models/treasure/treasure_chest.LICENSE.txt */
@@ -42,7 +42,7 @@ interface Message {
 }
 
 /** 宝箱。モデルは初めて表示するときに読み込み、読めなければ黄色い立方体で代える */
-export class TreasureBox {
+export class TreasureBox implements TreasureBoxView {
     private readonly root: TransformNode;
     private lid: AbstractMesh | null = null;
     /** モデルを読めないときは、金貨の代わりに黄色い立方体が入る */
@@ -55,7 +55,7 @@ export class TreasureBox {
     /** モデルを読めないときの立方体は、色を変えないので null のまま */
     private material: StandardMaterial | null = null;
     private isLoadStarted = false;
-    private isHovered = false;
+    isHovered = false;
     private isNear = false;
     private isTapped = false;
     private tapTimer: ReturnType<typeof setTimeout> | undefined;

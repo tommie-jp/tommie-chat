@@ -9,6 +9,13 @@ export interface ZombieState {
     hp: number;
 }
 
+/** 開発者モードで出す情報 */
+export interface ZombieInfo {
+    id: string;
+    hp: number;
+    sheetUrl: string;
+}
+
 const SHEETS = ["026-zombie-SWEN", "026-rotting_zombie-SWEN", "026-headless_zombie-SWEN"].map((name) => `/avatars/${name}.png`);
 /** 魔法 1 発で減る HP。ハート 1 個分 */
 const HP_PER_HEART = 10;
@@ -95,6 +102,11 @@ export class ZombieSystem {
     positionOf(id: string): { x: number; z: number } | null {
         const zombie = this.zombies.get(id);
         return zombie ? { x: zombie.walk.x, z: zombie.walk.z } : null;
+    }
+
+    infoOf(id: string): ZombieInfo | null {
+        const zombie = this.zombies.get(id);
+        return zombie ? { id, hp: zombie.hp, sheetUrl: sheetOf(id) } : null;
     }
 
     /** タップに当たった、いちばん近いゾンビ。missOf は中心からのずれ (外れていれば null) */

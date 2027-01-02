@@ -1,5 +1,6 @@
 import { ja } from "./i18n/ja";
 import { en } from "./i18n/en";
+import { loginTimeTitle } from "./utils";
 
 export type Lang = "ja" | "en";
 export type MessageKey = keyof typeof ja;
@@ -32,7 +33,7 @@ export function setLang(lang: Lang): void {
 export function applyI18n(): void {
     document.querySelectorAll<HTMLElement>("[data-i18n]").forEach(el => {
         const key = el.dataset.i18n as MessageKey;
-        if (key in messages[currentLang]) el.textContent = t(key);
+        if (key in messages[currentLang]) el.textContent = loginTimeTitle(t(key));
     });
     document.querySelectorAll<HTMLElement>("[data-i18n-placeholder]").forEach(el => {
         const key = el.dataset.i18nPlaceholder as MessageKey;

@@ -92,6 +92,10 @@ export class AiNpcSystem {
         await this.creating;
     }
 
+    find(id: string): AiNpc | undefined {
+        return this.npcs.find((n) => n.id === id);
+    }
+
     clear(): void {
         this.loadSeq++;
         for (const n of this.npcs) {

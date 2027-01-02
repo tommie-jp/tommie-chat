@@ -32,7 +32,7 @@ import { NPCSystem } from "./NPCSystem";
 import { AiNpcSystem } from "./AiNpcSystem";
 import { TreasureSystem } from "./TreasureSystem";
 import { MODEL_URL as TREASURE_MODEL_URL, TreasureBox } from "./TreasureBox";
-import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, isTapOnBillboard, tapMissPx } from "./TapTarget";
+import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, tapMissPx } from "./TapTarget";
 import { ZombieSystem } from "./ZombieSystem";
 import { shootMagicBolt } from "./MagicBolt";
 import { playBattleSound } from "./BattleSound";
@@ -42,6 +42,8 @@ import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { AvatarHover } from "./AvatarHover";
+import { DevHoverInfo } from "./DevHoverInfo";
+import { aiNpcRows, otherAvatarRows, sceneryRows, treasureRows, zombieRows, type InfoRow } from "./DevInfo";
 import { SELF_AVATAR_ID } from "./AvatarStand";
 import { SceneryHover } from "./SceneryHover";
 import { distanceToBlock } from "./SightLine";
@@ -133,8 +135,14 @@ export class GameScene {
     playerBox!: Mesh;
 
     targetPosition: Vector3 | null = null;
-    /** 自分のアバターをタップした。続く click で、アバター選択を開く */
-    private isSelfTapped = false;
+    private avatarHover!: AvatarHover;
+    private sceneryHover!: SceneryHover;
+    /** タップしたプレイヤー (自分も含む) の ID。続く click で、その人の画面を開く */
+    private tappedPlayerId: string | null = null;
+    /** ほかのプレイヤーがタップされた */
+    onPlayerTapped?: (sessionId: string) => void;
+    /** 開発者モードで出す、プレイヤーの情報 */
+    describePlayer?: (sessionId: string, at: Vector3) => InfoRow[] | null;
     private readonly moveSpeed = 2.0;
 
     // カメラパンオフセット（右ドラッグで操作、キャラ追従を維持）
@@ -1066,10 +1074,11 @@ export class GameScene {
             (worldId) => this.nakama.getScenery(worldId),
             (items) => this.minimapTerrain.setScenery(items),
         );
-        const avatarHover = new AvatarHover(this.scene, [this.spriteAvatarSystem, this.npcSystem], (max) => this.sightDistance(max), createLabel);
+        this.avatarHover = new AvatarHover(this.scene, [this.spriteAvatarSystem, this.npcSystem], (max) => this.sightDistance(max), createLabel);
         // アバターの名前を出している間は、その後ろの物の名前を出さない
-        const scenery = { pick: (ray: Ray) => avatarHover.isShowing ? null : this.scenerySystem.pick(ray) };
-        new SceneryHover(this.scene, scenery, createLabel, sceneryName);
+        const scenery = { pick: (ray: Ray) => this.avatarHover.isShowing ? null : this.scenerySystem.pick(ray) };
+        this.sceneryHover = new SceneryHover(this.scene, scenery, createLabel, sceneryName);
+        new DevHoverInfo(this.scene, () => this.describeHovered());
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
         const groundTileView = new GroundTileView(
@@ -1200,9 +1209,11 @@ export class GameScene {
         const _canvas = this.engine.getRenderingCanvas();
         if (_canvas) {
             _canvas.addEventListener("click", (_e: MouseEvent) => {
-                if (this.isSelfTapped) {
-                    this.isSelfTapped = false;
-                    this.openAvatarPanel();
+                if (this.tappedPlayerId !== null) {
+                    const id = this.tappedPlayerId;
+                    this.tappedPlayerId = null;
+                    if (id === SELF_AVATAR_ID) this.openAvatarPanel();
+                    else this.onPlayerTapped?.(id);
                     return;
                 }
                 if (!this.buildMode) return;
@@ -1235,7 +1246,7 @@ export class GameScene {
         }
 
         this.scene.onPointerObservable.add((pointerInfo) => {
-            if (pointerInfo.type === PointerEventTypes.POINTERDOWN) this.isSelfTapped = false;
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN) this.tappedPlayerId = null;
             if (pointerInfo.type === PointerEventTypes.POINTERMOVE) {
                 const pick = this.scene.pick(
                     this.scene.pointerX,
@@ -1275,17 +1286,17 @@ export class GameScene {
                     this.groundEditor.tap(ground?.hit ? ground.pickedPoint : null, isQuickSecondTap);
                     return;
                 }
-                const selfDistance = this.tappedSelfDistance();
-                // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる
-                if (this.openTappedBoard(selfDistance)) return;
+                const playerId = this.findTappedPlayer();
+                // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる。プレイヤーが板より手前にいれば、開かない
+                if (playerId === null && this.openTappedBoard()) return;
                 const zombieId = this.zombieSystem.tap((x, z) => tapMissPx(this.scene, ZOMBIE_TARGET, x, z));
                 if (zombieId) {
                     this.attackZombie(zombieId);
                     return;
                 }
-                if (selfDistance < Infinity) {
+                if (playerId !== null) {
                     // ここで開くと、スマホでは続く click が、開いたパネルの中を押してしまう。click が来てから開く
-                    this.isSelfTapped = true;
+                    this.tappedPlayerId = playerId;
                     return;
                 }
                 // 指では箱に載せられないので、タップで名前を出し、箱の隣まで歩く
@@ -1637,12 +1648,11 @@ export class GameScene {
         if (board && !isTyping) this.openBoard(board);
     }
 
-    /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない。maxDistance より遠い板も、手前のアバターを優先して開かない */
-    private openTappedBoard(maxDistance: number): boolean {
+    /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない */
+    private openTappedBoard(): boolean {
         const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, null, this.camera);
         const hit = this.scenerySystem.pick(ray);
         if (!hit?.isExact || hit.item.kind !== "board" || hit.isFaded || !isReadingSide(hit.item, ray)) return false;
-        if (hit.distance > maxDistance) return false;
         this.openBoard(hit.item);
         return true;
     }
@@ -1659,11 +1669,35 @@ export class GameScene {
         });
     }
 
-    /** タップした所に自分のアバターがいれば、カメラからの距離。いなければ Infinity。ログイン前は、アバターを選べないので Infinity */
-    private tappedSelfDistance(): number {
-        const body = this.nakama.selfSessionId ? this.spriteAvatarSystem.bodyOf(SELF_AVATAR_ID) : null;
-        if (!body || !isTapOnBillboard(this.scene, body)) return Infinity;
-        return Vector3.Distance(this.camera.globalPosition, body.center);
+    /** タップした所の、いちばん手前にいるのがプレイヤーなら、その ID。自分は、ログイン前ならアバターを選べないので数えない */
+    private findTappedPlayer(): string | null {
+        const id = this.avatarHover.pick()?.id ?? null;
+        if (id === SELF_AVATAR_ID) return this.nakama.selfSessionId ? id : null;
+        return id !== null && this.remoteAvatars.has(id) ? id : null;
+    }
+
+    /** 開発者モードで出す、マウスの下の物の情報 */
+    private describeHovered(): readonly InfoRow[] | null {
+        const ws = this.currentWorldSize;
+        const avatarId = this.avatarHover.hoveredId;
+        if (avatarId !== null) return this.describeAvatar(avatarId);
+        const chest = this.treasureSystem.hovered;
+        if (chest) return treasureRows(chest, ws);
+        const item = this.sceneryHover.hoveredItem;
+        const { all } = this.scenerySystem;
+        return item && sceneryRows(item, all.indexOf(item), all.length, ws);
+    }
+
+    private describeAvatar(id: string): readonly InfoRow[] | null {
+        const ws = this.currentWorldSize;
+        const at = (this.spriteAvatarSystem.bodyOf(id) ?? this.npcSystem.bodyOf(id))?.center;
+        if (!at) return null;
+        const npc = this.aiNpcSystem.find(id);
+        if (npc) return aiNpcRows(npc, at, ws);
+        const zombie = this.zombieSystem.infoOf(id);
+        if (zombie) return zombieRows(zombie, at, ws);
+        const sessionId = id === SELF_AVATAR_ID ? this.nakama.selfSessionId : id;
+        return (sessionId && this.describePlayer?.(sessionId, at)) || otherAvatarRows(id, at, ws);
     }
 
     /** アバター選択を開く。メニューの項目は押すたびに開け閉めするので、閉じているときだけ押す */

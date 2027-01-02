@@ -12,6 +12,7 @@ import { ROOM_SIZE_FALLBACK_MAX, ROOM_SIZE_MIN, roomCreateFailureText } from "./
 import { recheckVersion } from "./VersionCheck";
 import { GroundEditUI } from "./GroundEditUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
+import { playerRows } from "./DevInfo";
 import type { Notification } from "@heroiclabs/nakama-js";
 import QRCode from "qrcode";
 
@@ -1963,6 +1964,10 @@ export function setupHtmlUI(game: GameScene): void {
     const _ulCkMatch = document.cookie.match(/(?:^|; )ulFilter=([^;]*)/);
     let ulFilterMode: "room" | "all" = _ulCkMatch && decodeURIComponent(_ulCkMatch[1]) === "all" ? "all" : "room";
     let selectedPlayerSid: string | null = null;
+    /** 選んだ人の行が、まだ届いていないか、見えていないかもしれない。次に描いたとき、見える所まで送る */
+    let isScrollToSelectedPending = false;
+    /** パネルを手前に出す。パネルの重なりを用意する所で入れる */
+    let bringPanelToFront: (panel: HTMLElement) => void = () => {};
     const thUser  = document.getElementById("ul-th-user")  as HTMLTableCellElement;
     const thDname = document.getElementById("ul-th-dname") as HTMLTableCellElement;
     const thUuid  = document.getElementById("ul-th-uuid")  as HTMLTableCellElement;
@@ -1991,6 +1996,14 @@ export function setupHtmlUI(game: GameScene): void {
 
     // 「すべて」モード用キャッシュ
     let _allPlayersCache: { sessionId: string; userId: string; username: string; displayName: string; loginTime: string; nameColor?: string; worldId: number; matchId: string }[] = [];
+
+    const scrollToSelectedPlayer = () => {
+        const row = userListBody.querySelector<HTMLElement>("tr.selected");
+        const wrap = document.getElementById("user-list-wrap");
+        if (!row || !wrap) return;
+        isScrollToSelectedPending = false;
+        wrap.scrollTop = row.offsetTop - (wrap.clientHeight - row.offsetHeight) / 2;
+    };
 
     const renderUserList = () => {
         cc("renderUserList");
@@ -2042,6 +2055,7 @@ export function setupHtmlUI(game: GameScene): void {
         }
         userListBody.innerHTML = "";
         userListBody.appendChild(frag);
+        if (isScrollToSelectedPending) scrollToSelectedPlayer();
         game.userListProfile.userCount = userMap.size;
         game.userListRate.add(performance.now() - _rt0);
         _end();
@@ -2145,6 +2159,33 @@ export function setupHtmlUI(game: GameScene): void {
         selectedPlayerSid = null;
         renderUserList();
     });
+
+    // ほかのプレイヤーのアバターがタップされたら、プレイヤーリストを出し、その人を選ぶ
+    game.onPlayerTapped = (sessionId) => {
+        // 今の click が document まで届くと、上の「外クリックで選択解除」が働く。終わってから選ぶ
+        setTimeout(() => {
+            if (!ulPanel) return;
+            selectedPlayerSid = sessionId;
+            isScrollToSelectedPending = true;
+            // スマホのパネルは同じ所に重なり、手前へ出せない。メニューから開き直して、ほかのパネルを閉じる
+            if (isMobileDev) ulPanel.style.display = "none";
+            if (ulPanel.style.display === "none") document.getElementById("menu-userlist")?.click();
+            else bringPanelToFront(ulPanel);
+            renderUserList();
+        });
+    };
+
+    game.describePlayer = (sessionId, at) => {
+        const user = userMap.get(sessionId);
+        if (!user) return null;
+        const { text, suffix } = resolveDisplayLabel(user.displayName, user.username, sessionId);
+        return playerRows({
+            username: user.username, displayName: text + suffix, userId: user.uuid, sessionId, channel: user.channel,
+            matchId: game.nakama.selfMatchId ?? "", roomName: game.currentWorldName,
+            // "…" の間は、loginTimestamp はまだ仮の値
+            loginTime: user.loginTime === "…" ? "" : new Date(user.loginTimestamp).toISOString(),
+        }, at, game.currentWorldSize);
+    };
 
     const setUlSort = (key: UlSortKey) => {
         if (ulSortKey === key) ulSortAsc = !ulSortAsc;
@@ -6947,7 +6988,7 @@ export function setupHtmlUI(game: GameScene): void {
                 // 漏れると、ほかのパネルの下に隠れたまま ✕ も押せなくなる
                 "#settings-panel, #about-panel, #displayname-panel, #logout-panel";
             let topPanelZ = 1000;
-            const bringPanelToFront = (panel: HTMLElement) => {
+            bringPanelToFront = (panel) => {
                 topPanelZ++;
                 panel.style.zIndex = String(topPanelZ);
             };

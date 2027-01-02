@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { escapeHtml, formatBuildDate, formatLoginTime, formatNumber, unescapeHtml, unescapeNames } from "../src/utils";
+import { escapeHtml, formatBuildDate, formatLoginTime, formatNumber, localTimeZoneName, loginTimeTitle, unescapeHtml, unescapeNames } from "../src/utils";
 
 describe("unescapeHtml", () => {
     test("サーバー (Go の html.EscapeString) の変換を戻す", () => {
@@ -70,5 +70,25 @@ describe("formatNumber", () => {
     test("小数点以下の桁数をそろえる", () => {
         expect(formatNumber(59.9, 2)).toBe("59.90");
         expect(formatNumber(1234.567, 1)).toBe("1,234.6");
+    });
+});
+
+describe("localTimeZoneName", () => {
+    const winter = new Date("2027-01-02T00:00:00Z");
+
+    test.each([
+        ["Asia/Tokyo", "JST"], ["America/New_York", "EST"], ["Europe/Paris", "CET"],
+        ["Australia/Sydney", "AEDT"], ["Asia/Kolkata", "IST"], ["Europe/London", "GMT"], ["Asia/Seoul", "GMT+9"],
+    ])("%s は %s", (timeZone, name) => {
+        expect(localTimeZoneName(timeZone, winter)).toBe(name);
+    });
+
+    test("夏時間の間は、夏時間の名前にする", () => {
+        expect(localTimeZoneName("America/New_York", new Date("2027-07-02T00:00:00Z"))).toBe("EDT");
+    });
+
+    test("見出しの {tz} を置き換え、ほかの見出しは変えない", () => {
+        expect(loginTimeTitle("ログイン時刻({tz})")).toBe(`ログイン時刻(${localTimeZoneName()})`);
+        expect(loginTimeTitle("表示名")).toBe("表示名");
     });
 });

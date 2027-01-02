@@ -47,6 +47,11 @@ export class AvatarHover {
         return this.shownText !== "";
     }
 
+    /** マウスの下のアバターの ID */
+    get hoveredId(): string | null {
+        return this.hovered?.id ?? null;
+    }
+
     private update(now: number): void {
         if (now >= this.nextPickAt) {
             this.nextPickAt = now + PICK_INTERVAL_MS;
@@ -55,8 +60,8 @@ export class AvatarHover {
         this.refreshLabel(); // 歩く相手に付いていくよう、毎フレーム
     }
 
-    /** マウスの下の、いちばん手前のアバター。まったく同じ所に重なっていれば、自分を選ぶ。物の裏に隠れていれば選ばない */
-    private pick(): { avatars: HoverAvatars; id: string } | null {
+    /** マウスかタップの先の、いちばん手前のアバター。まったく同じ所に重なっていれば、自分を選ぶ。物の裏に隠れていれば選ばない */
+    pick(): { avatars: HoverAvatars; id: string } | null {
         const eye = this.scene.activeCamera?.globalPosition;
         if (!eye) return null;
         let nearest: { avatars: HoverAvatars; id: string } | null = null;

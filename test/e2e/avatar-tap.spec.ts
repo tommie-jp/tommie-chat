@@ -1,9 +1,10 @@
 /**
- * E2E テスト: 自分のアバターを押すと、アバター選択のパネルが開く。アバターにマウスを載せると、名前が出る
+ * E2E テスト: 自分のアバターを押すとアバター選択が、ほかの人のアバターを押すとプレイヤーリストが開く。
+ * アバターにマウスを載せると名前が出て、開発者モードでは情報も出る
  *
  * スマホでは、開いたパネルがアバターの上に重なることがある。同じタップがパネルの中まで押さないことも確かめる。
  */
-import { devices, type Page } from "@playwright/test";
+import { devices, type Browser, type Page } from "@playwright/test";
 import { expect, openAndLogin, test } from "./helpers";
 
 interface Point { x: number; y: number }
@@ -79,9 +80,9 @@ test("PC: 自分のアバターのクリックで開く。もう一度押して�
   await expect(panel).toBeHidden();
 });
 
-test("PC: ほかの人と自分のアバターにマウスを載せている間だけ、名前の札が出る", async ({ page, browser }) => {
-  await openAndLogin(page);
-  const otherContext = await browser.newContext();
+/** 別の人をログインさせ、少し離れた所に立たせて、そのセッション ID を渡す */
+async function withOtherPlayer(page: Page, browser: Browser, run: (otherId: string) => Promise<void>): Promise<void> {
+  const otherContext = await browser.newContext({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });
   try {
     const otherPage = await otherContext.newPage();
     await openAndLogin(otherPage);
@@ -92,7 +93,25 @@ test("PC: ほかの人と自分のアバターにマウスを載せている間�
     await otherPage.waitForTimeout(700);
     await otherPage.keyboard.up("d");
     await page.waitForTimeout(1000);
+    await run(otherId);
+  } finally {
+    await otherContext.close();
+  }
+}
 
+/** リストで選ばれているのがその人だけで、行がリストの見える範囲にあること */
+async function expectSelectedInList(page: Page, sessionId: string): Promise<void> {
+  const selected = page.locator("#user-list-body tr.selected");
+  await expect(page.locator("#user-list-panel")).toBeVisible();
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute("data-sid", sessionId);
+  await expect(selected).toBeInViewport();
+  await selected.locator("td").first().click({ trial: true }); // ほかのパネルの裏に隠れていれば失敗する
+}
+
+test("PC: ほかの人と自分のアバターにマウスを載せている間だけ、名前の札が出る", async ({ page, browser }) => {
+  await openAndLogin(page);
+  await withOtherPlayer(page, browser, async (otherId) => {
     const isLabelShown = (): Promise<boolean> => page.evaluate(() =>
       (window as unknown as GameWindow).game.scene.getTransformNodeByName("avatarHoverAnchor")!.getChildMeshes().some((mesh) => mesh.isEnabled()));
     const other = await avatarOnScreen(page, otherId);
@@ -107,9 +126,31 @@ test("PC: ほかの人と自分のアバターにマウスを載せている間�
     await page.mouse.move(self.x, self.y);
     await expect.poll(isLabelShown).toBe(true);
     await page.screenshot({ path: "test/ss/avatar-hover-self-pc.png" });
-  } finally {
-    await otherContext.close();
-  }
+  });
+});
+
+test("PC: ほかの人のクリックでプレイヤーリストが開き、その人が選ばれる。開発者モードでは、載せると情報が出る", async ({ page, browser }) => {
+  await openAndLogin(page);
+  await withOtherPlayer(page, browser, async (otherId) => {
+    const other = await avatarOnScreen(page, otherId);
+    const info = page.locator("#dev-hover-info");
+    await page.mouse.move(other.x, other.y);
+    await page.waitForTimeout(500);
+    await expect(info).toBeHidden();
+
+    await page.evaluate(() => document.body.classList.add("dev-mode"));
+    await expect(info).toContainText(`SessionID: ${otherId}`);
+    await expect(info).toContainText(/(ログイン時刻|Login Time) ?\([^{}]+\): (今日|\d)/);
+    await page.screenshot({ path: "test/ss/dev-hover-player.png" });
+    await page.evaluate(() => document.body.classList.remove("dev-mode"));
+    await expect(info).toBeHidden();
+
+    await page.mouse.click(other.x, other.y);
+    await expectSelectedInList(page, otherId);
+    expect(await isWalking(page)).toBe(false);
+    await expect(page.locator("#ul-th-time")).toHaveText(/^(ログイン時刻|Login Time) ?\([^{}]+\)/);
+    await page.screenshot({ path: "test/ss/player-list-tap-pc.png" });
+  });
 });
 
 test.describe("スマホ", () => {
@@ -130,5 +171,17 @@ test.describe("スマホ", () => {
     expect(await avatarUrl(page)).toBe(before);
     expect(await isWalking(page)).toBe(false);
     await page.screenshot({ path: "test/ss/avatar-tap-mobile.png" });
+  });
+
+  test("ほかの人のタップでプレイヤーリストが開き、その人が選ばれたままになる", async ({ page, browser }) => {
+    await openAndLogin(page);
+    await withOtherPlayer(page, browser, async (otherId) => {
+      const other = await avatarOnScreen(page, otherId);
+      await page.touchscreen.tap(other.x, other.y);
+      await expectSelectedInList(page, otherId);
+      await page.waitForTimeout(500);
+      await expectSelectedInList(page, otherId);
+      await page.screenshot({ path: "test/ss/player-list-tap-mobile.png" });
+    });
   });
 });

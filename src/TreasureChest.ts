@@ -32,6 +32,8 @@ export interface TreasureGain {
 
 /** 宝箱の表示 */
 export interface TreasureBoxView {
+    /** マウスが載っている */
+    readonly isHovered: boolean;
     /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
     show(x: number, z: number, isEmpty: boolean, isRed: boolean): void;
     hide(): void;
@@ -61,6 +63,11 @@ const CLAIM_RETRY_MS = 3000;
  * leaving: 金貨が戻ったか、まだ取れないと言われた。そばに立ったまま取り続けないよう、一度離れるのを待っている
  */
 type TreasureState = "ready" | "claiming" | "empty" | "leaving";
+
+/** 開発者モードで出す情報 */
+export interface TreasureInfo extends Treasure {
+    state: TreasureState;
+}
 
 /** 1 個の宝箱。近づくと自動で取る。取れるかどうかはサーバーが決める */
 export class TreasureChest {
@@ -92,6 +99,14 @@ export class TreasureChest {
 
     get position(): { x: number; z: number } {
         return { x: this.treasure.x, z: this.treasure.z };
+    }
+
+    get isHovered(): boolean {
+        return this.box.isHovered;
+    }
+
+    get info(): TreasureInfo {
+        return { ...this.treasure, state: this.state };
     }
 
     /** 箱がタップされた */

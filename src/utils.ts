@@ -50,6 +50,21 @@ export function formatLoginTime(iso: string | undefined, now: Date = new Date())
     return date.toLocaleString(undefined, { year: "numeric", month: "2-digit", day: "2-digit", ...time });
 }
 
+/** タイムゾーンの略称は、その地域の言語でしか出ないことが多い (JST は日本語、CET はイギリス英語など)。順に試す */
+const TIME_ZONE_LOCALES = ["ja-JP", "en-US", "en-GB", "en-AU", "en-IN"];
+
+/** この端末のタイムゾーンの短い名前。JST や EST など。略称がなければ "GMT+9" の形 */
+export function localTimeZoneName(timeZone?: string, now: Date = new Date()): string {
+    const names = TIME_ZONE_LOCALES.map((locale) =>
+        new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" }).formatToParts(now).find(({ type }) => type === "timeZoneName")?.value ?? "");
+    return names.find((name) => /^[A-Z]+$/.test(name)) ?? names[0];
+}
+
+/** ログイン時刻の見出し。文の {tz} を、この端末のタイムゾーンに置き換える */
+export function loginTimeTitle(title: string): string {
+    return title.replace("{tz}", localTimeZoneName());
+}
+
 /** サーバーのビルド日時 (UTC の ISO 8601) を、現地時間の "YYYY/MM/DD HH:MM:SS" にする。読めない値はそのまま返す */
 export function formatBuildDate(value: string): string {
     const date = new Date(value);

@@ -1,5 +1,5 @@
 import { isGold } from "./GoldDisplay";
-import { TreasureChest, type Treasure, type TreasureBoxView, type TreasureClaim, type TreasureGain } from "./TreasureChest";
+import { TreasureChest, type Treasure, type TreasureBoxView, type TreasureClaim, type TreasureGain, type TreasureInfo } from "./TreasureChest";
 
 export type { Treasure, TreasureClaim };
 
@@ -79,6 +79,11 @@ export class TreasureSystem {
         }
         hit?.onTap();
         return hit?.position ?? null;
+    }
+
+    /** マウスが載っている箱。なければ null */
+    get hovered(): TreasureInfo | null {
+        return this.chests.find((chest) => chest.isHovered)?.info ?? null;
     }
 
     /** 毎フレーム呼ぶ。宝に近づいたら取る */

@@ -4397,6 +4397,20 @@
             user-select: none;
             -webkit-user-select: none;
         }
+        /* 開発者モードで、マウスを載せた物の情報 */
+        #dev-hover-info {
+            position: fixed;
+            z-index: 99998;
+            max-width: 90vw;
+            padding: 6px 10px;
+            background: rgba(0, 0, 0, 0.82);
+            color: #fff;
+            border-radius: 5px;
+            font: 12px/1.5 "Courier New", Courier, monospace;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            pointer-events: none;
+        }
         #custom-tooltip {
             position: fixed;
             z-index: 99999;
@@ -4933,7 +4947,7 @@
                         <th id="ul-th-ch" data-i18n="userlist.th.channel" title="接続チャンネル&#10;chat=チャット, match=マッチ, chat+match=両方">チャンネル</th>
                         <th id="ul-th-matchid" title="参加中のマッチID（先頭8文字）">MatchID</th>
                         <th id="ul-th-rel" data-i18n="userlist.th.login_elapsed" title="ログインしてからの経過時間">ログイン時間</th>
-                        <th id="ul-th-time" data-i18n="userlist.th.login_time" title="ログインした日時（ISO 8601形式）">ログイン時刻</th>
+                        <th id="ul-th-time" data-i18n="userlist.th.login_time" title="ログインした日時&#10;かっこの中は、この端末のタイムゾーン">ログイン時刻</th>
                     </tr>
                 </thead>
                 <tbody id="user-list-body"></tbody>

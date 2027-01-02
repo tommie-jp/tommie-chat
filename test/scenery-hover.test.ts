@@ -11,6 +11,7 @@ describe("SceneryHover", () => {
     let engine: NullEngine;
     let scene: Scene;
     let anchor: TransformNode;
+    let hover: SceneryHover;
     const label = { show: vi.fn(), hide: vi.fn() };
     const pick = vi.fn<() => SceneryHit | null>();
     beforeEach(() => {
@@ -19,7 +20,7 @@ describe("SceneryHover", () => {
         engine = new NullEngine();
         scene = new Scene(engine);
         new FreeCamera("cam", Vector3.Zero(), scene);
-        new SceneryHover(scene, { pick }, (node) => { anchor = node; return label; }, (item) => `<${item.kind}>`);
+        hover = new SceneryHover(scene, { pick }, (node) => { anchor = node; return label; }, (item) => `<${item.kind}>`);
     });
     afterEach(() => { vi.useRealTimers(); engine.dispose(); });
 
@@ -49,6 +50,16 @@ describe("SceneryHover", () => {
         expect(well).toBeCloseTo(flower + 1);
         expect(tall).toBeGreaterThan(well);
         expect(taller).toBe(tall);
+    });
+
+    test("読んでいる看板には札を出さないが、載っている物としては返す。外すと返さない", () => {
+        pick.mockReturnValue(hitOf(tree, { isLabeled: true }));
+        move();
+        expect(label.show).not.toHaveBeenCalled();
+        expect(hover.hoveredItem).toBe(tree);
+        pick.mockReturnValue(null);
+        move();
+        expect(hover.hoveredItem).toBeNull();
     });
 
     test("マウスを止めたまま歩いて、物が外れても消す", () => {

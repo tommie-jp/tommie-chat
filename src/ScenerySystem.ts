@@ -98,6 +98,11 @@ export class ScenerySystem {
         return this.items.filter((item) => item.kind === kind);
     }
 
+    /** 今の部屋の、サーバーの並びのままの一覧 */
+    get all(): readonly SceneryItem[] {
+        return this.items;
+    }
+
     private show(items: readonly SceneryItem[]): void {
         this.items = items;
         this.view.set(items);

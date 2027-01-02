@@ -18,6 +18,7 @@ export class SceneryHover {
     private readonly mouse: MouseOver;
     private nextPickAt = 0;
     private shown: SceneryItem | null = null;
+    private hovered: SceneryItem | null = null;
 
     constructor(
         private readonly scene: Scene,
@@ -27,21 +28,30 @@ export class SceneryHover {
     ) {
         this.anchor = new TransformNode("sceneryHoverAnchor", scene);
         this.label = createLabel(this.anchor);
-        this.mouse = new MouseOver(scene, () => this.show(null));
+        this.mouse = new MouseOver(scene, () => {
+            this.hovered = null;
+            this.show(null);
+        });
         // マウスを止めたまま歩いても合うよう、動いたときだけでなく、決まった間隔で調べる
         scene.onBeforeRenderObservable.add(() => this.update(performance.now()));
+    }
+
+    /** マウスの下の物。札を出さない、掲示板や読んでいる看板も含む */
+    get hoveredItem(): SceneryItem | null {
+        return this.hovered;
     }
 
     private update(now: number): void {
         if (now < this.nextPickAt) return;
         this.nextPickAt = now + PICK_INTERVAL_MS;
-        this.show(this.mouse.isOver ? this.pick() : null);
+        const hit = this.mouse.isOver ? this.pick() : null;
+        this.hovered = hit?.item ?? null;
+        this.show(hit?.isLabeled ? null : hit); // 近づいて文を出している看板などには、札を重ねない
     }
 
     private pick(): SceneryHit | null {
         const { scene } = this;
-        const hit = this.scenery.pick(scene.createPickingRay(scene.pointerX, scene.pointerY, null, scene.activeCamera));
-        return hit?.isLabeled ? null : hit; // 近づいて文を出している看板などには、札を重ねない
+        return this.scenery.pick(scene.createPickingRay(scene.pointerX, scene.pointerY, null, scene.activeCamera));
     }
 
     private show(hit: SceneryHit | null): void {
