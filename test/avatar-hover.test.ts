@@ -50,6 +50,17 @@ describe("AvatarHover", () => {
         wait(ms);
     };
 
+    /** 指を置いたままにする */
+    const hold = (x: number, ms?: number) => {
+        scene.pointerX = x;
+        scene.pointerY = 200;
+        scene.onPointerObservable.notifyObservers(
+            new PointerInfo(PointerEventTypes.POINTERDOWN, { pointerType: "touch", pointerId: 1, isPrimary: true } as unknown as IMouseEvent, null),
+            PointerEventTypes.POINTERDOWN,
+        );
+        wait(ms);
+    };
+
     test("マウスを載せると名前を 1 度だけ描き、外すと消す", () => {
         move(200);
         move(201);
@@ -142,6 +153,26 @@ describe("AvatarHover", () => {
 
     test("指のタップでは出さない", () => {
         move(200, "touch");
+        hold(200, 300);
         expect(label.show).not.toHaveBeenCalled();
+        expect(hover.isLabelShown).toBe(false);
+    });
+
+    test("指の長押しで名前を出す。次に触れると、すぐに消す", () => {
+        hold(200);
+        expect(label.show).toHaveBeenCalledTimes(1);
+        expect(label.show).toHaveBeenCalledWith("太郎", "blue", true);
+        expect(hover.isLabelShown).toBe(true);
+        hold(20, 0);
+        expect(label.hide).toHaveBeenCalledTimes(1);
+        expect(hover.isLabelShown).toBe(false);
+        expect(hover.hoveredId).toBeNull();
+    });
+
+    test("名前のない相手は、長押ししても札を出していない", () => {
+        people = { taro: { x: 0, z: 10, text: "" } };
+        hold(200);
+        expect(hover.hoveredId).toBe("taro");
+        expect(hover.isLabelShown).toBe(false);
     });
 });

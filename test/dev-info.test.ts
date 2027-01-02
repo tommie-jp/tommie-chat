@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { placeBeside } from "../src/DevHoverInfo";
+import { placeAbove, placeBeside, placeCentered } from "../src/DevHoverInfo";
 import { aiNpcRows, formatElapsed, otherAvatarRows, playerRows, sceneryRows, treasureRows, zombieRows, type InfoRow } from "../src/DevInfo";
 import type { SceneryItem } from "../src/ScenerySystem";
 
@@ -65,5 +65,18 @@ describe("placeBeside", () => {
         expect(placeBeside(100, 50, 500)).toBe(118);
         expect(placeBeside(480, 50, 500)).toBe(412);
         expect(placeBeside(30, 480, 500)).toBe(0);
+    });
+});
+
+describe("指の長押しのときの置き場所", () => {
+    it("横は指を中心にし、画面の外へは出さない", () => {
+        expect(placeCentered(200, 100, 400)).toBe(150);
+        expect(placeCentered(20, 100, 400)).toBe(0);
+        expect(placeCentered(390, 100, 400)).toBe(300);
+    });
+
+    it("指で隠れないよう上に置き、入り切らなければ画面の上の端に寄せる", () => {
+        expect(placeAbove(300, 80)).toBe(172);
+        expect(placeAbove(100, 80)).toBe(0);
     });
 });

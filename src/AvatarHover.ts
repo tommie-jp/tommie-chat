@@ -14,7 +14,7 @@ export interface HoverAvatars {
     nameTagOf(id: string): { text: string; y: number } | null;
 }
 
-/** アバターにマウスを載せて止めると、遠くでも読める大きさの札で名前を出す。自分は赤、ほかは青。札は 1 枚を使い回す */
+/** アバターにマウスを載せて止めるか、指で長押しすると、遠くでも読める大きさの札で名前を出す。自分は赤、ほかは青。札は 1 枚を使い回す */
 export class AvatarHover {
     private readonly anchor: TransformNode;
     private readonly label: Pick<TreasureLabel, "show" | "hide">;
@@ -51,6 +51,11 @@ export class AvatarHover {
     /** マウスを載せて止めたアバターの ID */
     get hoveredId(): string | null {
         return this.hasRested ? this.hovered?.id ?? null : null;
+    }
+
+    /** 名前の札を出している */
+    get isLabelShown(): boolean {
+        return this.shownText !== "";
     }
 
     private update(now: number): void {

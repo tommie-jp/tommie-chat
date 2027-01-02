@@ -9,7 +9,7 @@ const LABEL_GAP = 0.15;
 /** 高い木でも札が画面の上に切れないよう、札の下の端はこれより高くしない */
 const MAX_LABEL_HEIGHT = 2.5;
 
-/** 景色の物にマウスを載せて止めると、その名前を札で出す。札は 1 枚を使い回す */
+/** 景色の物にマウスを載せて止めるか、指で長押しすると、その名前を札で出す。札は 1 枚を使い回す */
 export class SceneryHover {
     private readonly anchor: TransformNode;
     private readonly label: Pick<TreasureLabel, "show" | "hide">;
@@ -37,6 +37,11 @@ export class SceneryHover {
     /** マウスを載せて止めた物。札を出さない、掲示板や読んでいる看板も含む */
     get hoveredItem(): SceneryItem | null {
         return this.hovered;
+    }
+
+    /** 名前の札を出している */
+    get isLabelShown(): boolean {
+        return this.shown !== null;
     }
 
     private update(now: number): void {

@@ -47,6 +47,19 @@ async function avatarOnScreen(page: Page, avatarId = "__self__"): Promise<Point>
   }, avatarId);
 }
 
+/** 指を置く。返した関数で離す。Playwright の touchscreen は、すぐ離すタップしかできない */
+async function touchDown(page: Page, at: Point): Promise<() => Promise<void>> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
+  return async () => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  };
+}
+
+/** アバターの名前の札が出ているか */
+const isNameShown = (page: Page): Promise<boolean> => page.evaluate(() =>
+  (window as unknown as GameWindow).game.scene.getTransformNodeByName("avatarHoverAnchor")!.getChildMeshes().some((mesh) => mesh.isEnabled()));
 const isWalking = (page: Page): Promise<boolean> =>
   page.evaluate(() => (window as unknown as GameWindow).game.targetPosition !== null);
 const avatarUrl = (page: Page): Promise<string> =>
@@ -112,8 +125,7 @@ async function expectSelectedInList(page: Page, sessionId: string): Promise<void
 test("PC: ほかの人と自分のアバターにマウスを載せて止めている間だけ、名前の札が出る", async ({ page, browser }) => {
   await openAndLogin(page);
   await withOtherPlayer(page, browser, async (otherId) => {
-    const isLabelShown = (): Promise<boolean> => page.evaluate(() =>
-      (window as unknown as GameWindow).game.scene.getTransformNodeByName("avatarHoverAnchor")!.getChildMeshes().some((mesh) => mesh.isEnabled()));
+    const isLabelShown = (): Promise<boolean> => isNameShown(page);
     const other = await avatarOnScreen(page, otherId);
     for (let i = 0; i < 12; i++) { // 上で動かしている間は出ない
       await page.mouse.move(other.x + (i % 2 ? 6 : -6), other.y);
@@ -198,5 +210,48 @@ test.describe("スマホ", () => {
       await expectSelectedInList(page, otherId);
       await page.screenshot({ path: "test/ss/player-list-tap-mobile.png" });
     });
+  });
+
+  test("ほかの人の長押しで名前の札が出る。離してもリストは開かず、札は少し残ってから消える。開発者モードでは、情報が指の上に出る", async ({ page, browser }) => {
+    await openAndLogin(page);
+    await withOtherPlayer(page, browser, async (otherId) => {
+      const other = await avatarOnScreen(page, otherId);
+      // スマホでは、リストは下のパネルに初めから入っているので、開いたかは、選ばれた行で見る
+      const selected = page.locator("#user-list-body tr.selected");
+      const lift = await touchDown(page, other);
+      await expect.poll(() => isNameShown(page)).toBe(true);
+      await page.screenshot({ path: "test/ss/avatar-hold-mobile.png" });
+      await lift();
+      await page.waitForTimeout(500);
+      expect(await isNameShown(page)).toBe(true);
+      await expect(selected).toHaveCount(0);
+      expect(await isWalking(page)).toBe(false);
+      await expect.poll(() => isNameShown(page), { timeout: 5000 }).toBe(false);
+
+      await page.evaluate(() => document.body.classList.add("dev-mode"));
+      const info = page.locator("#dev-hover-info");
+      const liftAgain = await touchDown(page, other);
+      await expect(info).toContainText(`SessionID: ${otherId}`);
+      const box = (await info.boundingBox())!;
+      // 指の上。行が多くて入り切らなければ、画面の上の端
+      expect(box.y === 0 || box.y + box.height < other.y).toBe(true);
+      await page.screenshot({ path: "test/ss/dev-hold-mobile.png" });
+      await liftAgain();
+      await expect(selected).toHaveCount(0);
+      await expect(info).toBeHidden({ timeout: 5000 });
+
+      await page.touchscreen.tap(other.x, other.y); // 長押しの後も、タップは前と同じに働く
+      await expectSelectedInList(page, otherId);
+    });
+  });
+
+  test("何もない地面は、長く押してから離しても歩く", async ({ page }) => {
+    await openAndLogin(page);
+    const self = await avatarOnScreen(page);
+    const lift = await touchDown(page, { x: self.x + 100, y: self.y + 60 });
+    await page.waitForTimeout(700);
+    expect(await isWalking(page)).toBe(false);
+    await lift();
+    await expect.poll(() => isWalking(page)).toBe(true);
   });
 });

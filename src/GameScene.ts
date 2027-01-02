@@ -1295,6 +1295,9 @@ export class GameScene {
                     this.groundEditor.tap(ground?.hit ? ground.pickedPoint : null, isQuickSecondTap);
                     return;
                 }
+                const isFinger = (pointerInfo.event as PointerEvent).pointerType !== "mouse";
+                // 指の長押しで名前や情報を出したときは、指を離しても、歩いたり開いたりしない。Babylon は、長く押していてもタップとして知らせる
+                if (isFinger && this.isHoverShown) return;
                 const playerId = this.findTappedPlayer();
                 // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる。プレイヤーが板より手前にいれば、開かない
                 if (playerId === null && this.openTappedBoard()) return;
@@ -1308,8 +1311,7 @@ export class GameScene {
                     this.tappedPlayerId = playerId;
                     return;
                 }
-                // 指では箱に載せられないので、タップで名前を出し、箱の隣まで歩く
-                const isFinger = (pointerInfo.event as PointerEvent).pointerType !== "mouse";
+                // 指のタップは、名前を出して、箱の隣まで歩く
                 const chest = isFinger ? this.treasureSystem.tap((x, z) => tapMissPx(this.scene, CHEST_TARGET, x, z)) : null;
                 if (chest) {
                     const beside = besideChest(chest, this.playerBox.position);
@@ -1684,6 +1686,12 @@ export class GameScene {
         const id = this.avatarHover.pick()?.id ?? null;
         if (id === SELF_AVATAR_ID) return this.nakama.selfSessionId ? id : null;
         return id !== null && this.remoteAvatars.has(id) ? id : null;
+    }
+
+    /** マウスを載せて止めた (指なら長押しした) 物の、名前か情報を出している */
+    private get isHoverShown(): boolean {
+        if (this.avatarHover.isLabelShown || this.sceneryHover.isLabelShown || this.treasureSystem.hovered) return true;
+        return document.body.classList.contains("dev-mode") && this.describeHovered() !== null;
     }
 
     /** 開発者モードで出す、マウスを載せて止めた物の情報 */

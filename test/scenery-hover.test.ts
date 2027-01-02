@@ -34,6 +34,15 @@ describe("SceneryHover", () => {
         wait(ms);
     };
 
+    /** 指を置いたままにする */
+    const hold = (ms?: number) => {
+        scene.onPointerObservable.notifyObservers(
+            new PointerInfo(PointerEventTypes.POINTERDOWN, { pointerType: "touch", pointerId: 1, isPrimary: true } as unknown as IMouseEvent, null),
+            PointerEventTypes.POINTERDOWN,
+        );
+        wait(ms);
+    };
+
     test("マウスを載せると名前を 1 度だけ描き、外すと消す", () => {
         pick.mockReturnValue(hitOf(tree));
         move();
@@ -102,11 +111,31 @@ describe("SceneryHover", () => {
         expect(pick).not.toHaveBeenCalled();
     });
 
-    test("指では出さない", () => {
+    test("指を動かすだけでは出さない", () => {
         pick.mockReturnValue(hitOf(tree));
         move("touch");
         expect(pick).not.toHaveBeenCalled();
         expect(label.show).not.toHaveBeenCalled();
+    });
+
+    test("指の長押しで名前を出す。次に触れると、すぐに消す", () => {
+        pick.mockReturnValue(hitOf(tree));
+        hold(300);
+        expect(hover.isLabelShown).toBe(false);
+        wait(300);
+        expect(label.show).toHaveBeenCalledTimes(1);
+        expect(hover.isLabelShown).toBe(true);
+        hold(0);
+        expect(label.hide).toHaveBeenCalledTimes(1);
+        expect(hover.isLabelShown).toBe(false);
+        expect(hover.hoveredItem).toBeNull();
+    });
+
+    test("もう札を出している掲示板は、長押ししても札を出していない", () => {
+        pick.mockReturnValue(hitOf(tree, { isLabeled: true }));
+        hold();
+        expect(hover.hoveredItem).toBe(tree);
+        expect(hover.isLabelShown).toBe(false);
     });
 
     test("もう札を出している看板や見本には、重ねて出さない", () => {

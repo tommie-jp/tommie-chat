@@ -4146,12 +4146,14 @@ export function setupHtmlUI(game: GameScene): void {
                 + `<p style="margin:0;"><b>${t("about.camera_rotate")}</b> ${t("about.pc.camera_rotate")}</p>`
                 + `<p style="margin:0;"><b>${t("about.camera_pan")}</b> ${t("about.pc.camera_pan")}</p>`
                 + `<p style="margin:0;"><b>${t("about.zoom")}</b> ${t("about.pc.zoom")}</p>`
+                + `<p style="margin:0;"><b>${t("about.inspect")}</b> ${t("about.pc.inspect")}</p>`
                 + `<p style="margin:0;"><b>${t("about.send_msg")}</b> ${t("about.send_key")}</p>`
                 + `<p style="margin:0;"><b>${t("about.newline")}</b> ${t("about.newline_key")}</p>`;
             if (opsSp) opsSp.innerHTML =
                 `<p style="margin:0;"><b>${t("about.move")}</b> ${t("about.sp.move")}</p>`
                 + `<p style="margin:0;"><b>${t("about.camera_rotate")}</b> ${t("about.sp.camera_rotate")}</p>`
                 + `<p style="margin:0;"><b>${t("about.zoom")}</b> ${t("about.sp.zoom")}</p>`
+                + `<p style="margin:0;"><b>${t("about.inspect")}</b> ${t("about.sp.inspect")}</p>`
                 + `<p style="margin:0;"><b>${t("about.send_msg")}</b> ${t("about.send_key_sp")}</p>`
                 + `<p style="margin:0;"><b>${t("about.newline")}</b> ${t("about.newline_key")}</p>`;
         };
