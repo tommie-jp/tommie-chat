@@ -50,7 +50,7 @@ test/e2e/
   chat-send-receive.spec.ts   2 ページ間のチャット送受信
   room-move.spec.ts           部屋の作成と移動
   room-delete-button.spec.ts  スマホの部屋一覧で、X が横スクロールなしで見えて押せる
-  ground-edit-button.spec.ts  スマホの ☰ の隣のボタンで、地面の編集を始めたりやめたりする
+  ground-edit-button.spec.ts  ☰ の隣のボタンで、地面の編集を始めたりやめたりする
   avatar-fallback.spec.ts     存在しないアバター画像の代替表示
   othello-join-toast.spec.ts  リバーシの参加通知
   othello-toast-tap.spec.ts   参加通知のタップ

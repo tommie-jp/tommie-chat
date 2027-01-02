@@ -9,15 +9,15 @@ const MENU_OFF = "　 ";
 const FIRST_KIND: GroundKindName = "path";
 
 /**
- * 地面の編集の画面まわり。メニューの「地面の編集」で始め、上に出る帯で「道」「川」「消す」を選ぶ。
+ * 地面の編集の画面まわり。☰ の隣のボタンか、メニューの「地面の編集」で始め、上に出る帯で「道」「川」「消す」を選ぶ。
  * 帯の「四角」を押すと、1 枚ずつの代わりに、角を 2 回タップして四角でまとめて敷く。
  * 帯の「元に戻す」と Ctrl+Z (Mac は Cmd+Z) で、自分の直前の変更を 1 回ずつ戻す。
- * スマホではメニューを出さないので、☰ の隣のボタンで始める (PC では CSS で隠す)。
+ * スマホではメニューを出さないので、ボタンだけで始める。
  * メニューの項目とボタンは、今いる部屋の地面を編集できる人にだけ出す (setCanEdit)
  */
 export class GroundEditUI {
     private readonly menuItem = document.getElementById("menu-ground-edit");
-    private readonly mobileButton = document.getElementById("ground-edit-btn");
+    private readonly entryButton = document.getElementById("ground-edit-btn");
     private readonly bar = document.getElementById("ground-edit-bar");
     private readonly kindButtons = [...document.querySelectorAll<HTMLButtonElement>("#ground-edit-bar [data-ground-kind]")];
     private readonly closeButton = document.getElementById("ground-edit-close");
@@ -25,7 +25,7 @@ export class GroundEditUI {
     private readonly undoButton = document.getElementById("ground-edit-undo") as HTMLButtonElement | null;
 
     constructor(private readonly editor: GroundEditor) {
-        for (const entry of [this.menuItem, this.mobileButton]) {
+        for (const entry of [this.menuItem, this.entryButton]) {
             entry?.addEventListener("click", () => {
                 if (editor.isOn) editor.stop();
                 else editor.start(FIRST_KIND);
@@ -53,7 +53,7 @@ export class GroundEditUI {
 
     /** 今いる部屋の地面を編集できるかが変わった。できなくなったら、編集をやめる */
     setCanEdit(canEdit: boolean): void {
-        for (const entry of [this.menuItem, this.mobileButton]) {
+        for (const entry of [this.menuItem, this.entryButton]) {
             if (entry) entry.style.display = canEdit ? "" : "none";
         }
         if (!canEdit) this.editor.stop();
@@ -61,10 +61,10 @@ export class GroundEditUI {
 
     private show(kind: GroundKindName | null): void {
         if (this.menuItem) this.menuItem.textContent = (kind === null ? MENU_OFF : MENU_ON) + t("menu.groundEdit");
-        if (this.mobileButton) {
-            this.mobileButton.title = this.mobileButton.ariaLabel = t("menu.groundEdit");
-            this.mobileButton.ariaPressed = String(kind !== null);
-            this.mobileButton.classList.toggle("selected", kind !== null);
+        if (this.entryButton) {
+            this.entryButton.title = this.entryButton.ariaLabel = t("menu.groundEdit");
+            this.entryButton.ariaPressed = String(kind !== null);
+            this.entryButton.classList.toggle("selected", kind !== null);
         }
         if (this.bar) this.bar.style.display = kind === null ? "none" : "flex";
         if (this.closeButton) this.closeButton.title = this.closeButton.ariaLabel = t("ground.edit_close"); // 言語を切り替えた後にも合うよう、出すたびに入れる

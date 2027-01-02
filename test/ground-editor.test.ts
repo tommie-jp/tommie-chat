@@ -288,7 +288,7 @@ describe("GroundEditUI", () => {
     };
     const page = () => {
         const menuItem = element();
-        const mobileButton = element();
+        const entryButton = element();
         const bar = element();
         const close = element();
         const area = element();
@@ -299,14 +299,14 @@ describe("GroundEditUI", () => {
         const send = (type: string, e: KeyEvent) => keyHandlers.filter((handler) => handler.type === type).forEach(({ fn }) => fn(e));
         vi.stubGlobal("document", {
             getElementById: (id: string) => ({
-                "menu-ground-edit": menuItem, "ground-edit-btn": mobileButton, "ground-edit-bar": bar,
+                "menu-ground-edit": menuItem, "ground-edit-btn": entryButton, "ground-edit-bar": bar,
                 "ground-edit-close": close, "ground-edit-area": area, "ground-edit-undo": undo,
             })[id] ?? null,
             querySelectorAll: () => buttons,
         });
         vi.stubGlobal("window", { addEventListener: (type: string, fn: (e: KeyEvent) => void) => keyHandlers.push({ type, fn }) });
         return {
-            menuItem, mobileButton, bar, close, area, undo, buttons,
+            menuItem, entryButton, bar, close, area, undo, buttons,
             /** キーを離した */
             pressKey: (key: string) => send("keyup", { key }),
             /** キーを押した。既定の動きを止めたら true */
@@ -372,23 +372,23 @@ describe("GroundEditUI", () => {
         expect(editor.isOn).toBe(true);
     });
 
-    test("スマホのボタンは、編集できる人にだけ出す", async () => {
-        const { mobileButton, ui } = await setup();
-        expect(mobileButton.style.display).toBe("none");
+    test("☰ の隣のボタンは、編集できる人にだけ出す", async () => {
+        const { entryButton, ui } = await setup();
+        expect(entryButton.style.display).toBe("none");
         ui.setCanEdit(true);
-        expect(mobileButton.style.display).toBe(""); // PC で隠すのは CSS
+        expect(entryButton.style.display).toBe("");
         ui.setCanEdit(false);
-        expect(mobileButton.style.display).toBe("none");
+        expect(entryButton.style.display).toBe("none");
     });
 
-    test("スマホのボタンを押すたびに、編集を始めたりやめたりする", async () => {
-        const { mobileButton, menuItem, bar, close, editor, ui } = await setup();
+    test("☰ の隣のボタンを押すたびに、編集を始めたりやめたりする", async () => {
+        const { entryButton, menuItem, bar, close, editor, ui } = await setup();
         ui.setCanEdit(true);
-        const state = () => [editor.currentKind, bar.style.display, mobileButton.isSelected(), mobileButton.ariaPressed];
+        const state = () => [editor.currentKind, bar.style.display, entryButton.isSelected(), entryButton.ariaPressed];
         expect(state()).toEqual([null, "none", false, "false"]);
-        mobileButton.click();
+        entryButton.click();
         expect(state()).toEqual(["path", "flex", true, "true"]);
-        mobileButton.click();
+        entryButton.click();
         expect(state()).toEqual([null, "none", false, "false"]);
 
         // ほかの入口で始めたりやめたりしても、印が合う
