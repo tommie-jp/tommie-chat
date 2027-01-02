@@ -3225,15 +3225,15 @@
         .dev-only {
             display: none !important;
         }
+        /* 左下の部屋名と座標。幅の上限は GameScene.ts の fitCoordDisplay が決める */
         #coord-display {
-            display: inline !important;
+            display: flex !important;
+            gap: 8px;
+            white-space: nowrap;
         }
         body.dev-mode #pd-uid,
         body.dev-mode #pd-ping,
         body.dev-mode #pd-fps {
-            display: inline !important;
-        }
-        body.dev-mode #coord-display {
             display: inline !important;
         }
         body.dev-mode .dev-only {
@@ -3271,6 +3271,36 @@
         }
         body.theme-dark #app-footer-version #app-footer-text:hover .ft-label {
             color: #ff4444;
+        }
+        /* --- 左下の部屋名と座標 --- */
+        #cd-server, #cd-world, #cd-pos {
+            font-size: 14px;
+            font-weight: bold;
+        }
+        #cd-server, #cd-world {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #cd-world { cursor: pointer; }
+        #cd-pos { flex-shrink: 0; }
+        /* スマホの縦向きは幅が足りないので、開発者モードの URL を、部屋名の上の行に小さく出す */
+        @media (pointer: coarse) and (min-resolution: 2dppx) and (orientation: portrait) {
+            body.dev-mode #coord-display {
+                display: grid !important;
+                grid-template-columns: minmax(0, auto) auto;
+                gap: 0 8px;
+                line-height: 15px !important;
+            }
+            /* 2 行になる分、入力欄を上げる */
+            body.dev-mode #chat-container {
+                bottom: calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+            }
+            #cd-server {
+                grid-column: 1 / -1;
+                font-size: 10px;
+                line-height: 10px;
+            }
         }
         /* --- 座標・方向の pointer-events 有効化 --- */
         #coord-display #cd-pos,
@@ -3829,6 +3859,11 @@
                 top: auto !important;
                 bottom: calc(env(safe-area-inset-bottom, 0px) + 1px) !important;
             }
+            /* 左下の部屋名。iPhone の画面の角の丸みとホームバーを避ける (左は、丸みの分だけ内側に寄せる) */
+            #coord-display {
+                left: max(8px, env(safe-area-inset-left, 0px), calc(env(safe-area-inset-bottom, 0px) * 0.4)) !important;
+                bottom: calc(env(safe-area-inset-bottom, 0px) + 1px) !important;
+            }
 
             /* モバイル共通: ポップアップメニューは使わない（タブバーで代替） */
             #menu-popup { display: none !important; }
@@ -4090,7 +4125,7 @@
                 transform: none;
                 width: auto;
                 max-width: none;
-                bottom: 18px;
+                bottom: calc(18px + env(safe-area-inset-bottom, 0px));
                 margin-left: 0;
             }
             #login-row {
@@ -4104,14 +4139,9 @@
             }
             /* chatInput のサイズはJSで制御（DebugOverlay.ts updateMobileLayout） */
 
-            /* ランドスケープ: 部屋名を画面左下に表示 */
-            #coord-display {
-                left: max(8px, env(safe-area-inset-left, 8px)) !important;
-                bottom: 2px !important;
-            }
             /* ランドスケープ: チャットオーバーレイはデバイダーの左側下部（部屋名の上） */
             #chat-overlay {
-                bottom: 22px !important;
+                bottom: calc(22px + env(safe-area-inset-bottom, 0px)) !important;
                 left: max(8px, env(safe-area-inset-left, 8px)) !important;
                 width: calc(var(--ls-divider, 60%) - 24px) !important;
                 max-width: none !important;
@@ -4192,7 +4222,7 @@
             }
             #app-footer-version {
                 top: auto !important;
-                bottom: 2px !important;
+                bottom: calc(env(safe-area-inset-bottom, 0px) + 1px) !important;
             }
             #custom-tooltip {
                 font-size: 14px !important;

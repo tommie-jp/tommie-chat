@@ -101,6 +101,8 @@ const GROUND_MARK_Y = 0.04;
 const BUILD_GRID_Y = 0.035;
 /** 地面の編集の枠の高さ。足元の印より上、足元の台の上面 (0.06) より下 */
 const GROUND_EDIT_Y = 0.045;
+/** 左下の部屋名・座標と、右下のバージョン表示の間に空ける幅 */
+const COORD_DISPLAY_GAP_PX = 12;
 
 /** 木をまとめて描く区画の大きさ (マス)。木は部屋の全面に 50 マスおきに立つ */
 const TREE_REGION_SIZE = 100;
@@ -839,6 +841,16 @@ export class GameScene {
         this._elCdPos = null;
     }
 
+    /** 左下の部屋名と座標の幅を、同じ行の右にあるバージョン表示の手前までに収める */
+    private fitCoordDisplay(coordDisplay: HTMLElement, footerVersion: HTMLElement | null): void {
+        const own = coordDisplay.getBoundingClientRect();
+        const version = footerVersion?.getBoundingClientRect();
+        const isSameRow = !!version && version.width > 0 && version.top < own.bottom && version.bottom > own.top;
+        const rightEdge = isSameRow ? version.left : window.innerWidth;
+        const maxWidth = `${Math.max(0, Math.floor(rightEdge - own.left - COORD_DISPLAY_GAP_PX))}px`;
+        if (coordDisplay.style.maxWidth !== maxWidth) coordDisplay.style.maxWidth = maxWidth;
+    }
+
     /** ビルドモードをやめ、上の帯とデバッグツールのボタンを元に戻す */
     private exitBuildMode(): void {
         if (!this.buildMode) return;
@@ -1410,15 +1422,17 @@ export class GameScene {
                     if (!this._elCdWorld || !this._elCdPos) {
                         const ws = this.currentWorldSize;
                         const ch = ws / 2;
-                        cd.innerHTML = `<span id="cd-world" title="現在の部屋\nタップで部屋一覧を表示" style="font-size:14px;font-weight:bold;cursor:pointer;"></span> <span id="cd-pos" title="座標位置（X, Z）\nプレイヤーの現在地を示します。\n中央: (${ch}, ${ch})\n原点 (0, 0): ワールドの右上（北東）\nワールドの範囲: (0, 0)〜(${ws - 1}, ${ws - 1})\nワールドの大きさ: ${formatNumber(ws)} × ${formatNumber(ws)}" style="font-size:14px;font-weight:bold"></span>`;
+                        cd.innerHTML = `<span id="cd-server" class="dev-only" title="接続先のサーバーの URL"></span><span id="cd-world" title="現在の部屋\nタップで部屋一覧を表示"></span><span id="cd-pos" title="座標位置（X, Z）\nプレイヤーの現在地を示します。\n中央: (${ch}, ${ch})\n原点 (0, 0): ワールドの右上（北東）\nワールドの範囲: (0, 0)〜(${ws - 1}, ${ws - 1})\nワールドの大きさ: ${formatNumber(ws)} × ${formatNumber(ws)}"></span>`;
+                        // Nakama は画面と同じオリジンにある (NakamaService の host / port)
+                        const serverEl = document.getElementById("cd-server");
+                        if (serverEl) serverEl.textContent = location.origin;
                         document.getElementById("cd-world")?.addEventListener("click", () => {
                             document.getElementById("menu-rooms")?.click();
                         });
                         this._elCdWorld = document.getElementById("cd-world");
                         this._elCdPos = document.getElementById("cd-pos");
                     }
-                    const name = this.currentWorldName;
-                    const worldText = name.length > 8 ? name.slice(0, 8) + "…" : name;
+                    const worldText = this.currentWorldName; // 入りきらない分は、CSS が「…」で省く
                     const posText = `(${x3}, ${z3})`;
                     if (this._elCdWorld && this._elCdWorld.textContent !== worldText) this._elCdWorld.textContent = worldText;
                     if (this._elCdPos && this._elCdPos.textContent !== posText) this._elCdPos.textContent = posText;
@@ -1430,6 +1444,7 @@ export class GameScene {
                     const sr = this._elSendBtn.getBoundingClientRect();
                     this._elFooterVersion.style.right = (window.innerWidth - sr.right) + "px";
                 }
+                if (cd) this.fitCoordDisplay(cd, this._elFooterVersion);
             }
 
         });
