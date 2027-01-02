@@ -14,6 +14,7 @@ import {
     PointerEventTypes,
     DefaultRenderingPipeline,
     Matrix,
+    type Ray,
     type TransformNode
 } from "@babylonjs/core";
 import { GridMaterial } from "@babylonjs/materials";
@@ -31,7 +32,7 @@ import { NPCSystem } from "./NPCSystem";
 import { AiNpcSystem } from "./AiNpcSystem";
 import { TreasureSystem } from "./TreasureSystem";
 import { MODEL_URL as TREASURE_MODEL_URL, TreasureBox } from "./TreasureBox";
-import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, tapMissPx } from "./TapTarget";
+import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, isTapOnBillboard, tapMissPx } from "./TapTarget";
 import { ZombieSystem } from "./ZombieSystem";
 import { shootMagicBolt } from "./MagicBolt";
 import { playBattleSound } from "./BattleSound";
@@ -40,6 +41,8 @@ import { playTreasureSound } from "./TreasureSound";
 import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
+import { AvatarHover } from "./AvatarHover";
+import { SELF_AVATAR_ID } from "./AvatarStand";
 import { SceneryHover } from "./SceneryHover";
 import { openBoardPanel, waitForOtherModals } from "./BoardPanel";
 import { isBoardNew, markBoardSeen } from "./BoardSeen";
@@ -129,6 +132,8 @@ export class GameScene {
     playerBox!: Mesh;
 
     targetPosition: Vector3 | null = null;
+    /** 自分のアバターをタップした。続く click で、アバター選択を開く */
+    private isSelfTapped = false;
     private readonly moveSpeed = 2.0;
 
     // カメラパンオフセット（右ドラッグで操作、キャラ追従を維持）
@@ -1059,7 +1064,12 @@ export class GameScene {
             (worldId) => this.nakama.getScenery(worldId),
             (items) => this.minimapTerrain.setScenery(items),
         );
-        new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);
+        const avatarHover = new AvatarHover(
+            this.scene, this.spriteAvatarSystem, () => [...this.remoteAvatars.keys(), ...this.aiNpcSystem.ids], createLabel,
+        );
+        // アバターの名前を出している間は、その後ろの物の名前を出さない
+        const scenery = { pick: (ray: Ray) => avatarHover.isShowing ? null : this.scenerySystem.pick(ray) };
+        new SceneryHover(this.scene, scenery, createLabel, sceneryName);
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
         const groundTileView = new GroundTileView(
@@ -1190,6 +1200,11 @@ export class GameScene {
         const _canvas = this.engine.getRenderingCanvas();
         if (_canvas) {
             _canvas.addEventListener("click", (_e: MouseEvent) => {
+                if (this.isSelfTapped) {
+                    this.isSelfTapped = false;
+                    this.openAvatarPanel();
+                    return;
+                }
                 if (!this.buildMode) return;
                 const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.name === "ground");
                 if (pick?.hit && pick.pickedPoint) {
@@ -1220,6 +1235,7 @@ export class GameScene {
         }
 
         this.scene.onPointerObservable.add((pointerInfo) => {
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN) this.isSelfTapped = false;
             if (pointerInfo.type === PointerEventTypes.POINTERMOVE) {
                 const pick = this.scene.pick(
                     this.scene.pointerX,
@@ -1259,11 +1275,17 @@ export class GameScene {
                     this.groundEditor.tap(ground?.hit ? ground.pickedPoint : null, isQuickSecondTap);
                     return;
                 }
+                const selfDistance = this.tappedSelfDistance();
                 // 板の後ろの遠くにいるゾンビや宝箱より、手前の掲示板を先に調べる
-                if (this.openTappedBoard()) return;
+                if (this.openTappedBoard(selfDistance)) return;
                 const zombieId = this.zombieSystem.tap((x, z) => tapMissPx(this.scene, ZOMBIE_TARGET, x, z));
                 if (zombieId) {
                     this.attackZombie(zombieId);
+                    return;
+                }
+                if (selfDistance < Infinity) {
+                    // ここで開くと、スマホでは続く click が、開いたパネルの中を押してしまう。click が来てから開く
+                    this.isSelfTapped = true;
                     return;
                 }
                 // 指では箱に載せられないので、タップで名前を出し、箱の隣まで歩く
@@ -1615,13 +1637,26 @@ export class GameScene {
         if (board && !isTyping) this.openBoard(board);
     }
 
-    /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない */
-    private openTappedBoard(): boolean {
+    /** タップした所に掲示板の文があれば、大きく出す。透けているときと裏からは、向こうの地面へ歩けるよう、開かない。maxDistance より遠い板も、手前のアバターを優先して開かない */
+    private openTappedBoard(maxDistance: number): boolean {
         const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, null, this.camera);
         const hit = this.scenerySystem.pick(ray);
         if (!hit?.isExact || hit.item.kind !== "board" || hit.isFaded || !isReadingSide(hit.item, ray)) return false;
+        if (hit.distance > maxDistance) return false;
         this.openBoard(hit.item);
         return true;
+    }
+
+    /** タップした所に自分のアバターがいれば、カメラからの距離。いなければ Infinity。ログイン前は、アバターを選べないので Infinity */
+    private tappedSelfDistance(): number {
+        const body = this.nakama.selfSessionId ? this.spriteAvatarSystem.bodyOf(SELF_AVATAR_ID) : null;
+        if (!body || !isTapOnBillboard(this.scene, body)) return Infinity;
+        return Vector3.Distance(this.camera.globalPosition, body.center);
+    }
+
+    /** アバター選択を開く。メニューの項目は押すたびに開け閉めするので、閉じているときだけ押す */
+    private openAvatarPanel(): void {
+        if (document.getElementById("avatar-panel")?.style.display === "none") document.getElementById("menu-avatar")?.click();
     }
 
     private openBoard(board: SceneryItem): void {

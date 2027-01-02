@@ -1,12 +1,11 @@
-import { PointerEventTypes, TransformNode, type Ray, type Scene } from "@babylonjs/core";
+import { TransformNode, type Ray, type Scene } from "@babylonjs/core";
+import { MouseOver } from "./MouseOver";
 import type { SceneryHit } from "./SceneryPick";
 import type { SceneryItem } from "./ScenerySystem";
-import type { TreasureLabel } from "./TreasureLabel";
+import { LABEL_BOTTOM, type TreasureLabel } from "./TreasureLabel";
 
 /** マウスの下を調べる間隔 */
 const PICK_INTERVAL_MS = 80;
-/** 札の下の端は、札を付けた点からこれだけ上にある (マス) */
-const LABEL_BOTTOM = 1.1;
 /** 物の上の端と札の間 */
 const LABEL_GAP = 0.15;
 /** 高い木でも札が画面の上に切れないよう、札の下の端はこれより高くしない */
@@ -16,7 +15,7 @@ const MAX_LABEL_HEIGHT = 2.5;
 export class SceneryHover {
     private readonly anchor: TransformNode;
     private readonly label: Pick<TreasureLabel, "show" | "hide">;
-    private isMouseOver = false;
+    private readonly mouse: MouseOver;
     private nextPickAt = 0;
     private shown: SceneryItem | null = null;
 
@@ -28,14 +27,7 @@ export class SceneryHover {
     ) {
         this.anchor = new TransformNode("sceneryHoverAnchor", scene);
         this.label = createLabel(this.anchor);
-        scene.onPointerObservable.add((info) => {
-            this.isMouseOver = (info.event as PointerEvent).pointerType === "mouse";
-        }, PointerEventTypes.POINTERMOVE);
-        // マウスが画面の外やパネルの上へ出たとき
-        scene.getEngine().onCanvasPointerOutObservable.add(() => {
-            this.isMouseOver = false;
-            this.show(null);
-        });
+        this.mouse = new MouseOver(scene, () => this.show(null));
         // マウスを止めたまま歩いても合うよう、動いたときだけでなく、決まった間隔で調べる
         scene.onBeforeRenderObservable.add(() => this.update(performance.now()));
     }
@@ -43,7 +35,7 @@ export class SceneryHover {
     private update(now: number): void {
         if (now < this.nextPickAt) return;
         this.nextPickAt = now + PICK_INTERVAL_MS;
-        this.show(this.isMouseOver ? this.pick() : null);
+        this.show(this.mouse.isOver ? this.pick() : null);
     }
 
     private pick(): SceneryHit | null {

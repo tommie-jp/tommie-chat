@@ -10,6 +10,7 @@ import {
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
 import { AvatarStands, SELF_AVATAR_ID, STAND_Y } from "./AvatarStand";
 import { isWalking, stillTime } from "./ServerWalk";
+import type { Billboard } from "./TapTarget";
 import { prof } from "./Profiler";
 import { formatNumber } from "./utils";
 
@@ -18,6 +19,8 @@ const FLASH_COLOR = new Color4(1, 0.25, 0.25, 1);
 const FLASH_MS = 250;
 /** 名札の 1 行分の高さ (画像の px) */
 const NAME_LINE_PX = 26;
+/** 絵の左右は透明なので、タップやマウスが当たる幅は、絵の幅のこの割合にする */
+const BODY_WIDTH_RATIO = 0.7;
 
 interface SpriteAvatarData {
     sprite: Sprite;
@@ -25,6 +28,8 @@ interface SpriteAvatarData {
     standBase: TransformNode;
     namePlane: Mesh;
     nameUpdate: (name: string, color?: string, suffix?: string) => void;
+    /** 名札に出している名前 */
+    nameText: () => string;
     goldUpdate: (gold: number | null) => void;
     speechUpdate: (text: string) => void;
     speechRedraw: () => void;
@@ -214,7 +219,7 @@ export class SpriteAvatarSystem {
         standBase.setEnabled(id === SELF_AVATAR_ID || this.standBaseVisible);
 
         // name tag
-        const { plane: namePlane, update: nameUpdate, updateGold: goldUpdate } = this.createNameTag(root, name, s.height);
+        const { plane: namePlane, update: nameUpdate, text: nameText, updateGold: goldUpdate } = this.createNameTag(root, name, s.height);
 
         // speech bubble（遅延生成: 初回のspeechUpdate呼出時に実体を作成）
         let speechImpl: { updater: (text: string) => void; redraw: () => void; setAlpha: (a: number) => void; getAlpha: () => number } | null = null;
@@ -251,7 +256,7 @@ export class SpriteAvatarSystem {
         }
 
         const data: SpriteAvatarData = {
-            sprite: s, root, standBase, namePlane, nameUpdate, goldUpdate, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
+            sprite: s, root, standBase, namePlane, nameUpdate, nameText, goldUpdate, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
             sheetInfo: info, charCol, charRow,
             currentDir: 0, isMoving: false, stillMs: 0,
             prevX: x, prevZ: z,
@@ -416,6 +421,19 @@ export class SpriteAvatarSystem {
         this.avatars.get(id)?.goldUpdate(gold);
     }
 
+    /** タップやマウスが当たる範囲。いないか、隠れていれば null */
+    bodyOf(id: string): Billboard | null {
+        const sprite = this.avatars.get(id)?.sprite;
+        if (!sprite?.isVisible) return null;
+        return { center: sprite.position, width: sprite.width * BODY_WIDTH_RATIO, height: sprite.height };
+    }
+
+    /** 名札の名前と、その文字の中心の高さ */
+    nameTagOf(id: string): { text: string; y: number } | null {
+        const data = this.avatars.get(id);
+        return data ? { text: data.nameText(), y: data.root.position.y + data.namePlane.position.y } : null;
+    }
+
     getNameUpdate(id: string): ((name: string, color?: string, suffix?: string) => void) | undefined {
         return this.avatars.get(id)?.nameUpdate;
     }
@@ -484,7 +502,7 @@ export class SpriteAvatarSystem {
     }
 
     private createNameTag(parent: TransformNode, nameText: string, spriteHeight: number): {
-        plane: Mesh; update: (name: string, color?: string, suffix?: string) => void; updateGold: (gold: number | null) => void;
+        plane: Mesh; update: (name: string, color?: string, suffix?: string) => void; updateGold: (gold: number | null) => void; text: () => string;
     } {
         const nameTexW = 512, nameTexH = 192;
         const nameW = 3.0;
@@ -570,7 +588,9 @@ export class SpriteAvatarSystem {
             namePlane.position.y = baseY + (gold === null ? 0 : NAME_LINE_PX * (nameH / nameTexH));
         };
 
-        return { plane: namePlane, updateGold, update: (n: string, color?: string, suffix?: string) => {
+        const text = () => [tbAt, tbName, tbHash, tbSuffixId].map((block) => block.text).join("");
+
+        return { plane: namePlane, updateGold, text, update: (n: string, color?: string, suffix?: string) => {
             if (color && color !== "white") {
                 // @マークだけ色付き、残りは白
                 tbAt.text = "@";

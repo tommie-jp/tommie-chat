@@ -9,8 +9,26 @@ export const ZOMBIE_TARGET: TapTarget = { centerY: 1.0, radius: 1.0 };
 /** 遠くて小さく見える物も指で選べるよう、当たり判定の半径はこれより小さくしない (CSS px) */
 const MIN_TAP_RADIUS_PX = 28;
 
+/** いつもカメラの方を向いている絵 (アバター)。幅と高さはマス */
+export interface Billboard { center: Vector3; width: number; height: number }
+
 /** 今のタップが (x, z) の的に当たっていれば、中心からのずれ (CSS px)。外れていれば null */
 export function tapMissPx(scene: Scene, target: TapTarget, x: number, z: number): number | null {
+    const offset = pointerOffset(scene, new Vector3(x, target.centerY, z));
+    if (!offset) return null;
+    const miss = Math.hypot(offset.x, offset.y);
+    return miss <= Math.max(MIN_TAP_RADIUS_PX, target.radius * offset.pxPerUnit) ? miss : null;
+}
+
+/** 今のタップ (またはマウス) が、絵の四角の中にあるか */
+export function isTapOnBillboard(scene: Scene, { center, width, height }: Billboard): boolean {
+    const offset = pointerOffset(scene, center);
+    if (!offset) return false;
+    return Math.abs(offset.x) <= width / 2 * offset.pxPerUnit && Math.abs(offset.y) <= height / 2 * offset.pxPerUnit;
+}
+
+/** 画面に映った center から、タップした所までのずれ (CSS px) と、そこでの 1 マスの大きさ。カメラの後ろなら null */
+function pointerOffset(scene: Scene, center: Vector3): { x: number; y: number; pxPerUnit: number } | null {
     const camera = scene.activeCamera;
     if (!camera) return null;
     const engine = scene.getEngine();
@@ -18,12 +36,10 @@ export function tapMissPx(scene: Scene, target: TapTarget, x: number, z: number)
     const pxScale = engine.getHardwareScalingLevel();
     const height = engine.getRenderHeight() * pxScale;
     const viewport = camera.viewport.toGlobal(engine.getRenderWidth() * pxScale, height);
-    const center = new Vector3(x, target.centerY, z);
     const onScreen = Vector3.Project(center, Matrix.IdentityReadOnly, camera.getTransformationMatrix(), viewport);
     if (onScreen.z < 0 || onScreen.z > 1) return null; // カメラの後ろ
     const pxPerUnit = height / 2 / Math.tan(camera.fov / 2) / Vector3.Distance(camera.globalPosition, center);
-    const miss = Math.hypot(onScreen.x - scene.pointerX, onScreen.y - scene.pointerY);
-    return miss <= Math.max(MIN_TAP_RADIUS_PX, target.radius * pxPerUnit) ? miss : null;
+    return { x: scene.pointerX - onScreen.x, y: scene.pointerY - onScreen.y, pxPerUnit };
 }
 
 /** 箱へ歩くときの行き先。箱に重ならないよう、from の側の隣のマス。もう隣にいれば from のまま */

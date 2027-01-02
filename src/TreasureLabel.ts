@@ -22,6 +22,8 @@ export type LabelColor = keyof typeof BODY_COLORS;
 const TEXT_SHADOW_PX = 2;
 /** 地面からの高さ。開いたふたの上 */
 const LABEL_Y = 1.35;
+/** 札の下の端は、札を付けた点からこれだけ上にある (マス) */
+export const LABEL_BOTTOM = 1.1;
 /** 遠くでも読ませる札は、カメラからこの距離 (マス) を超えたら、画面上の大きさを保つように広げる */
 const READABLE_DISTANCE = 12;
 /** アバターや名札の後ろに隠れないよう、ほかの物 (0) より後に描く */

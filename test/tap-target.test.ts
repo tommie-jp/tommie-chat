@@ -1,6 +1,6 @@
 import { FreeCamera, NullEngine, Scene, Vector3 } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { CHEST_TARGET, approach, besideChest, tapMissPx } from "../src/TapTarget";
+import { CHEST_TARGET, approach, besideChest, isTapOnBillboard, tapMissPx } from "../src/TapTarget";
 
 describe("tapMissPx", () => {
     let engine: NullEngine;
@@ -36,6 +36,26 @@ describe("tapMissPx", () => {
     test("カメラの後ろの箱には当たらない", () => {
         tap(200, 400);
         expect(tapMissPx(scene, CHEST_TARGET, 0, -10)).toBeNull();
+    });
+
+    describe("isTapOnBillboard (アバターの絵をタップしたか)", () => {
+        // 画面の高さの半分 (400px) が、距離 10 では 10 * tan(fov / 2) マス
+        const pxPerUnit = 400 / (10 * Math.tan(0.8 / 2));
+        const avatar = { center: new Vector3(0, 0.35, 10), width: 1, height: 2 };
+
+        test("絵の四角の中だけが当たる", () => {
+            tap(200 + pxPerUnit * 0.45, 400 - pxPerUnit * 0.95);
+            expect(isTapOnBillboard(scene, avatar)).toBe(true);
+            tap(200 + pxPerUnit * 0.55, 400);
+            expect(isTapOnBillboard(scene, avatar)).toBe(false);
+            tap(200, 400 + pxPerUnit * 1.05);
+            expect(isTapOnBillboard(scene, avatar)).toBe(false);
+        });
+
+        test("カメラの後ろの絵には当たらない", () => {
+            tap(200, 400);
+            expect(isTapOnBillboard(scene, { ...avatar, center: new Vector3(0, 0.35, -10) })).toBe(false);
+        });
     });
 });
 

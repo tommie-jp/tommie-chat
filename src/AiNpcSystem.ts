@@ -92,6 +92,11 @@ export class AiNpcSystem {
         await this.creating;
     }
 
+    /** 今いる部屋の NPC の ID */
+    get ids(): string[] {
+        return this.npcs.map((n) => n.id);
+    }
+
     clear(): void {
         this.loadSeq++;
         for (const n of this.npcs) {
