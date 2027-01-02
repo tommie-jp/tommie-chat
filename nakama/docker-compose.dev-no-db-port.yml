@@ -1,0 +1,11 @@
+# 開発環境で、PostgreSQL のポート (5432) をホストに公開しないための上書き
+#
+# ほかのプロジェクトが 5432 番を使っているとき、doRestart.sh が自動で重ねる。
+# Nakama は Docker のネットワークの中でつなぐので、公開しなくても動く。
+#
+# 手で使うとき:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.dev-no-db-port.yml up -d
+#
+services:
+  postgres:
+    ports: !reset []

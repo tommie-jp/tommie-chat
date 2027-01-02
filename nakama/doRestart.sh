@@ -102,6 +102,13 @@ else
     fi
     COMPOSE="docker compose -f docker-compose.yml -f docker-compose.dev.yml"
     $COMPOSE down
+    # 自分のコンテナは止めたので、まだ 5432 番を使っているのは別のプロジェクト。
+    # 相手は止めずに、こちらの PostgreSQL のポートを公開しないで起動する
+    if [ -n "$(ss -Hltn 'sport = :5432')" ]; then
+        echo "⚠️  5432 番は別のプロジェクトが使用中のため、PostgreSQL のポートを公開せずに起動します"
+        echo "    DB に直接つなぐとき: docker exec -it nakama-postgres-1 psql -U nakama nakama"
+        COMPOSE="$COMPOSE -f docker-compose.dev-no-db-port.yml"
+    fi
     # prometheus / minio は profiles で除外済 (docker-compose.dev.yml)。--scale 不要。
     $COMPOSE up -d
 fi
