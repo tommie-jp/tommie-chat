@@ -5,11 +5,12 @@ import {
 import { SpriteManager, Sprite } from "@babylonjs/core";
 import { AdvancedDynamicTexture, TextBlock, StackPanel } from "@babylonjs/gui";
 import {
-    cellIndex, animRange, worldDirToSpriteDir,
+    cellIndex, animRange,
     buildTransparentPNG, sampleBgColor, type SheetInfo
 } from "../lib/babylon-rpgmaker-sprites/src/RpgMakerSpriteSheet";
 import { AvatarStands, SELF_AVATAR_ID, STAND_Y } from "./AvatarStand";
 import { isWalking, stillTime } from "./ServerWalk";
+import { steadySpriteDir } from "./SpriteDirection";
 import type { Billboard } from "./TapTarget";
 import { prof } from "./Profiler";
 import { formatNumber } from "./utils";
@@ -330,7 +331,7 @@ export class SpriteAvatarSystem implements BarAvatars {
             const targetAngle = Math.atan2(dx, dz) + Math.PI;
             root.rotation.y = targetAngle;
 
-            const dir = worldDirToSpriteDir(dx, dz, camAlpha);
+            const dir = steadySpriteDir(data.currentDir, dx, dz, camAlpha);
             if (!data.isMoving || dir !== data.currentDir) {
                 const range = animRange(sheetInfo, charCol, charRow, dir);
                 sprite.playAnimation(range.from, range.to, true, 150);
@@ -342,7 +343,7 @@ export class SpriteAvatarSystem implements BarAvatars {
             // 停止時: スタンドベース方向からスプライト方向を算出
             const mvx = -Math.sin(root.rotation.y);
             const mvz = -Math.cos(root.rotation.y);
-            const stopDir = worldDirToSpriteDir(mvx, mvz, camAlpha);
+            const stopDir = steadySpriteDir(data.currentDir, mvx, mvz, camAlpha);
             data.currentDir = stopDir;
             sprite.cellIndex = cellIndex(sheetInfo, charCol, charRow, stopDir, 1);
             data.isMoving = false;
@@ -350,7 +351,7 @@ export class SpriteAvatarSystem implements BarAvatars {
             // 静止中でもカメラ回転でスプライト方向を更新
             const mvx = -Math.sin(root.rotation.y);
             const mvz = -Math.cos(root.rotation.y);
-            const idleDir = worldDirToSpriteDir(mvx, mvz, camAlpha);
+            const idleDir = steadySpriteDir(data.currentDir, mvx, mvz, camAlpha);
             if (idleDir !== data.currentDir) {
                 data.currentDir = idleDir;
                 sprite.cellIndex = cellIndex(sheetInfo, charCol, charRow, idleDir, 1);
