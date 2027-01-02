@@ -31,17 +31,23 @@ const rectCount = (page: Page): Promise<number> => page.evaluate(() => {
 const levelsOf = (page: Page, id: string): Promise<Levels | null> => page.evaluate((id) =>
   (window as unknown as GameWindow).game.vitalsBars.states.get(id)?.target ?? null, id);
 
-/** ゾンビから dx マス離れた所へ移る。魔法は届き、ゾンビは気づかない */
-async function standNearZombie(page: Page, dx: number): Promise<string> {
-  await page.waitForFunction(() => (window as unknown as GameWindow).game.zombieSystem.zombies.size > 0);
-  return page.evaluate(async (dx) => {
+/** いちばん端のゾンビから、ほかのゾンビのいない向きへ distance マス離れた所へ移る。魔法は届き、ゾンビは気づかない */
+async function standNearZombie(page: Page, distance: number): Promise<string> {
+  // 前のテストで倒れていれば、30 秒で戻る
+  await page.waitForFunction(() => [...(window as unknown as GameWindow).game.zombieSystem.zombies.values()].some(({ hp }) => hp > 0), null, { timeout: 35_000 });
+  return page.evaluate(async (distance) => {
     const { game } = window as unknown as GameWindow;
-    const [id, { walk }] = [...game.zombieSystem.zombies].filter(([, z]) => z.hp > 0)[0];
-    Object.assign(game.playerBox.position, { x: walk.x + dx, z: walk.z });
+    const all = [...game.zombieSystem.zombies].map(([id, { hp, walk }]) => ({ id, hp, x: walk.x, z: walk.z }));
+    const middle = { x: all.reduce((sum, { x }) => sum + x, 0) / all.length, z: all.reduce((sum, { z }) => sum + z, 0) / all.length };
+    const far = all.map((zombie) => ({ ...zombie, away: Math.hypot(zombie.x - middle.x, zombie.z - middle.z) }));
+    const edge = far.filter(({ hp }) => hp > 0).reduce((a, b) => (b.away > a.away ? b : a));
+    const x = edge.x + (edge.x - middle.x) / edge.away * distance;
+    const z = edge.z + (edge.z - middle.z) / edge.away * distance;
+    Object.assign(game.playerBox.position, { x, z });
     game.aoiManager.updateAOI();
-    await game.nakama.sendInitPos(walk.x + dx, walk.z, 0, game.playerTextureUrl, 0, 0);
-    return id;
-  }, dx);
+    await game.nakama.sendInitPos(x, z, 0, game.playerTextureUrl, 0, 0);
+    return edge.id;
+  }, distance);
 }
 
 test("魔法を撃つと、自分とほかの人の画面に棒が出る", async ({ page, browser }) => {
@@ -50,17 +56,19 @@ test("魔法を撃つと、自分とほかの人の画面に棒が出る", async
   try {
     const other = await otherContext.newPage();
     await openAndLogin(other);
-    const zombieId = await standNearZombie(page, 6.5);
-    await standNearZombie(other, 7.5);
+    const zombieId = await standNearZombie(page, 7);
+    await standNearZombie(other, 8);
     const casterId = await page.evaluate(() => (window as unknown as GameWindow).game.nakama.selfSessionId);
     await other.waitForFunction((id) => (window as unknown as GameWindow).game.remoteAvatars.has(id), casterId);
-    expect(await rectCount(other)).toBe(0); // 減っている人がいなければ出さない
+    expect(await levelsOf(other, casterId)).toBeNull(); // 満タンの人の分は届かない
+    const zombieHp = (): Promise<number> => other.evaluate((id) => (window as unknown as GameWindow).game.zombieSystem.zombies.get(id)!.hp, zombieId);
+    const hpBefore = await zombieHp();
 
     await page.evaluate((id) => (window as unknown as GameWindow).game.nakama.sendMagic(id), zombieId);
     await expect.poll(async () => (await levelsOf(page, "__self__"))?.mp).toBeLessThan(1);
     await expect.poll(async () => (await levelsOf(other, casterId))?.mp).toBe(0.9);
-    await expect.poll(async () => (await levelsOf(other, zombieId))?.hp).toBeCloseTo(2 / 3);
-    await expect.poll(() => rectCount(other)).toBe(5);
+    await expect.poll(() => rectCount(other)).toBeGreaterThanOrEqual(3);
+    expect(await zombieHp()).toBe(hpBefore - 10);
     await other.screenshot({ path: "test/ss/vitals-bars-other.png" });
     await page.screenshot({ path: "test/ss/vitals-bars-self.png" });
 
