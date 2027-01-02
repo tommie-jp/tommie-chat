@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["path", "river", "erase"] },
+          "from": {
+            "type": "object",
+            "properties": {
+              "forward": { "type": "integer" },
+              "right": { "type": "integer" }
+            },
+            "required": ["forward", "right"],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "forward": { "type": "integer" },
+              "right": { "type": "integer" }
+            },
+            "required": ["forward", "right"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["kind", "from", "to"],
+        "additionalProperties": false
+      }
+    },
+    "message": { "type": "string" }
+  },
+  "required": ["lines", "message"],
+  "additionalProperties": false
+}
