@@ -31,9 +31,34 @@ export function toMapPoint({ centerX, centerZ, viewSize, mapSize }: MapView, x: 
     ];
 }
 
-/** ブロックのマス (x〜x+1, z〜z+1) を地図に描くときの、左上の角。+x が左なので、x+1 の側になる */
-export function blockCorner(view: MapView, x: number, z: number): MapPoint {
-    return toMapPoint(view, x + 1, z);
+/** 絵の切り出し方。元の絵の (sx, sy) から幅 sw・高さ sh を、描く先の (dx, dy) に幅 dw・高さ dh で描く */
+export interface ImageSlice {
+    sx: number;
+    sy: number;
+    sw: number;
+    sh: number;
+    dx: number;
+    dy: number;
+    dw: number;
+    dh: number;
+}
+
+/** 地図に写る範囲を、部屋の北西の角から右へ u、下へ v (マス) で表した四角の左上。+x が左なので、u は x と逆に進む */
+export function viewOrigin({ centerX, centerZ, viewSize }: MapView, worldSize: number): MapPoint {
+    return [worldSize / 2 - centerX - viewSize / 2, centerZ + worldSize / 2 - viewSize / 2];
+}
+
+/**
+ * 部屋全体を、北を上にして 1 マス 1 画素で描いた絵 (一辺 worldSize) から、地図に写る所を切り出す。
+ * 部屋の外にはみ出す分は切り落とす (はみ出したまま描くと、何も描かないブラウザがある)。部屋が写らなければ null
+ */
+export function worldImageSlice(view: MapView, worldSize: number): ImageSlice | null {
+    const [u0, v0] = viewOrigin(view, worldSize);
+    const [sx, sy] = [Math.max(0, u0), Math.max(0, v0)];
+    const [sw, sh] = [Math.min(worldSize, u0 + view.viewSize) - sx, Math.min(worldSize, v0 + view.viewSize) - sy];
+    if (sw <= 0 || sh <= 0) return null;
+    const scale = view.mapSize / view.viewSize;
+    return { sx, sy, sw, sh, dx: (sx - u0) * scale, dy: (sy - v0) * scale, dw: sw * scale, dh: sh * scale };
 }
 
 /** rotation.y のキャラクターが向いている方向 (長さ 1)。0 で北を向く */

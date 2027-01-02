@@ -3000,6 +3000,7 @@ export function setupHtmlUI(game: GameScene): void {
                 ch.cells[si+2] = r; ch.cells[si+3] = g;
                 ch.cells[si+4] = b; ch.cells[si+5] = a;
                 ch.hash = fnv1a64(ch.cells);
+                game.minimapTerrain.invalidateChunk(cx, cz);
                 game.placeBlock(gx, gz, blockId, r, g, b, a);
             };
 

@@ -279,7 +279,8 @@ function pictureAt(tile: GroundTile, colors: ArrayLike<number>, at: number, x: n
     return { uv: WHITE_UV, shade: null };
 }
 
-function isKitGrass(colors: ArrayLike<number>, at: number): boolean {
+/** 頂点の色 (colors の at 番目から) が、GLB の中の草の色か */
+export function isKitGrass(colors: ArrayLike<number>, at: number): boolean {
     return isKitColor(colors, at, KIT_GRASS);
 }
 

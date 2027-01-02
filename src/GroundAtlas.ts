@@ -19,6 +19,28 @@ const WHITE_CELL = COLUMNS * COLUMNS - 1;
 
 export type GroundUv = readonly [u: number, v: number];
 
+/** 画像の中の、絵 1 枚の四角 (画素)。余白は入れない。右が東 (x の減るほう)、下が南 (z の増えるほう) で、北を上にした地図と同じ向き */
+export interface AtlasRect {
+    left: number;
+    top: number;
+    size: number;
+}
+
+/** 絵を貼る道の名前 */
+export const ATLAS_PATH_MODELS: readonly string[] = PATH_MODELS;
+
+function cellRect(cell: number): AtlasRect {
+    return { left: (cell % COLUMNS) * CELL_SIZE + MARGIN, top: Math.floor(cell / COLUMNS) * CELL_SIZE + MARGIN, size: TILE_SIZE };
+}
+
+/** 道のタイルの絵の四角 */
+export function pathRect(model: string, rot: number): AtlasRect {
+    return cellRect(1 + PATH_MODELS.indexOf(model) * 4 + rot);
+}
+
+/** 草の絵の四角 */
+export const GRASS_RECT = cellRect(GRASS_CELL);
+
 export function isAtlasPath(model: string): boolean {
     return PATH_MODELS.includes(model);
 }
@@ -41,7 +63,6 @@ export const WHITE_UV = cellUv(WHITE_CELL, 0.5, 0.5);
 
 /** 絵の右は x の減るほう、下は z の増えるほう (最初のカメラで見たときの右と手前) */
 function cellUv(cell: number, x: number, z: number): GroundUv {
-    const left = (cell % COLUMNS) * CELL_SIZE + MARGIN;
-    const top = Math.floor(cell / COLUMNS) * CELL_SIZE + MARGIN;
+    const { left, top } = cellRect(cell);
     return [(left + (1 - x) * TILE_SIZE) / ATLAS_SIZE, 1 - (top + z * TILE_SIZE) / ATLAS_SIZE];
 }

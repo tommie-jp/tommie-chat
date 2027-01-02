@@ -71,6 +71,8 @@ export class ScenerySystem {
         private readonly view: SceneryModelView,
         /** 通信に失敗したら null を返す */
         private readonly fetchScenery: (worldId: number) => Promise<SceneryItem[] | null>,
+        /** 出す景色が変わるたびに、その全部を渡して呼ぶ (部屋を出たら空)。ミニマップに描くのに使う */
+        private readonly onItems: (items: readonly SceneryItem[]) => void = () => {},
     ) {}
 
     /**
@@ -99,6 +101,7 @@ export class ScenerySystem {
     private show(items: readonly SceneryItem[]): void {
         this.items = items;
         this.view.set(items);
+        this.onItems(items);
     }
 
     /** ray に当たった、いちばん手前の物 */

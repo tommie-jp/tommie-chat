@@ -4,12 +4,15 @@ import {
 import { createPickShape, pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
 import type { SeeThroughModels } from "./SeeThroughView";
 import type { SceneryItem } from "./ScenerySystem";
+import { TOP_PAINT, type TopShape } from "./TopView";
 
 /** 1 個ずつ色を変える部品の、GLB の中での材質名 */
 const TINT_MATERIAL = "tint";
 /** 影の側が暗く沈まないように足す明るさ */
 const GLOW = new Color3(0.05, 0.05, 0.05);
 const UP = Vector3.Up();
+/** 画像で色を付けた部品を、ミニマップに塗る色。画像の色は読まず、木や石に近い色にする */
+const TEXTURED_TOP_COLOR = [0.55, 0.47, 0.38];
 /** この大きさ (マス) の区画ごとに分けて描く。画面に入らない区画は描かれない。区画の中心は原点にそろえ、開始地点のまわりが 1 区画に収まるようにする */
 const REGION_SIZE = 100;
 
@@ -51,12 +54,10 @@ export class SceneryModel implements SeeThroughModels {
     async set(items: readonly SceneryItem[]): Promise<void> {
         this.items = items;
         if (items.length > 0) {
-            this.loading ??= this.loadParts();
             try {
-                await this.loading;
+                await this.load();
             } catch (e) {
                 console.warn(`SceneryModel: ${this.url} を読み込めないため、出しません:`, e);
-                this.loading = null; // 次に置くときにやり直す
                 return;
             }
         }
@@ -65,6 +66,28 @@ export class SceneryModel implements SeeThroughModels {
 
     pick(ray: Ray): SceneryHit | null {
         return pickItem(ray, this.items, () => this.shape);
+    }
+
+    /** ミニマップに描くための形 (倍率 1)。色は材質の色で、tint の部品には、置いた物の色を掛ける。GLB は、まだなら読み込む (表示と共有する) */
+    async loadTopShape(): Promise<TopShape> {
+        await this.load();
+        const positions: number[] = [];
+        const indices: number[] = [];
+        const colors: number[] = [];
+        const paints: number[] = [];
+        for (const part of this.sources) {
+            const first = positions.length / 3;
+            const material = part.material as StandardMaterial;
+            const [r, g, b] = material.diffuseTexture ? TEXTURED_TOP_COLOR : material.diffuseColor.asArray();
+            const paint = material.name === TINT_MATERIAL ? TOP_PAINT.tinted : TOP_PAINT.plain;
+            for (const value of part.getVerticesData(VertexBuffer.PositionKind) ?? []) positions.push(value);
+            for (const index of part.getIndices() ?? []) indices.push(first + index);
+            for (let vertex = first; vertex < positions.length / 3; vertex++) {
+                colors.push(r, g, b, 1);
+                paints.push(paint);
+            }
+        }
+        return { positions, indices, colors, paints };
     }
 
     private place(): void {
@@ -90,6 +113,14 @@ export class SceneryModel implements SeeThroughModels {
             mesh.thinInstanceRefreshBoundingInfo(true);
             mesh.setEnabled(true);
             return mesh;
+        });
+    }
+
+    /** GLB を 1 回だけ読み込む */
+    private load(): Promise<void> {
+        return this.loading ??= this.loadParts().catch((e: unknown) => {
+            this.loading = null; // 次に頼まれたときにやり直す
+            throw e;
         });
     }
 

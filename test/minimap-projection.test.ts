@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blockCorner, COMPASS, compassPoint, forwardOnMap, toMapPoint, type MapView } from "../src/MinimapProjection";
+import { COMPASS, compassPoint, forwardOnMap, toMapPoint, viewOrigin, worldImageSlice, type MapView } from "../src/MinimapProjection";
 import { en } from "../src/i18n/en";
 import { ja } from "../src/i18n/ja";
 
@@ -42,11 +42,6 @@ describe("ミニマップの方位", () => {
         const angle = COMPASS.find(({ text }) => text === dir)!.angle;
         expectSame(compassPoint(angle, rot), [0, -1]);
     });
-
-    test("ブロックは、置いたマスの上に描く", () => {
-        // (100, 200) から 1 マス (4 ピクセル) は、地図では左と下へ広がる
-        expect(blockCorner(view, 100, 200)).toEqual([124, 128]);
-    });
 });
 
 test("看板の東西は、方位と合う。湖は +x なので西、農村は -x なので東", () => {
@@ -54,4 +49,37 @@ test("看板の東西は、方位と合う。湖は +x なので西、農村は 
     expect(ja["sign.rpgEast"]).toBe("東：農村（安全）");
     expect(en["sign.rpgWest"]).toBe("West: The Lake (safe)");
     expect(en["sign.rpgEast"]).toBe("East: Farm Village (safe)");
+});
+
+describe("部屋全体の下絵からの切り出し", () => {
+    /** 一辺 1024 マスの部屋。下絵は、北西の角が左上で、1 マスが 1 画素 */
+    const WORLD = 1024;
+
+    test("写る範囲の左上は、西 (+x) と北 (-z) の端", () => {
+        expect(viewOrigin(view, WORLD)).toEqual([512 - 100 - 32, 200 + 512 - 32]);
+    });
+
+    test("部屋の中だけが写るときは、写る範囲をそのまま地図いっぱいに広げる", () => {
+        expect(worldImageSlice(view, WORLD)).toEqual({ sx: 380, sy: 680, sw: 64, sh: 64, dx: 0, dy: 0, dw: 256, dh: 256 });
+    });
+
+    test("下絵の画素と、toMapPoint の位置がそろう", () => {
+        const slice = worldImageSlice(view, WORLD)!;
+        const scale = slice.dw / slice.sw;
+        // ワールド座標 (90, 210) のマスは、下絵では左から 512 - 90、上から 210 + 512 の所
+        const [u, v] = [WORLD / 2 - 90, 210 + WORLD / 2];
+        expect([slice.dx + (u - slice.sx) * scale, slice.dy + (v - slice.sy) * scale]).toEqual([...toMapPoint(view, 90, 210)]);
+    });
+
+    test("部屋の外にはみ出す分は切り落とし、描く先も同じだけ縮める", () => {
+        const corner: MapView = { centerX: 500, centerZ: -500, viewSize: 64, mapSize: 256 }; // 北西の角の近く
+        expect(worldImageSlice(corner, WORLD)).toEqual({ sx: 0, sy: 0, sw: 44, sh: 44, dx: 80, dy: 80, dw: 176, dh: 176 });
+        const whole: MapView = { centerX: 0, centerZ: 0, viewSize: 2048, mapSize: 256 }; // 部屋より広く写す
+        expect(worldImageSlice(whole, WORLD)).toEqual({ sx: 0, sy: 0, sw: 1024, sh: 1024, dx: 64, dy: 64, dw: 128, dh: 128 });
+    });
+
+    test("部屋が写らなければ null", () => {
+        expect(worldImageSlice({ ...view, centerX: 600 }, WORLD)).toBeNull();
+        expect(worldImageSlice({ ...view, centerZ: -600 }, WORLD)).toBeNull();
+    });
 });

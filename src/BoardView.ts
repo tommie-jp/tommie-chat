@@ -6,6 +6,7 @@ import { PAPER_HEIGHT, PAPER_WIDTH, drawBoardText, loadBoardPicture } from "./Bo
 import { createPickShape, pickItem, type PickShape, type SceneryHit } from "./SceneryPick";
 import type { SceneryItem } from "./ScenerySystem";
 import type { SeeThroughModels } from "./SeeThroughView";
+import type { TopShape } from "./TopView";
 
 /** 紙の幅と高さ (倍率 1 のときのマス)。縦横の比は、絵と同じにする */
 const PAPER_W = 7;
@@ -66,6 +67,22 @@ export function createBoardPaper(scene: Scene): BoardPaper {
             void loadBoardPicture().then((picture) => { if (picture) draw(picture); }); // 失敗は loadBoardPicture が知らせる
         },
     };
+}
+
+/** ミニマップに描くための形 (倍率 1)。木の部品の上の面だけを並べる */
+export function boardTopShape(): TopShape {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const colors: number[] = [];
+    for (const { size: [w, h, d], at: [x, y, z], color } of WOOD_PARTS) {
+        const first = positions.length / 3;
+        for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            positions.push(x + sx * w / 2, y + h / 2, z + sz * d / 2);
+            colors.push(color.r, color.g, color.b, 1);
+        }
+        indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    }
+    return { positions, indices, colors };
 }
 
 /** ray が、掲示板の文の側に向かっているか */

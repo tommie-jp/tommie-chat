@@ -4,6 +4,7 @@ import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SceneryModel } from "../src/SceneryModel";
 import type { SceneryItem } from "../src/ScenerySystem";
+import { TOP_PAINT } from "../src/TopView";
 
 const mocks = vi.hoisted(() => ({ importMesh: vi.fn() }));
 vi.mock("@babylonjs/core", async (load) => {
@@ -146,5 +147,38 @@ describe("SceneryModel", () => {
         expect(shown()).toHaveLength(0);
         await model.set([green]);
         expect(shown()).toHaveLength(2);
+    });
+
+    test("ミニマップに描く形は、材質の色を頂点に持ち、tint の部品だけに、置いた物の色を掛ける印を付ける", async () => {
+        const model = new SceneryModel(scene, URL);
+        const top = await model.loadTopShape();
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1);
+        await model.set([green]);
+        expect(mocks.importMesh).toHaveBeenCalledTimes(1); // 表示と同じ読み込みを使う
+        const [colors, paints] = [Array.from(top.colors), Array.from(top.paints!)];
+        const vertices = top.positions.length / 3;
+        expect(colors).toHaveLength(vertices * 4);
+        expect(paints).toHaveLength(vertices);
+        expect(Math.max(...Array.from(top.indices))).toBe(vertices - 1);
+        const colorOf = (paint: number) => {
+            const vertex = paints.indexOf(paint);
+            return colors.slice(vertex * 4, vertex * 4 + 3).map((value) => Math.round(value * 100) / 100);
+        };
+        expect(colorOf(TOP_PAINT.tinted)).toEqual([1, 1, 1]); // 葉は白で、置いた木の色がそのまま出る
+        expect(colorOf(TOP_PAINT.plain)).toEqual([0.42, 0.29, 0.2]); // 幹
+        expect(new Set(paints)).toEqual(new Set([TOP_PAINT.tinted, TOP_PAINT.plain]));
+    });
+
+    test("画像で色を付けた部品は、決めた色で描く", async () => {
+        const top = await new SceneryModel(scene, "/models/nature/well.glb").loadTopShape();
+        expect(Array.from(top.colors).slice(0, 4).map((value) => Math.round(value * 100) / 100)).toEqual([0.55, 0.47, 0.38, 1]);
+        expect(new Set(Array.from(top.paints!))).toEqual(new Set([TOP_PAINT.plain]));
+    });
+
+    test("形を読み込めなければ失敗を伝え、次にやり直せる", async () => {
+        mocks.importMesh.mockRejectedValueOnce(new Error("読めない"));
+        const model = new SceneryModel(scene, URL);
+        await expect(model.loadTopShape()).rejects.toThrow("読めない");
+        expect((await model.loadTopShape()).positions.length).toBeGreaterThan(0);
     });
 });

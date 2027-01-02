@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { inflateSync } from "node:zlib";
 import { Color3, FreeCamera, InternalTexture, InternalTextureSource, NullEngine, Scene, Vector3, VertexBuffer, type StandardMaterial, type Texture } from "@babylonjs/core";
 import "@babylonjs/loaders";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { dirtUv, grassUv, isAtlasPath, pathUv, PIPOYA_GROUND_URL, WHITE_UV } from "../src/GroundAtlas";
 import { GroundTileView, TILES_URL } from "../src/GroundTileView";
+import { readRgbPng } from "./lib/read-png";
 
 vi.mock("@babylonjs/core", async (load) => {
     const actual = await load<typeof import("@babylonjs/core")>();
@@ -19,33 +19,12 @@ const SIZE = 4;
 const GRASS_Y = 0.03;
 const pathNames = [...new Set([...readFileSync("nakama/go_src/ground_tiles.go", "utf8").matchAll(/"(tile_path\w+)"/g)].map(([, name]) => name))];
 
-/** 8 ビット RGB の PNG を読み、uv の所の色を返す関数にする */
+/** 絵の画像を読み、uv の所の色を返す関数にする */
 function readAtlas(): (uv: readonly [number, number]) => number[] {
-    const png = readFileSync(`public${PIPOYA_GROUND_URL}`);
-    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
-    expect([png[24], png[25]]).toEqual([8, 2]);
-    const parts: Buffer[] = [];
-    for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
-        if (png.toString("latin1", at + 4, at + 8) === "IDAT") parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
-    }
-    const raw = inflateSync(Buffer.concat(parts));
-    const stride = width * 3;
-    const out = new Uint8Array(stride * height);
-    for (let y = 0; y < height; y++) {
-        const filter = raw[y * (stride + 1)];
-        for (let i = 0; i < stride; i++) {
-            const left = i >= 3 ? out[y * stride + i - 3] : 0;
-            const up = y > 0 ? out[(y - 1) * stride + i] : 0;
-            const corner = i >= 3 && y > 0 ? out[(y - 1) * stride + i - 3] : 0;
-            const guess = left + up - corner;
-            const [a, b, c] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
-            const paeth = a <= b && a <= c ? left : b <= c ? up : corner;
-            out[y * stride + i] = raw[y * (stride + 1) + 1 + i] + [0, left, up, (left + up) >> 1, paeth][filter];
-        }
-    }
+    const { width, height, rgb } = readRgbPng(`public${PIPOYA_GROUND_URL}`);
     return ([u, v]) => {
-        const at = Math.floor((1 - v) * height) * stride + Math.floor(u * width) * 3;
-        return [...out.subarray(at, at + 3)];
+        const at = (Math.floor((1 - v) * height) * width + Math.floor(u * width)) * 3;
+        return [...rgb.subarray(at, at + 3)];
     };
 }
 

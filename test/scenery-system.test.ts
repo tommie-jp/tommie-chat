@@ -76,6 +76,15 @@ describe("ScenerySystem", () => {
         expect(sys.findAll("board")).toEqual([]);
     });
 
+    test("出す景色が変わるたびに、その全部を知らせる。部屋を離れたら空を知らせる", async () => {
+        const onItems = vi.fn();
+        const sys = new ScenerySystem({ set: vi.fn() }, async () => [tree], onItems);
+        await sys.load(0);
+        expect(onItems).toHaveBeenLastCalledWith([tree]);
+        sys.clear();
+        expect(onItems).toHaveBeenLastCalledWith([]);
+    });
+
     test("取り直しに失敗しても、出ている景色は残す", async () => {
         const { sys, models, fetchScenery } = setup(async () => [tree]);
         await sys.load(0);

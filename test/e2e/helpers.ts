@@ -65,6 +65,17 @@ export async function openAndLogin(page: Page, url = "/"): Promise<void> {
   await waitForLogin(page, () => page.goto(url));
 }
 
+/** 一辺 size チャンクの部屋を作って、そこへ移る */
+export async function enterOwnRoom(page: Page, size = 2): Promise<void> {
+  const roomName = `e2e_ground_${Date.now()}`;
+  const answers = [roomName, String(size)]; // 部屋名、サイズの順に聞かれる
+  page.on("dialog", (dialog) => dialog.accept(answers.shift()));
+  await page.evaluate(() => document.getElementById("menu-rooms")?.click());
+  await page.locator("#room-create-btn").click();
+  const row = page.locator("#room-list-tbody > tr", { hasText: roomName });
+  await waitForLogin(page, () => row.click());
+}
+
 /** ブラウザ内の game.nakama.socket.rpc を呼び出す */
 export async function callRpc<T>(page: Page, name: string, payload: object): Promise<T> {
   return await page.evaluate(async ({ name, payload }) => {

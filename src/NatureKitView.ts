@@ -6,7 +6,7 @@ import type { SeeThroughModels } from "./SeeThroughView";
 import type { SceneryItem } from "./ScenerySystem";
 
 /** Kenney の Nature Kit の 329 個を 1 つにまとめた物。入手元とライセンスは、同じ場所の .LICENSE.txt */
-const KIT_URL = "/models/nature/nature_kit.glb";
+export const KIT_URL = "/models/nature/nature_kit.glb";
 /** KayKit の RPG のアイテム (剣、ポーションなど) を 1 つにまとめた物 */
 export const ITEMS_URL = "/models/items/items.glb";
 /** KayKit の町の建物と小物 (城、酒場、武器屋など) を 1 つにまとめた物 */
@@ -158,7 +158,8 @@ function groupByTile(items: readonly SceneryItem[], shapes: Map<string, KitShape
     return [...tiles.values()];
 }
 
-function isLeafColor(colors: ArrayLike<number>, at: number): boolean {
+/** 頂点の色 (colors の at 番目から) が、木の葉の色か */
+export function isLeafColor(colors: ArrayLike<number>, at: number): boolean {
     return LEAF_COLORS.some(({ r, g, b }) =>
         Math.abs(colors[at] - r) < SAME_COLOR && Math.abs(colors[at + 1] - g) < SAME_COLOR && Math.abs(colors[at + 2] - b) < SAME_COLOR);
 }

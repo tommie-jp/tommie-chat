@@ -44,16 +44,20 @@ import { SceneryHover } from "./SceneryHover";
 import { openBoardPanel, waitForOtherModals } from "./BoardPanel";
 import { isBoardNew, markBoardSeen } from "./BoardSeen";
 import { CAMERA_FOV, INITIAL_CAMERA_BETA, targetLift } from "./CameraFollow";
-import { BoardView, isReadingSide } from "./BoardView";
+import { BoardView, boardTopShape, isReadingSide } from "./BoardView";
 import { boardText, nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem, type SceneryItem } from "./ScenerySystem";
 import { loadLeafTexture } from "./LeafTexture";
-import { ITEMS_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
+import { isLeafColor, ITEMS_URL, KIT_URL, NatureKitView, TOWN_URL } from "./NatureKitView";
 import { SeeThroughView } from "./SeeThroughView";
 import { GroundEditor } from "./GroundEditor";
 import { GROUND_KIND, GroundTileSystem, groundEditMessage, type GroundEditReply, type GroundKindName, type TilePosition } from "./GroundTiles";
 import { PIPOYA_GROUND_URL } from "./GroundAtlas";
-import { GroundTileView, TILES_URL } from "./GroundTileView";
+import { GroundTileView, isKitGrass, TILES_URL } from "./GroundTileView";
+import { loadAtlasPictures } from "./AtlasPictures";
+import { loadKitShapes } from "./KitShapes";
+import { MinimapShapes } from "./MinimapShapes";
+import { MinimapTerrain } from "./MinimapTerrain";
 import { setThinInstanceCount } from "./ThinInstanceCount";
 import { SignView } from "./SignView";
 import { TorchView } from "./TorchView";
@@ -257,6 +261,8 @@ export class GameScene {
     treasureSystem!: TreasureSystem;
     scenerySystem!: ScenerySystem;
     groundTileSystem!: GroundTileSystem;
+    /** ミニマップに描く地形 (地面のタイル・ブロック・飾り)。変わった所を、ここに知らせる */
+    minimapTerrain!: MinimapTerrain;
     /** 地面の編集モード (道・川を敷く)。画面の操作は GroundEditUI */
     groundEditor!: GroundEditor;
     /** 今いる部屋の地面を、自分が編集できるかが変わったら呼ばれる */
@@ -478,6 +484,7 @@ export class GameScene {
                 }
             }
             ch.hash = BigInt(d.hash || "0");
+            this.minimapTerrain.invalidateChunk(d.cx, d.cz);
         }
         if (diffs.length > 0) {
             console.log(`syncChunks updated ${diffs.length} chunks (AOI ${aoi.minCX},${aoi.minCZ}-${aoi.maxCX},${aoi.maxCZ})`);
@@ -505,6 +512,7 @@ export class GameScene {
                 this.chunks.set(key, { cells: new Uint8Array(rec.cells), hash: BigInt(rec.hash || "0") });
                 this.dbHashes.set(key, rec.hash || "0");
             }
+            this.minimapTerrain.invalidateAll();
             console.log(`ChunkDB loaded ${records.length} chunks from IndexedDB (user=${userId.slice(0, 8)})`);
         } catch (e) {
             console.warn("ChunkDB load failed:", e);
@@ -824,6 +832,7 @@ export class GameScene {
             if (this.blockMatrixBufAlpha) this.blockMatrixBufAlpha.fill(0);
         }
         this.chunks.clear();
+        this.minimapTerrain.invalidateAll();
         // リモートアバターを破棄（ワールド切替時に旧ワールドのアバターを完全除去）
         for (const [sid, av] of this.remoteAvatars) {
             this.spriteAvatarSystem.dispose(sid);
@@ -992,43 +1001,81 @@ export class GameScene {
 
         // 景色（木、焚き火、看板など。置き場所はサーバーが決める）
         const natureUrl = (name: string) => `/models/nature/${name}.glb`;
-        const natureModel = (name: string) => new SceneryModel(this.scene, natureUrl(name));
+        /** 飾りの種類 → 1 種類だけの GLB のモデル。ミニマップに描く形を、ここから取る */
+        const sceneryModels: Record<string, SceneryModel> = {};
+        const sceneryModel = (kind: string, url: string, regionSize?: number | null) => sceneryModels[kind] = new SceneryModel(this.scene, url, regionSize);
+        const natureModel = (name: string) => sceneryModel(name, natureUrl(name));
         const playerPosition = () => this.playerBox.position;
-        const seeThroughModel = (name: string) => new SeeThroughView(this.scene, new SceneryModel(this.scene, natureUrl(name), null), playerPosition);
+        const seeThroughModel = (kind: string, name = kind) => new SeeThroughView(this.scene, sceneryModel(kind, natureUrl(name), null), playerPosition);
+        /** 飾りの種類 → その種類のモデルが入った、まとめた GLB。ミニマップに描く形を、ここから取る */
+        const kitUrls: Record<string, string> = {};
+        const kitView = (kind: string, url: string, regionSize?: number | null, leaves?: typeof loadLeafTexture | null) => {
+            kitUrls[kind] = url;
+            return new NatureKitView(this.scene, url, regionSize, leaves);
+        };
         const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
         // 模様を貼らない前の木と見比べるときは、?tree=plain を付けて開く
         const leafTexture = new URLSearchParams(location.search).get("tree") === "plain" ? null : loadLeafTexture;
         const sceneryKinds = new SceneryKinds({
-            tree: new SeeThroughView(this.scene, new NatureKitView(this.scene, undefined, TREE_REGION_SIZE, leafTexture), playerPosition, MOSTLY_HIDDEN),
-            oak: seeThroughModel("tree_oak"), // 見本市だけで使う
+            tree: new SeeThroughView(this.scene, kitView("tree", KIT_URL, TREE_REGION_SIZE, leafTexture), playerPosition, MOSTLY_HIDDEN),
+            oak: seeThroughModel("oak", "tree_oak"), // 見本市だけで使う
             well: seeThroughModel("well"),
             board: new SeeThroughView(this.scene, new BoardView(this.scene, boardText), playerPosition),
             campfire: new CampfireView(this.scene, natureModel("campfire"), new CampfireSound(), playerPosition),
-            kit: new SeeThroughView(this.scene, new NatureKitView(this.scene), playerPosition, MOSTLY_HIDDEN),
-            item: new TorchView(this.scene, new NatureKitView(this.scene, ITEMS_URL)),
-            town: new SeeThroughView(this.scene, new NatureKitView(this.scene, TOWN_URL, null), playerPosition),
-            tile: new NatureKitView(this.scene, TILES_URL), // 見本市だけで使う。地面に敷く分は GroundTileView が描く
-            chest: new SceneryModel(this.scene, TREASURE_MODEL_URL), // 見本市だけで使う。取れる宝箱は TreasureBox が描く
+            kit: new SeeThroughView(this.scene, kitView("kit", KIT_URL), playerPosition, MOSTLY_HIDDEN),
+            item: new TorchView(this.scene, kitView("item", ITEMS_URL)),
+            town: new SeeThroughView(this.scene, kitView("town", TOWN_URL, null), playerPosition),
+            tile: kitView("tile", TILES_URL), // 見本市だけで使う。地面に敷く分は GroundTileView が描く
+            chest: sceneryModel("chest", TREASURE_MODEL_URL), // 見本市だけで使う。取れる宝箱は TreasureBox が描く
             ...Object.fromEntries(
                 ["flower", "sign", "stump", "rock", "mushroom", "fence", "lantern", "barrel"].map((name) => [name, natureModel(name)]),
             ),
         });
+        // 絵を貼らない前の地面と見比べるときは、?ground=kenney を付けて開く
+        const groundAtlasUrl = new URLSearchParams(location.search).get("ground") === "kenney" ? null : PIPOYA_GROUND_URL;
+        // ミニマップに描く地形。絵は、3D の表示と同じ GLB と画像から作る
+        this.minimapTerrain = new MinimapTerrain(
+            () => this.currentWorldSize,
+            (cx, cz) => this.chunks.get(`${cx}_${cz}`)?.cells,
+            new MinimapShapes({
+                loadKit: (url) => loadKitShapes(this.scene, url),
+                kitUrls,
+                tilesUrl: TILES_URL,
+                loadPictures: groundAtlasUrl === null ? null : (cells) => loadAtlasPictures(groundAtlasUrl, cells),
+                models: {
+                    board: () => Promise.resolve(boardTopShape()),
+                    ...Object.fromEntries(Object.entries(sceneryModels).map(([kind, model]) => [kind, () => model.loadTopShape()])),
+                },
+                isGrass: isKitGrass,
+                isLeaf: isLeafColor,
+                onLoaded: () => this.minimapTerrain.invalidateSprites(),
+            }),
+        );
         this.scenerySystem = new ScenerySystem(
             new SignView(
                 this.scene, sceneryKinds, createLabel, nearbyText, playerPosition,
                 ({ kind }) => READ_DISTANCES[kind] ?? SAMPLE_READ_DISTANCE,
             ),
             (worldId) => this.nakama.getScenery(worldId),
+            (items) => this.minimapTerrain.setScenery(items),
         );
         new SceneryHover(this.scene, this.scenerySystem, createLabel, sceneryName);
 
         // 地面のタイル（草・道・川の絵柄。敷く場所はサーバーが決める）
+        const groundTileView = new GroundTileView(
+            this.scene, () => this.currentWorldSize, GROUND_COLOR, (isCovered) => this.setGroundCovered(isCovered), TILES_URL, groundAtlasUrl,
+        );
         this.groundTileSystem = new GroundTileSystem(
-            new GroundTileView(
-                this.scene, () => this.currentWorldSize, GROUND_COLOR, (isCovered) => this.setGroundCovered(isCovered), TILES_URL,
-                // 絵を貼らない前の地面と見比べるときは、?ground=kenney を付けて開く
-                new URLSearchParams(location.search).get("ground") === "kenney" ? null : PIPOYA_GROUND_URL,
-            ),
+            { // 3D の地面と、ミニマップの両方に描く
+                set: (ground) => {
+                    this.minimapTerrain.setGround(ground);
+                    return groundTileView.set(ground);
+                },
+                patch: (ground, changed) => {
+                    this.minimapTerrain.patchGround(ground, changed);
+                    return groundTileView.patch(ground, changed);
+                },
+            },
             (worldId) => this.nakama.getGroundTiles(worldId),
             (canEdit) => this.onGroundCanEdit?.(canEdit),
             (steps) => this.groundEditor?.setCanUndo(steps > 0),

@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { FreeCamera, NullEngine, Ray, Scene, StandardMaterial, Texture, Vector3, type Mesh } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { BoardView, isReadingSide } from "../src/BoardView";
+import { BoardView, boardTopShape, isReadingSide } from "../src/BoardView";
 import type { SceneryItem } from "../src/ScenerySystem";
 import { FADED_VISIBILITY, SeeThroughView } from "../src/SeeThroughView";
+import { rasterizeTopView } from "../src/TopView";
 
 const board: SceneryItem = { kind: "board", x: 10, z: -10, rot: 0, scale: 1, color: "#ffffff", text: "plaza" };
 
@@ -114,5 +115,16 @@ describe("BoardView", () => {
         const turned = { ...board, rot: Math.PI - 0.3 };
         expect([isReadingSide(turned, front), isReadingSide(turned, back)]).toEqual([false, true]);
         expect(view.pick(front)?.isLabeled).toBe(true);
+    });
+});
+
+describe("boardTopShape", () => {
+    test("上から見ると、雨よけの屋根が板と柱を隠す。幅は約 8 マスで、奥行きは 1 マスに満たない", () => {
+        const sprite = rasterizeTopView(boardTopShape(), { relief: 0 });
+        expect(sprite.maxX - sprite.minX).toBeCloseTo(7.9);
+        expect(sprite.maxZ - sprite.minZ).toBeCloseTo(0.8);
+        const roof = sprite.pixels[sprite.cells * (sprite.cells / 2) + sprite.cells / 2];
+        expect(roof).toBe(0xff23446b); // 暗い木の色 #6b4423
+        expect([...sprite.pixels].every((pixel) => pixel === roof)).toBe(true);
     });
 });

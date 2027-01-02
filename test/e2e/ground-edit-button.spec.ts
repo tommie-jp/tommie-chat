@@ -4,19 +4,8 @@
  * 自分の部屋でだけ見え、最初の部屋では見えないことを、スマホと PC で確かめる。
  * PC ではメニューの項目からも始められる。
  */
-import { devices, type Page } from "@playwright/test";
-import { expect, openAndLogin, test, waitForLogin } from "./helpers";
-
-/** 部屋を作って、そこへ移る */
-async function enterOwnRoom(page: Page): Promise<void> {
-  const roomName = `e2e_ground_${Date.now()}`;
-  const answers = [roomName, "2"]; // 部屋名、サイズの順に聞かれる
-  page.on("dialog", (dialog) => dialog.accept(answers.shift()));
-  await page.evaluate(() => document.getElementById("menu-rooms")?.click());
-  await page.locator("#room-create-btn").click();
-  const row = page.locator("#room-list-tbody > tr", { hasText: roomName });
-  await waitForLogin(page, () => row.click());
-}
+import { devices } from "@playwright/test";
+import { enterOwnRoom, expect, openAndLogin, test } from "./helpers";
 
 test.describe("スマホ", () => {
   // defaultBrowserType は test.use で変えられないので、画面の大きさとタッチの設定だけを使う

@@ -1,16 +1,22 @@
 import { DynamicTexture, MeshBuilder, StandardMaterial } from "@babylonjs/core";
 import type { GameScene } from "./GameScene";
-import { blockCorner, COMPASS, compassPoint, forwardOnMap, toMapPoint, type MapView } from "./MinimapProjection";
-import { CHUNK_SIZE } from "./WorldConstants";
+import { COMPASS, compassPoint, forwardOnMap, toMapPoint, viewOrigin, worldImageSlice, type MapView } from "./MinimapProjection";
+import { MAP_GRASS_COLOR, MAP_OVERVIEW_STEP, MAP_REGION, shrinkRegion } from "./MinimapTerrain";
 import { t } from "./i18n";
 
-const BG_COLOR = "#4a7a3a"; // 地面の緑
+const BG_COLOR = MAP_GRASS_COLOR; // 地面の緑
 const ZOOM_LEVELS = [1, 2, 4, 8, 16];
+/** 1 回の更新 (≈10 FPS) で描き直す、地図に写っていない区画の数。写っている区画は、待たせずに全部描く */
+const MAX_HIDDEN_REGIONS_PER_UPDATE = 24;
+/** 下絵を持つ部屋の一辺の上限 (マス)。下絵は一辺がマスの数の画像なので、これより広い部屋では地形を描かない */
+const MAX_TERRAIN_SIZE = 2048;
 
 /**
  * ミニマップ — ワールドを 2D Canvas に描画し DynamicTexture 経由で WebGL 内に表示
  *  - DynamicTexture: ブラウザ合成コスト回避（HTML canvas overlay の代わり）
  *  - HTML container: ボタン・ラベル・ドラッグ操作は従来通り
+ *  - 地形 (地面のタイル・ブロック・飾り) は、部屋全体を 1 マス 1 画素の下絵に描いておき、変わった区画だけを描き直す。
+ *    毎回の更新では、下絵から写る所を切り出して貼るだけ。広い部屋を引いて見るときは、目立つ色を残して縮めた下絵を使う
  */
 export function setupMinimap(game: GameScene): void {
     const htmlCanvas = document.getElementById("minimap") as HTMLCanvasElement | null;
@@ -31,9 +37,20 @@ export function setupMinimap(game: GameScene): void {
     let ctx: CanvasRenderingContext2D | null = null;
     let dt: DynamicTexture | null = null;
     let mmPlane: import("@babylonjs/core").Mesh | null = null;
-    let chunkCache: HTMLCanvasElement | null = null;
-    let chunkCacheCtx: CanvasRenderingContext2D | null = null;
-    let chunkCacheValid = false;
+    /** 部屋全体の下絵。北が上で、1 マスが 1 画素。ミニマップを出している間だけ持つ */
+    let base: HTMLCanvasElement | null = null;
+    let baseCtx: CanvasRenderingContext2D | null = null;
+    /** 区画 1 つ分の画素。描いてから下絵に貼る */
+    let regionImage: ImageData | null = null;
+    let regionPixels: Uint32Array | null = null;
+    /** 縮めた下絵。一辺が MAP_OVERVIEW_STEP マスで 1 画素。地図より広い部屋でだけ持ち、1 画素が 1 マスより小さくなる倍率で使う */
+    let overview: HTMLCanvasElement | null = null;
+    let overviewCtx: CanvasRenderingContext2D | null = null;
+    let overviewImage: ImageData | null = null;
+    let overviewPixels: Uint32Array | null = null;
+    /** 回転モードで、北を上に描いてから回すための絵。回転モードで初めて描くときに作る */
+    let northUp: HTMLCanvasElement | null = null;
+    let northUpCtx: CanvasRenderingContext2D | null = null;
     let playerDirty = true;
 
     const ensureResources = (): boolean => {
@@ -55,18 +72,13 @@ export function setupMinimap(game: GameScene): void {
         mmPlane.isPickable = false;
         mmPlane.parent = game.camera;
         mmPlane.alphaIndex = 100;
-        chunkCache = document.createElement("canvas");
-        chunkCache.width = mapSize;
-        chunkCache.height = mapSize;
-        chunkCacheCtx = chunkCache.getContext("2d")!;
-        chunkCacheValid = false;
         playerDirty = true;
         return true;
     };
 
     // PC のみツールチップ
     if (!isMobile && game.tooltipsEnabled) {
-        container.title = "ミニマップ\nワールド全体の俯瞰図\n緑: 地面\n色付き: ブロック\n白▲: 自分\n緑▲: 他プレイヤー\n\nドラッグ: 移動\n右下ドラッグ: リサイズ\nホイール: ズーム";
+        container.title = "ミニマップ\nワールド全体の俯瞰図\n緑: 地面\n薄茶: 道　水色: 川\n木や建物: 上から見た形\n色付き: ブロック\n白▲: 自分\n緑▲: 他プレイヤー\n\nドラッグ: 移動\n右下ドラッグ: リサイズ\nホイール: ズーム";
     }
 
     /** 平面メッシュの位置・サイズを HTML container に同期 */
@@ -137,6 +149,7 @@ export function setupMinimap(game: GameScene): void {
         container.style.display = mmVisible ? "" : "none";
         container.style.pointerEvents = mmVisible ? "auto" : "none";
         mmPlane?.setEnabled(mmVisible);
+        if (!mmVisible) releaseTerrain();
         if (menuBtn) menuBtn.textContent = (mmVisible ? "✓" : "　") + " " + t("menu.minimap");
         ckSet("mmVisible", mmVisible ? "1" : "0");
         if (mmVisible) {
@@ -521,49 +534,116 @@ export function setupMinimap(game: GameScene): void {
         }
     };
 
-    const redraw = () => { chunkCacheValid = false; playerDirty = true; };
+    const redraw = () => { playerDirty = true; };
 
-    // 部屋移動（テレポート）時にチャンクキャッシュを無効化して即再描画
-    game.onMoveBookmark.push(() => { chunkCacheValid = false; playerDirty = true; });
-    // チャンク同期完了時にキャッシュを無効化（テレポート後の新チャンク到着で再描画）
-    game.onChunkSync.push(() => { chunkCacheValid = false; playerDirty = true; });
+    // 部屋移動（テレポート）時に即再描画
+    game.onMoveBookmark.push(redraw);
+    // チャンク同期完了時に再描画（描き直す区画は、GameScene が minimapTerrain に知らせる）
+    game.onChunkSync.push(redraw);
 
-    // チャンクキャッシュ
-    onVisibilityChanged = () => { chunkCacheValid = false; };
+    onVisibilityChanged = redraw;
 
-    const redrawChunkCache = () => {
-        if (!chunkCache || !chunkCacheCtx) return;
-        chunkCache.width = mapSize;
-        chunkCache.height = mapSize;
-        drawChunksTo(chunkCacheCtx);
-        chunkCacheValid = true;
+    /** 下絵を捨てる。ミニマップを隠している間は、画像を持たない */
+    function releaseTerrain(): void {
+        for (const canvas of [base, overview, northUp]) {
+            if (canvas) canvas.width = canvas.height = 0; // 捨てる前に縮めて、すぐに解放させる (Safari は、参照が消えても画像をしばらく持つ)
+        }
+        base = baseCtx = overview = overviewCtx = northUp = northUpCtx = null;
+        regionImage = regionPixels = overviewImage = overviewPixels = null;
+    }
+
+    /** 地面の色で塗った、一辺 size 画素の絵を用意する */
+    const createLayer = (canvas: HTMLCanvasElement | null, size: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] => {
+        const layer = canvas ?? document.createElement("canvas");
+        layer.width = size; // 大きさを入れ直すと、前の絵は消える
+        layer.height = size;
+        const context = layer.getContext("2d", { alpha: false });
+        if (context) {
+            context.fillStyle = BG_COLOR;
+            context.fillRect(0, 0, size, size);
+        }
+        return [layer, context];
     };
 
-    const drawChunksTo = (c: CanvasRenderingContext2D) => {
+    /** 部屋の広さに合わせた下絵を用意する。作り直したら、全部の区画を描き直させる。広すぎる部屋では持たない */
+    const ensureBase = (size: number): boolean => {
+        if (size <= 0 || size > MAX_TERRAIN_SIZE) {
+            if (base) releaseTerrain();
+            return false;
+        }
+        if (base && baseCtx && base.width === size) return true;
+        [base, baseCtx] = createLayer(base, size);
+        if (!baseCtx) return false;
+        if (size > mapSize) {
+            [overview, overviewCtx] = createLayer(overview, size / MAP_OVERVIEW_STEP);
+        } else if (overview) { // 地図より狭い部屋では、縮めて描くことがない
+            overview.width = overview.height = 0;
+            overview = overviewCtx = null;
+        }
+        game.minimapTerrain.invalidateAll();
+        return true;
+    };
+
+    /** 区画を 1 つ描いて、下絵に貼る */
+    const paintRegion = (region: number) => {
+        if (!baseCtx || !regionImage || !regionPixels) return;
+        const terrain = game.minimapTerrain;
+        terrain.paintRegion(region, regionPixels);
+        const [u, v] = terrain.originOf(region);
+        baseCtx.putImageData(regionImage, u, v);
+        if (!overviewCtx) return;
+        overviewImage ??= new ImageData(MAP_REGION / MAP_OVERVIEW_STEP, MAP_REGION / MAP_OVERVIEW_STEP);
+        overviewPixels ??= new Uint32Array(overviewImage.data.buffer);
+        shrinkRegion(regionPixels, overviewPixels);
+        overviewCtx.putImageData(overviewImage, u / MAP_OVERVIEW_STEP, v / MAP_OVERVIEW_STEP);
+    };
+
+    /**
+     * 変わった区画を、下絵に描き直す。描き直したら true。
+     * 写っている区画は全部描く (部屋を移った直後に、前の部屋の地形を残さない)。写っていない区画は、少しずつ描く
+     */
+    const updateTerrain = (view: MapView): boolean => {
+        const terrain = game.minimapTerrain;
+        const size = terrain.layout();
+        if (!ensureBase(size)) return false;
+        regionImage ??= new ImageData(MAP_REGION, MAP_REGION);
+        regionPixels ??= new Uint32Array(regionImage.data.buffer);
+        const [u0, v0] = viewOrigin(view, size);
+        const shown = { u0, v0, u1: u0 + view.viewSize, v1: v0 + view.viewSize };
+        let count = 0;
+        for (let region = terrain.takeDirty(shown); region >= 0; region = terrain.takeDirty(shown), count++) paintRegion(region);
+        for (let hidden = 0; hidden < MAX_HIDDEN_REGIONS_PER_UPDATE; hidden++, count++) {
+            const region = terrain.takeDirty();
+            if (region < 0) break;
+            paintRegion(region);
+        }
+        return count > 0;
+    };
+
+    /** 地面の色で塗ってから、下絵の写る所を貼る */
+    const drawTerrainTo = (c: CanvasRenderingContext2D, view: MapView) => {
         c.fillStyle = BG_COLOR;
         c.fillRect(0, 0, mapSize, mapSize);
-        const half = game.currentWorldSize / 2;
-        const view = currentView();
-        const blockPx = Math.max(1, Math.ceil(mapSize / view.viewSize));
-        for (const [key, chunk] of game.chunks) {
-            const parts = key.split("_");
-            const cx = parseInt(parts[0]);
-            const cz = parseInt(parts[1]);
-            const cells = chunk.cells;
-            for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-                for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-                    const si = (lx * CHUNK_SIZE + lz) * 6;
-                    const blockId = cells[si] | (cells[si + 1] << 8);
-                    if (blockId === 0) continue;
-                    const r = cells[si + 2], g = cells[si + 3], b = cells[si + 4];
-                    const gx = cx * CHUNK_SIZE + lx, gz = cz * CHUNK_SIZE + lz;
-                    const [mx, my] = blockCorner(view, gx - half, gz - half);
-                    if (!inBounds(mx, my)) continue;
-                    c.fillStyle = `rgb(${r},${g},${b})`;
-                    c.fillRect(mx, my, blockPx, blockPx);
-                }
-            }
+        const slice = base && worldImageSlice(view, base.width);
+        if (!base || !slice) return;
+        // 1 画素が 1 マスより小さくなるときは、縮めた下絵から貼る。元の下絵を縮めて貼ると、1 マスだけのブロックや細い道が、まわりの草に溶けて消える
+        const [image, step] = overview && slice.dw < slice.sw ? [overview, MAP_OVERVIEW_STEP] : [base, 1];
+        c.imageSmoothingEnabled = slice.dw * step < slice.sw; // 広げるときは、マスの角をくっきり出す
+        c.drawImage(image, slice.sx / step, slice.sy / step, slice.sw / step, slice.sh / step, slice.dx, slice.dy, slice.dw, slice.dh);
+        c.imageSmoothingEnabled = true;
+    };
+
+    /** 回転モード用に、北を上にした地形を描いた絵 */
+    const drawNorthUp = (view: MapView): HTMLCanvasElement | null => {
+        if (!northUp) {
+            northUp = document.createElement("canvas");
+            northUp.width = mapSize;
+            northUp.height = mapSize;
+            northUpCtx = northUp.getContext("2d", { alpha: false });
         }
+        if (!northUpCtx) return null;
+        drawTerrainTo(northUpCtx, view);
+        return northUp;
     };
 
     // 方角ラベル（HTML — container 直下）
@@ -603,7 +683,7 @@ export function setupMinimap(game: GameScene): void {
     game.scene.onAfterRenderObservable.add(() => {
         if (!mmVisible) return;
         ensureResources();
-        if (!ctx || !dt || !offCanvas || !chunkCache) return;
+        if (!ctx || !dt || !offCanvas) return;
 
         // 平面メッシュを HTML container の位置に同期（毎フレーム、軽い処理）
         syncPlaneToContainer();
@@ -622,9 +702,8 @@ export function setupMinimap(game: GameScene): void {
             playerDirty = true;
         }
 
-        if (!chunkCacheValid || playerDirty) {
-            redrawChunkCache();
-        }
+        const view = currentView();
+        if (updateTerrain(view)) playerDirty = true;
 
         if (playerDirty) {
             const half = mapSize / 2;
@@ -636,15 +715,17 @@ export function setupMinimap(game: GameScene): void {
             ctx.arc(half, half, half, 0, Math.PI * 2);
             ctx.clip();
             if (game.minimapRotate) {
+                // マスをくっきり広げてから回す。1 回で広げながら回すと、マスの角がぎざぎざになる
+                const flat = drawNorthUp(view);
                 ctx.translate(half, half);
                 ctx.rotate(-rot);
-                ctx.drawImage(chunkCache, -half, -half);
+                if (flat) ctx.drawImage(flat, -half, -half);
                 // プレイヤーも同じ回転で描画（translate back して絶対座標→回転座標に変換）
                 ctx.translate(-half, -half);
                 drawPlayers();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
             } else {
-                ctx.drawImage(chunkCache, 0, 0);
+                drawTerrainTo(ctx, view);
                 drawPlayers();
             }
             ctx.restore();
