@@ -3,11 +3,9 @@ import { ZombieSystem, parseZombies, type ZombieState } from "../src/ZombieSyste
 import { MAGIC_FLIGHT_MS } from "../src/MagicBolt";
 
 const zombie: ZombieState = { id: "zombie:chest004", x: 7, z: -37, hp: 30 };
-const hearts = (n: number) => "♥\uFE0E".repeat(n);
 
 function setup() {
     const made = new Set<string>();
-    const setName = vi.fn();
     const avatars = {
         createAvatar: vi.fn(async (id: string) => { made.add(id); }),
         dispose: vi.fn((id: string) => { made.delete(id); }),
@@ -16,29 +14,30 @@ function setup() {
         setEnabled: vi.fn(),
         syncPosition: vi.fn(),
         updateAnimation: vi.fn(),
-        getNameUpdate: vi.fn(() => setName),
+        getNameUpdate: vi.fn(() => vi.fn()),
         flash: vi.fn(),
     };
+    const bars = { set: vi.fn(), delete: vi.fn() };
     const world = { id: 0 };
     const onFirstNear = vi.fn();
-    const sys = new ZombieSystem(avatars, () => world.id, () => "ゾンビ", onFirstNear);
+    const sys = new ZombieSystem(avatars, bars, () => world.id, () => "ゾンビ", onFirstNear);
     const frame = (sec = 0.1, x = 100, z = 100) => sys.update(sec, 0, x, z);
     const send = (change: Partial<ZombieState> = {}) => sys.onStates(0, [{ ...zombie, ...change }]);
-    return { sys, avatars, world, setName, onFirstNear, frame, send };
+    return { sys, avatars, bars, world, onFirstNear, frame, send };
 }
 
 describe("ZombieSystem", () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    test("届いたゾンビを 1 度だけ作り、残りの体力をハートで出す", () => {
-        const { avatars, setName, frame, send } = setup();
+    test("届いたゾンビを 1 度だけ作り、残りの体力を棒に渡す", () => {
+        const { avatars, bars, frame, send } = setup();
         send();
         frame();
         frame();
         frame();
         expect(avatars.createAvatar).toHaveBeenCalledTimes(1);
-        expect(setName.mock.calls).toEqual([[`ゾンビ ${hearts(3)}`]]);
+        expect(bars.set.mock.calls).toEqual([[zombie.id, { hp: 1, mp: null }]]);
     });
 
     test("前の部屋の知らせは使わない", () => {
@@ -67,21 +66,22 @@ describe("ZombieSystem", () => {
     });
 
     test("魔法が当たるのは、弾が届いてから", () => {
-        const { avatars, setName, frame, send } = setup();
+        const { avatars, bars, frame, send } = setup();
         send();
         frame();
         frame();
         send({ hp: 20 });
         frame();
         expect(avatars.flash).not.toHaveBeenCalled();
+        expect(bars.set).toHaveBeenCalledTimes(1);
         vi.advanceTimersByTime(MAGIC_FLIGHT_MS);
         frame();
         expect(avatars.flash).toHaveBeenCalledTimes(1);
-        expect(setName).toHaveBeenLastCalledWith(`ゾンビ ${hearts(2)}`);
+        expect(bars.set).toHaveBeenLastCalledWith(zombie.id, { hp: 20 / 30, mp: null });
     });
 
     test("倒れると消えて選べなくなり、復活すると元の場所にまた出る", () => {
-        const { sys, avatars, frame, send } = setup();
+        const { sys, avatars, bars, frame, send } = setup();
         send();
         frame();
         frame();
@@ -90,6 +90,7 @@ describe("ZombieSystem", () => {
         vi.advanceTimersByTime(MAGIC_FLIGHT_MS);
         frame();
         expect(avatars.setEnabled).toHaveBeenLastCalledWith(zombie.id, false);
+        expect(bars.delete).toHaveBeenCalledWith(zombie.id);
         send({ x: 9 });
         frame();
         expect(avatars.setEnabled).toHaveBeenLastCalledWith(zombie.id, true);

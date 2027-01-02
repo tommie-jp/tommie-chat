@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseVitals, showVitals } from "../src/VitalsDisplay";
+import { parseOthersVitals, parseVitals, showVitals, toBarLevels } from "../src/VitalsDisplay";
 
 function fakeDoc() {
     const make = () => {
@@ -25,4 +25,11 @@ test("形が違えば null", () => {
     expect(parseVitals({ hp: 90, mp: 80 })).toEqual({ hp: 90, mp: 80 });
     expect(parseVitals({ hp: "90", mp: 80 })).toBeNull();
     expect(parseVitals(null)).toBeNull();
+});
+
+test("ほかの人の一覧から、形の合う項目だけを取り出す", () => {
+    const taro = { sid: "s1", hp: 90, mp: 100 };
+    expect(parseOthersVitals([taro, null, { sid: 1, hp: 90, mp: 100 }, { sid: "s2", hp: "x", mp: 1 }])).toEqual([taro]);
+    expect(parseOthersVitals({})).toEqual([]);
+    expect(toBarLevels(taro)).toEqual({ hp: 0.9, mp: 1 });
 });

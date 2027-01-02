@@ -119,6 +119,7 @@ func vitalsTick(ms *matchState, dispatcher runtime.MatchDispatcher, tick int64, 
 	for sid, p := range ms.Presences {
 		ms.syncVitals(dispatcher, sid, p, now)
 	}
+	ms.tellBars(dispatcher, now)
 }
 
 // syncVitals は、最後に知らせた値と違うときだけ知らせる。初めての人には、部屋のゾンビも知らせる

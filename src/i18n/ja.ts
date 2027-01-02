@@ -57,6 +57,7 @@ export const ja = {
     "menu.displayname": "表示名設定",
     "menu.avatar": "アバター選択",
     "menu.settings": "設定",
+    "settings.vitals_bars_always": "HP・MP を常に表示",
     "menu.tooltips": "ツールチップ",
 
     // --- サーバ設定 ---

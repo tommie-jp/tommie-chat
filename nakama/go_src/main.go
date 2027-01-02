@@ -375,6 +375,7 @@ const (
 	opDied             int64 = 26 // S→C     HP が尽きた（{}、本人の全画面へ）
 	opGoldLost         int64 = 27 // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
 	opGroundPatch      int64 = 28 // S→C     地面の変わったタイル（{worldId,rev,tiles:[[x,z,番号,向き]]}、部屋の全員へ）
+	opVitalsBars       int64 = 29 // S→C     ほかの人の頭の上に出す HP と MP（[{sid,hp,mp}]、hp 0 は倒れた、見えている人へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -1483,6 +1484,7 @@ type matchState struct {
 	OthelloSubs         map[string]bool                     // sessionID → オセロ更新を購読中か
 	Zombies             []*zombie                           // ゾンビ（いない部屋は空）
 	VitalsSent          map[string]vitalsView               // sessionID → 最後に知らせた HP と MP
+	BarsSent            map[string]map[string]vitalsView    // sessionID → その人に最後に送った、ほかの人の棒（満タンの人は置かない）
 }
 
 // worldMatch は Nakama マッチハンドラの実装
@@ -1752,6 +1754,7 @@ func (m *worldMatch) MatchLeave(ctx context.Context, logger runtime.Logger, db *
 		sid := p.GetSessionId()
 		npcLeave(ms, sid)
 		delete(ms.VitalsSent, sid)
+		ms.forgetBars(sid)
 		delete(ms.Joining, sid)
 		// 退出プレイヤーの位置を取得し、そのチャンクをAOIに含む他プレイヤーへAOI_LEAVEを通知
 		if pos, ok := ms.Positions[sid]; ok {

@@ -6,7 +6,7 @@ import { parseTreasures, parseTreasureClaim, type Treasure, type TreasureClaim }
 import { parseRoomLimits, type RoomLimits } from "./RoomLimits";
 import { groundEditFailure, parseGroundEditReply, parseGroundPatch, parseGroundState, type GroundEditReply, type GroundPatch, type GroundState, type TilePosition } from "./GroundTiles";
 import { parseScenery, type SceneryItem } from "./ScenerySystem";
-import { parseVitals, type Vitals } from "./VitalsDisplay";
+import { parseOthersVitals, parseVitals, type OthersVitals, type Vitals } from "./VitalsDisplay";
 import { parseZombies, type ZombieState } from "./ZombieSystem";
 import { formatBuildDate, unescapeHtml, unescapeNames } from "./utils";
 import { RateMeter } from "./RateMeter";
@@ -42,6 +42,7 @@ const OP_VITALS            = 25; // S→C     自分の HP と MP（{hp,mp}、�
 const OP_DIED              = 26; // S→C     HP が尽きた（{}、本人の全画面へ）
 const OP_GOLD_LOST         = 27; // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
 const OP_GROUND_PATCH      = 28; // S→C     地面の変わったタイル（{worldId,rev,tiles:[[x,z,番号,向き]]}、部屋の全員へ）
+const OP_VITALS_BARS       = 29; // S→C     ほかの人の頭の上に出す HP と MP（[{sid,hp,mp}]、hp 0 は倒れた、見えている人へ）
 
 
 /** オセロ盤面更新のペイロード型 */
@@ -186,6 +187,8 @@ export class NakamaService {
     /** sid の人がゾンビに魔法を撃った */
     onMagic?: (zombieId: string, sid: string) => void;
     onVitals?: (vitals: Vitals) => void;
+    /** ほかの人の HP と MP が変わった。満タンの人の分は、減るまで届かない */
+    onOthersVitals?: (list: OthersVitals[]) => void;
     /** 自分の HP が尽きた */
     onDied?: () => void;
     /** 死んだ人がゴールドを失った。gold は失った後の所持数 */
@@ -310,6 +313,7 @@ export class NakamaService {
             const vitals = parseVitals(p);
             if (vitals) this.onVitals?.(vitals);
         }},
+        [OP_VITALS_BARS]: { name: "VITALS_BARS", silent: true, fn: (p) => this.onOthersVitals?.(parseOthersVitals(p)) },
         [OP_DIED]: { name: "DIED", silent: true, fn: () => this.onDied?.() },
         [OP_GROUND_PATCH]: { name: "GROUND_PATCH", silent: true, fn: (p) => {
             const patch = parseGroundPatch(p);

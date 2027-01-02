@@ -13,12 +13,19 @@ import { isWalking, stillTime } from "./ServerWalk";
 import type { Billboard } from "./TapTarget";
 import { prof } from "./Profiler";
 import { formatNumber } from "./utils";
+import { BAR_ROW_HEIGHT, type BarAnchor, type BarAvatars } from "./VitalsBars";
 
 const NORMAL_COLOR = new Color4(1, 1, 1, 1);
 const FLASH_COLOR = new Color4(1, 0.25, 0.25, 1);
 const FLASH_MS = 250;
+/** 名札の画像の大きさ (px) と、1px の長さ (マス) */
+const NAME_TEX_W = 512;
+const NAME_TEX_H = 192;
+const NAME_PX = 3.0 / NAME_TEX_W;
 /** 名札の 1 行分の高さ (画像の px) */
 const NAME_LINE_PX = 26;
+/** 名札の中心から、最後の行の下の端まで (画像の px)。中心は名前の行の真ん中 */
+const NAME_HALF_LINE_PX = 15;
 /** 絵の左右は透明なので、タップやマウスが当たる幅は、絵の幅のこの割合にする */
 const BODY_WIDTH_RATIO = 0.7;
 
@@ -31,6 +38,11 @@ interface SpriteAvatarData {
     /** 名札に出している名前 */
     nameText: () => string;
     goldUpdate: (gold: number | null) => void;
+    /** 名札の下に HP と MP の棒を出すか */
+    hasBarRow: boolean;
+    hasGold: boolean;
+    /** 名前だけのときの、名札の高さ */
+    nameBaseY: number;
     speechUpdate: (text: string) => void;
     speechRedraw: () => void;
     speechSetAlpha: (a: number) => void;
@@ -56,7 +68,7 @@ interface ManagerEntry {
     refCount: number;
 }
 
-export class SpriteAvatarSystem {
+export class SpriteAvatarSystem implements BarAvatars {
     private managers = new Map<string, ManagerEntry>();
     private avatars = new Map<string, SpriteAvatarData>();
     /** 名札に出すゴールドの所持数。アバターを作り直しても残す */
@@ -256,14 +268,14 @@ export class SpriteAvatarSystem {
         }
 
         const data: SpriteAvatarData = {
-            sprite: s, root, standBase, namePlane, nameUpdate, nameText, goldUpdate, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
+            sprite: s, root, standBase, namePlane, nameUpdate, nameText, goldUpdate, hasBarRow: false, hasGold: false, nameBaseY: namePlane.position.y, speechUpdate, speechRedraw, speechSetAlpha, speechGetAlpha,
             sheetInfo: info, charCol, charRow,
             currentDir: 0, isMoving: false, stillMs: 0,
             prevX: x, prevZ: z,
             spriteBaseY: s.height / 2, jumpStart: 0, jumpDuration: 0, jumpHeight: 0,
         };
         this.avatars.set(id, data);
-        goldUpdate(this.golds.get(id) ?? null);
+        this.showGold(data, this.golds.get(id) ?? null);
         this.creating.delete(id);
         this.releaseCreateSlot();
 
@@ -418,7 +430,34 @@ export class SpriteAvatarSystem {
     setGold(id: string, gold: number | null): void {
         if (gold === null) this.golds.delete(id);
         else this.golds.set(id, gold);
-        this.avatars.get(id)?.goldUpdate(gold);
+        const data = this.avatars.get(id);
+        if (data) this.showGold(data, gold);
+    }
+
+    private showGold(data: SpriteAvatarData, gold: number | null): void {
+        data.goldUpdate(gold);
+        data.hasGold = gold !== null;
+        this.layoutNameTag(data);
+    }
+
+    setBarRow(id: string, isShown: boolean): void {
+        const data = this.avatars.get(id);
+        if (!data || data.hasBarRow === isShown) return;
+        data.hasBarRow = isShown;
+        this.layoutNameTag(data);
+    }
+
+    /** 頭に重ならないよう、名前の下に増えた分だけ名札ごと上げる (吹き出しも一緒に上がる) */
+    private layoutNameTag({ namePlane, nameBaseY, hasGold, hasBarRow }: SpriteAvatarData): void {
+        namePlane.position.y = nameBaseY + (hasGold ? NAME_LINE_PX * NAME_PX : 0) + (hasBarRow ? BAR_ROW_HEIGHT : 0);
+    }
+
+    barAnchorOf(id: string): BarAnchor | null {
+        const data = this.avatars.get(id);
+        if (!data?.sprite.isVisible) return null;
+        const { x, y, z } = data.root.position;
+        const dropPx = NAME_HALF_LINE_PX + (data.hasGold ? NAME_LINE_PX : 0);
+        return { x, y: y + data.namePlane.position.y, z, drop: dropPx * NAME_PX };
     }
 
     /** 自分・ほかの人・AI の NPC・ゾンビの、全員の ID */
@@ -509,23 +548,19 @@ export class SpriteAvatarSystem {
     private createNameTag(parent: TransformNode, nameText: string, spriteHeight: number): {
         plane: Mesh; update: (name: string, color?: string, suffix?: string) => void; updateGold: (gold: number | null) => void; text: () => string;
     } {
-        const nameTexW = 512, nameTexH = 192;
-        const nameW = 3.0;
-        const nameH = nameW * (nameTexH / nameTexW);
-        const namePlane = MeshBuilder.CreatePlane("sprNameTag_" + parent.name, { width: nameW, height: nameH }, this.scene);
+        const namePlane = MeshBuilder.CreatePlane("sprNameTag_" + parent.name, { width: NAME_TEX_W * NAME_PX, height: NAME_TEX_H * NAME_PX }, this.scene);
         namePlane.billboardMode = Mesh.BILLBOARDMODE_ALL;
         namePlane.isPickable = false;
         namePlane.parent = parent;
-        const baseY = spriteHeight + 0.05;
-        namePlane.position = new Vector3(0, baseY, 0);
+        namePlane.position = new Vector3(0, spriteHeight + 0.05, 0);
 
-        const adt = AdvancedDynamicTexture.CreateForMesh(namePlane, nameTexW, nameTexH);
+        const adt = AdvancedDynamicTexture.CreateForMesh(namePlane, NAME_TEX_W, NAME_TEX_H);
 
         // @マーク用（色付き）と ユーザID用（白）を横並びにする
         const panel = new StackPanel();
         panel.isVertical = false;
         panel.adaptWidthToChildren = true;
-        panel.heightInPixels = nameTexH;
+        panel.heightInPixels = NAME_TEX_H;
         panel.horizontalAlignment = StackPanel.HORIZONTAL_ALIGNMENT_CENTER;
         panel.verticalAlignment = StackPanel.VERTICAL_ALIGNMENT_TOP;
         panel.clipChildren = false;
@@ -540,7 +575,7 @@ export class SpriteAvatarSystem {
         tbAt.outlineWidth = 3;
         tbAt.outlineColor = "black";
         tbAt.widthInPixels = 40;
-        tbAt.heightInPixels = nameTexH;
+        tbAt.heightInPixels = NAME_TEX_H;
         panel.addControl(tbAt);
 
         const tbName = new TextBlock();
@@ -551,7 +586,7 @@ export class SpriteAvatarSystem {
         tbName.outlineWidth = 3;
         tbName.outlineColor = "black";
         tbName.resizeToFit = true;
-        tbName.heightInPixels = nameTexH;
+        tbName.heightInPixels = NAME_TEX_H;
         panel.addControl(tbName);
 
         // セッションIDサフィックス用（#だけ色付き、4桁は白）
@@ -563,7 +598,7 @@ export class SpriteAvatarSystem {
         tbHash.outlineWidth = 3;
         tbHash.outlineColor = "black";
         tbHash.resizeToFit = true;
-        tbHash.heightInPixels = nameTexH;
+        tbHash.heightInPixels = NAME_TEX_H;
         panel.addControl(tbHash);
 
         const tbSuffixId = new TextBlock();
@@ -574,7 +609,7 @@ export class SpriteAvatarSystem {
         tbSuffixId.outlineWidth = 3;
         tbSuffixId.outlineColor = "black";
         tbSuffixId.resizeToFit = true;
-        tbSuffixId.heightInPixels = nameTexH;
+        tbSuffixId.heightInPixels = NAME_TEX_H;
         panel.addControl(tbSuffixId);
 
         // ゴールドの所持数。名前の下に出す
@@ -589,8 +624,6 @@ export class SpriteAvatarSystem {
         adt.addControl(tbGold);
         const updateGold = (gold: number | null) => {
             tbGold.text = gold === null ? "" : formatNumber(gold);
-            // 頭に重ならないよう、増えた 1 行分だけ名札ごと上げる (吹き出しも一緒に上がる)
-            namePlane.position.y = baseY + (gold === null ? 0 : NAME_LINE_PX * (nameH / nameTexH));
         };
 
         const text = () => [tbAt, tbName, tbHash, tbSuffixId].map((block) => block.text).join("");

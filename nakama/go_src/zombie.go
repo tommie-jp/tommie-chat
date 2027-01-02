@@ -213,6 +213,7 @@ func (ms *matchState) bite(nk runtime.NakamaModule, dispatcher runtime.MatchDisp
 		if died {
 			logf("zombie: 倒された uid=%s%s\n", uid, dn(uid))
 			sendJSON(dispatcher, opDied, struct{}{}, mine)
+			ms.tellDeath(dispatcher, uid)
 			go loseGoldAndTell(nk, ms.WorldID, uid)
 		}
 		for _, q := range mine {

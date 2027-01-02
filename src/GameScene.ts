@@ -36,12 +36,13 @@ import { CHEST_TARGET, ZOMBIE_TARGET, approach, besideChest, tapMissPx } from ".
 import { ZombieSystem } from "./ZombieSystem";
 import { shootMagicBolt } from "./MagicBolt";
 import { playBattleSound } from "./BattleSound";
-import { showVitals, type Vitals } from "./VitalsDisplay";
+import { showVitals, toBarLevels, type Vitals } from "./VitalsDisplay";
 import { playTreasureSound } from "./TreasureSound";
 import { CampfireSound } from "./CampfireSound";
 import { CampfireView } from "./CampfireView";
 import { SceneryModel } from "./SceneryModel";
 import { AvatarHover } from "./AvatarHover";
+import { VitalsBars } from "./VitalsBars";
 import { DevHoverInfo } from "./DevHoverInfo";
 import { aiNpcRows, otherAvatarRows, sceneryRows, treasureRows, zombieRows, type InfoRow } from "./DevInfo";
 import { SELF_AVATAR_ID } from "./AvatarStand";
@@ -282,6 +283,8 @@ export class GameScene {
     /** 今いる部屋の地面を、自分が編集できるかが変わったら呼ばれる */
     onGroundCanEdit?: (canEdit: boolean) => void;
     zombieSystem!: ZombieSystem;
+    /** 頭の上の HP と MP の棒 */
+    vitalsBars!: VitalsBars;
     private vitals: Vitals | null = null;
     private lastMagicAt = -Infinity;
     aoiManager!: AOIManager;
@@ -788,6 +791,8 @@ export class GameScene {
         }
         this.vitals = vitals;
         showVitals(vitals);
+        if (vitals) this.vitalsBars.set(SELF_AVATAR_ID, toBarLevels(vitals));
+        else this.vitalsBars.delete(SELF_AVATAR_ID);
     }
 
     /** ゾンビに魔法を撃つ。届かなければ、届く所まで歩く */
@@ -822,6 +827,7 @@ export class GameScene {
     /** HP が尽きたので、原点へ戻る */
     returnToOrigin(): void {
         playBattleSound("died");
+        this.vitalsBars.set(SELF_AVATAR_ID, { hp: 0, mp: 1 });
         const p = this.playerBox.position;
         p.x = 0;
         p.z = 0;
@@ -853,6 +859,7 @@ export class GameScene {
             av.dispose();
         }
         this.remoteAvatars.clear();
+        this.vitalsBars.keepOnly(SELF_AVATAR_ID);
         this.remoteTargets.clear();
         this.remoteSpeeches.clear();
         this.remoteNameUpdaters.clear();
@@ -1117,8 +1124,10 @@ export class GameScene {
         });
 
         // ゾンビ（位置も HP もサーバーが決める）
+        this.vitalsBars = new VitalsBars(this.scene, [this.spriteAvatarSystem, this.npcSystem]);
         this.zombieSystem = new ZombieSystem(
             this.spriteAvatarSystem,
+            this.vitalsBars,
             () => this.currentWorldId,
             () => t("zombie.name"),
             () => showToast({ text: t("zombie.hint") }),
@@ -1455,6 +1464,7 @@ export class GameScene {
             this.aiNpcSystem.update(deltaTime, camAlpha, this.playerBox.position.x, this.playerBox.position.z);
             this.zombieSystem.update(deltaTime, camAlpha, this.playerBox.position.x, this.playerBox.position.z);
             this.treasureSystem.update(this.playerBox.position.x, this.playerBox.position.z);
+            this.vitalsBars.update(deltaTime, performance.now());
 
             this.camSpecLight.direction = this.camera.getDirection(Vector3.Forward());
 

@@ -59,6 +59,7 @@ export const en: Record<keyof typeof ja, string> = {
     "menu.displayname": "Display Name",
     "menu.avatar": "Avatar",
     "menu.settings": "Settings",
+    "settings.vitals_bars_always": "Always show HP/MP",
     "menu.tooltips": "Tooltips",
 
     // --- Server Settings ---

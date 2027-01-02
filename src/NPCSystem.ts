@@ -1,6 +1,7 @@
 import { Mesh, Vector3 } from "@babylonjs/core";
 import { AvatarSystem } from "./AvatarSystem";
 import type { HoverAvatars } from "./AvatarHover";
+import type { BarAnchor, BarAvatars } from "./VitalsBars";
 import type { Billboard } from "./TapTarget";
 import { prof } from "./Profiler";
 import { escapeHtml } from "./utils";
@@ -8,8 +9,10 @@ import { escapeHtml } from "./utils";
 /** 絵の大きさと、地面から絵の中心・名札の中心までの高さ (マス)。AvatarSystem の createAvatar と createNameTag に合わせる */
 const BODY = { width: 1.0, height: 1.5, centerY: 0.81 };
 const NAME_TAG_Y = 1.9;
+/** 名札の中心から、HP と MP の棒の上の端まで (マス)。頭と名札の間に収まる */
+const BAR_DROP = 0.12;
 
-export class NPCSystem implements HoverAvatars {
+export class NPCSystem implements HoverAvatars, BarAvatars {
     npc001?: Mesh;
     npc002?: Mesh;
     npc003?: Mesh;
@@ -49,6 +52,14 @@ export class NPCSystem implements HoverAvatars {
         const npc = this.shown.get(id);
         return npc ? { text: id, y: npc.position.y + NAME_TAG_Y } : null;
     }
+
+    barAnchorOf(id: string): BarAnchor | null {
+        const npc = this.shown.get(id);
+        return npc ? { x: npc.position.x, y: npc.position.y + NAME_TAG_Y, z: npc.position.z, drop: BAR_DROP } : null;
+    }
+
+    /** 名札の下が元から空いているので、何もしない */
+    setBarRow(): void {}
 
     setAvatarDepth(d: number): void { this._avatarDepth = d; }
 

@@ -1,5 +1,6 @@
 import { headTo, standAt, stepWalk, type Walk } from "./ServerWalk";
 import { MAGIC_FLIGHT_MS } from "./MagicBolt";
+import type { BarLevels } from "./VitalsBarLevels";
 
 /** サーバーから届くゾンビの状態 (nakama/go_src/zombie.go)。hp が 0 なら倒れている */
 export interface ZombieState {
@@ -17,8 +18,8 @@ export interface ZombieInfo {
 }
 
 const SHEETS = ["026-zombie-SWEN", "026-rotting_zombie-SWEN", "026-headless_zombie-SWEN"].map((name) => `/avatars/${name}.png`);
-/** 魔法 1 発で減る HP。ハート 1 個分 */
-const HP_PER_HEART = 10;
+/** HP の最大値 (nakama/go_src/zombie.go の zombieHP) */
+const MAX_HP = 30;
 /** この距離 (マス) まで近づいたら、倒し方を 1 度だけ知らせる */
 const HINT_DISTANCE = 9;
 
@@ -33,6 +34,12 @@ interface AvatarRenderer {
     updateAnimation(id: string, camAlpha: number): void;
     getNameUpdate(id: string): ((name: string, color?: string, suffix?: string) => void) | undefined;
     flash(id: string): void;
+}
+
+/** VitalsBars のうち、ここで使う部分 */
+interface Bars {
+    set(id: string, levels: BarLevels): void;
+    delete(id: string): void;
 }
 
 interface Zombie {
@@ -59,6 +66,7 @@ export class ZombieSystem {
 
     constructor(
         private readonly avatars: AvatarRenderer,
+        private readonly bars: Bars,
         private readonly currentWorldId: () => number,
         private readonly getName: () => string,
         /** 初めて近づいた */
@@ -94,6 +102,7 @@ export class ZombieSystem {
         for (const [id, zombie] of this.zombies) {
             clearTimeout(zombie.hitTimer);
             this.avatars.dispose(id);
+            this.bars.delete(id);
         }
         this.zombies.clear();
     }
@@ -142,14 +151,14 @@ export class ZombieSystem {
 
     private create(id: string, { x, z }: Walk): void {
         if (this.avatars.isCreating(id)) return;
-        this.avatars.createAvatar(id, sheetOf(id), 0, 0, x, z, "").catch((e) => console.warn("ZombieSystem.create:", e));
+        this.avatars.createAvatar(id, sheetOf(id), 0, 0, x, z, this.getName()).catch((e) => console.warn("ZombieSystem.create:", e));
     }
 
     private showHp(id: string, zombie: Zombie): void {
         zombie.shownHp = zombie.hp;
         this.avatars.setEnabled(id, zombie.hp > 0);
-        // 絵文字ではなく文字のハートにするため、異体字セレクタを付ける
-        const hearts = "♥\uFE0E".repeat(Math.ceil(zombie.hp / HP_PER_HEART));
-        this.avatars.getNameUpdate(id)?.(`${this.getName()} ${hearts}`);
+        this.avatars.getNameUpdate(id)?.(this.getName()); // 言語を変えていれば、ここで直る
+        if (zombie.hp > 0) this.bars.set(id, { hp: zombie.hp / MAX_HP, mp: null });
+        else this.bars.delete(id); // 戻ってきたときに、満タンから始める
     }
 }

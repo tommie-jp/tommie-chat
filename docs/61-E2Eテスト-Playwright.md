@@ -56,6 +56,7 @@ test/e2e/
   avatar-fallback.spec.ts     存在しないアバター画像の代替表示
   name-after-avatar-change.spec.ts  名前を決めてからアバターを変えても、相手の画面に名前が残る
   avatar-tap.spec.ts          自分のアバターを押すとアバター選択、ほかの人ならプレイヤーリストが開き、アバターに載せると名前（開発者モードでは情報も）が出る
+  vitals-bars.spec.ts         魔法を撃つと、自分とほかの人の画面に MP の棒が出る。設定で常に出せる
   othello-join-toast.spec.ts  リバーシの参加通知
   othello-toast-tap.spec.ts   参加通知のタップ
   url-ot-param.spec.ts        URL パラメータ ?ot

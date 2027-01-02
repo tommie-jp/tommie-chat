@@ -13,6 +13,8 @@ import { recheckVersion } from "./VersionCheck";
 import { GroundEditUI } from "./GroundEditUI";
 import { onGameStateUpdate as serialOnGameStateUpdate, getCachedCpuName } from "./SerialReversiAdapter";
 import { playerRows } from "./DevInfo";
+import { SELF_AVATAR_ID } from "./AvatarStand";
+import { toBarLevels } from "./VitalsDisplay";
 import type { Notification } from "@heroiclabs/nakama-js";
 import QRCode from "qrcode";
 
@@ -70,6 +72,20 @@ export function setupHtmlUI(game: GameScene): void {
             new MutationObserver(updateLabel).observe(tooltipMenuBtn, { childList: true, characterData: true, subtree: true });
             onLangChangeCallbacks.push(updateLabel);
         }
+    }
+    // --- 設定パネル: 頭の上の HP と MP の棒を、減っていなくても出す ---
+    {
+        const btn = document.getElementById("settings-vitals-bars-toggle");
+        const apply = (isAlways: boolean) => {
+            game.vitalsBars.isAlways = isAlways;
+            if (btn) btn.textContent = isAlways ? "ON" : "OFF";
+        };
+        apply(/(?:^|; )vitalsBarsAlways=1/.test(document.cookie));
+        btn?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            apply(!game.vitalsBars.isAlways);
+            document.cookie = `vitalsBarsAlways=${game.vitalsBars.isAlways ? 1 : 0};path=/;max-age=${60 * 60 * 24 * 365}`;
+        });
     }
     // --- 設定パネル: クッキー初期化（menu-cookie-reset を再利用） ---
     {
@@ -2473,6 +2489,11 @@ export function setupHtmlUI(game: GameScene): void {
     game.onGroundCanEdit = (canEdit) => groundEditUI.setCanEdit(canEdit);
     game.nakama.onMagic = (zombieId, sid) => game.showMagic(zombieId, sid);
     game.nakama.onVitals = (vitals) => game.setVitals(vitals);
+    game.nakama.onOthersVitals = (list) => {
+        for (const { sid, ...vitals } of list) {
+            if (userMap.has(sid)) game.vitalsBars.set(sid, toBarLevels(vitals)); // いない人の分は、残り続けるので覚えない
+        }
+    };
     game.nakama.onDied = () => game.returnToOrigin();
     game.nakama.onGoldLost = (uid, gold, lost) => {
         if (!isGold(gold)) return;
@@ -2695,6 +2716,7 @@ export function setupHtmlUI(game: GameScene): void {
         // スプライトアバターを破棄
         game.spriteAvatarSystem.dispose(sessionId);
         game.spriteAvatarSystem.setGold(sessionId, null);
+        game.vitalsBars.delete(sessionId);
         staleGoldSids.add(sessionId);
         const av = game.remoteAvatars.get(sessionId);
         if (!av) { _end(); return; }
@@ -4027,6 +4049,7 @@ export function setupHtmlUI(game: GameScene): void {
         scheduleRenderUserList();
         game.remoteAvatars.forEach(av => av.dispose());
         game.remoteAvatars.clear();
+        game.vitalsBars.keepOnly(SELF_AVATAR_ID);
         game.aiNpcSystem.reset(); // 次にログインする人にも案内を出す
         game.treasureSystem.clear();
         game.scenerySystem.clear();
@@ -6821,7 +6844,9 @@ export function setupHtmlUI(game: GameScene): void {
         // （changeWorldMatch 完了後なので、新マッチの presences は既に userMap に登録済み）
         const currentPresences = new Set(game.nakama.currentPresenceIds ?? []);
         for (const sid of userMap.keys()) {
-            if (!currentPresences.has(sid)) userMap.delete(sid);
+            if (currentPresences.has(sid)) continue;
+            userMap.delete(sid);
+            game.vitalsBars.delete(sid); // 前の部屋から遅れて届いた分
         }
         game.nakama.getWorldList().then(({ worlds }) => {
             const w = worlds.find(w => w.id === game.currentWorldId);
