@@ -2,6 +2,7 @@ import { Color3, Mesh, Texture, VertexData, type Scene, type StandardMaterial } 
 import { DefaultGroundLayer } from "./DefaultGroundLayer";
 import { dirtUv, grassUv, isAtlasPath, pathUv, WHITE_UV, type GroundUv } from "./GroundAtlas";
 import type { GroundTile, GroundTiles, GroundTileViewLike, TilePosition } from "./GroundTiles";
+import { GroundWater, takeWater } from "./GroundWater";
 import { createFlatKitMaterial, loadKitShapes, type KitShape } from "./KitShapes";
 import { CHUNK_SIZE } from "./WorldConstants";
 
@@ -12,6 +13,8 @@ const KIT_GRASS = Color3.FromHexString("#6cbf55");
 /** GLB の中の土の色。川岸の上の面と、暗い側面 */
 const KIT_DIRT = Color3.FromHexString("#a87850");
 const KIT_DIRT_DARK = Color3.FromHexString("#865c3c");
+/** GLB の中の水の色 (docs/47 の pack.py の COLORS["water"]) */
+const KIT_WATER = Color3.FromHexString("#7fd0ee");
 /** 土の絵を貼るとき、川岸の側面を暗くする割合 */
 const BANK_SHADE = 0.8;
 /** 草を 1 枚おきに暗くする割合。市松模様にして、物のない所でも奥行きと、歩いて進んだ分が分かるようにする */
@@ -26,6 +29,7 @@ const SIN = [0, 1, 0, -1];
 
 /**
  * 地面のタイルの表示。敷いたタイルはチャンクごとに 1 つのメッシュにまとめ、残りは部屋の全面をデフォルトのタイルで埋める。
+ * 絵を貼るときは、水の面だけを別のメッシュに分け、動く水の絵 (GroundWater) を貼る。
  * 入室のときは全部を作り (set)、タイルが変わったときは、そのチャンクと草の区画だけを作り直す (patch)
  */
 export class GroundTileView implements GroundTileViewLike {
@@ -33,7 +37,9 @@ export class GroundTileView implements GroundTileViewLike {
     private material: StandardMaterial | null = null;
     /** 貼る絵。読み込む前と、読み込めなかったときは null で、頂点の色だけで描く */
     private atlas: Texture | null = null;
-    /** チャンクの位置 → そのチャンクに敷いたタイルのメッシュ */
+    /** 水面の絵。地面に絵を貼らないときは null で、水も頂点の色だけで描く */
+    private readonly water: GroundWater | null;
+    /** チャンクの位置 → そのチャンクに敷いたタイルのメッシュ。水のメッシュは、この子にする */
     private meshes = new Map<string, Mesh>();
     private setSeq = 0;
     /** 最後に全部を作り終えたときの状態。作っている途中と、何も敷いていないときは null で、patch できない */
@@ -51,11 +57,12 @@ export class GroundTileView implements GroundTileViewLike {
         private readonly onCover: (isCovered: boolean) => void = () => {},
         /** 色を頂点に持つ GLB。1 マス四方の部品の名前が、タイルの model になる */
         private readonly url: string = TILES_URL,
-        /** 草と道に貼る絵 (GroundAtlas)。省くと、頂点の色だけで描く */
+        /** 草と道に貼る絵 (GroundAtlas)。省くと、頂点の色だけで描く。貼るときは、水面にも水の絵を貼る */
         private readonly atlasUrl: string | null = null,
     ) {
         this.grass = grassColor === undefined ? null : Color3.FromHexString(grassColor);
         this.defaultLayer = new DefaultGroundLayer(scene);
+        this.water = atlasUrl === null ? null : new GroundWater(scene);
     }
 
     /** 今あるタイルをすべて置き換える。GLB は、初めて敷くときに 1 回だけ読み込む */
@@ -68,7 +75,8 @@ export class GroundTileView implements GroundTileViewLike {
         }
         this.loading ??= loadKitShapes(this.scene, this.url);
         try {
-            const [shapes] = await Promise.all([this.loading, this.loadAtlas()]);
+            // 水の絵は、草と道の絵と同時に読む。小さいので、待つ時間はほぼ延びない
+            const [shapes] = await Promise.all([this.loading, this.loadAtlas(), this.water?.load()]);
             if (seq !== this.setSeq) return; // 待つ間に敷き直された
             this.clear();
             const chunks = groupByChunk(ground, shapes);
@@ -117,6 +125,7 @@ export class GroundTileView implements GroundTileViewLike {
             return;
         }
         this.defaultLayer.set({
+            // デフォルトのタイルは草 (サーバーの groundDefaultModel) で水がないので、水の面は分けない
             bake: (positions) => this.merge(positions.map(({ x, z }) => ({ x, z, model: defaultTile, rot: 0 })), tileSize, shapes),
             material: this.getMaterial(), tileSize, roomSize: this.getRoomSize(), laid,
         });
@@ -157,9 +166,21 @@ export class GroundTileView implements GroundTileViewLike {
     }
 
     private createMesh(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>): Mesh {
-        const mesh = new Mesh("groundTiles", this.scene);
-        this.merge(tiles, tileSize, shapes).applyToMesh(mesh);
-        mesh.material = this.getMaterial();
+        const data = this.merge(tiles, tileSize, shapes);
+        const water = this.atlas !== null && this.water?.isReady ? this.water : null; // 草と道の絵がないときは、水も色のままにする
+        const colors = data.colors!; // merge は、いつも頂点の色を作る
+        const wet = water && takeWater(data, tileSize, (vertex) => isKitColor(colors, vertex * 4, KIT_WATER));
+        if (wet) data.indices = wet.rest; // 水の頂点は残るが、どの三角形も使わない
+        const mesh = this.toMesh("groundTiles", data, this.getMaterial());
+        if (water && wet) this.toMesh("groundWater", wet.water, water.getMaterial(), mesh);
+        return mesh;
+    }
+
+    /** parent があれば、その子にする。parent を消すと、一緒に消える */
+    private toMesh(name: string, data: VertexData, material: StandardMaterial, parent?: Mesh): Mesh {
+        const mesh = new Mesh(name, this.scene, parent);
+        data.applyToMesh(mesh);
+        mesh.material = material;
         mesh.isPickable = false; // クリックすると、下の地面へ歩けるようにする
         mesh.freezeWorldMatrix();
         return mesh;
@@ -225,7 +246,7 @@ function mergeTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<
     return data;
 }
 
-/** 草と道に絵を貼る。道は平らな形に置き換える。川と湖は形を残し、草の所に草の絵、岸に土の絵を貼って、水と石は元の色のままにする */
+/** 草と道に絵を貼る。道は平らな形に置き換える。川と湖は形を残し、草の所に草の絵、岸に土の絵を貼って、水と石は元の色のままにする。水の面は、この後 createMesh が別のメッシュに分ける */
 function mergePictureTiles(tiles: readonly GroundTile[], tileSize: number, shapes: Map<string, KitShape>): VertexData {
     const flat = shapes.get(FLAT_MODEL);
     if (!flat) throw new Error(`${FLAT_MODEL} がありません`);

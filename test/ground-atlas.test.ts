@@ -117,7 +117,7 @@ describe("地面に貼る絵", () => {
         }
     });
 
-    test("川は形と水の色を残し、草には草の絵、岸には土の絵を貼る", async () => {
+    test("川は形と頂点の水の色を残し、草には草の絵、岸には土の絵を貼る (水の面の絵は ground-water.test.ts)", async () => {
         const before = await lay("tile_riverBend", 2, null);
         const after = await lay("tile_riverBend", 2, PIPOYA_GROUND_URL);
         expect(after.positions).toEqual(before.positions);
@@ -153,7 +153,7 @@ describe("地面に貼る絵", () => {
             return new InternalTexture(engine, InternalTextureSource.Url);
         });
         const { uvs, colors, texture } = await lay("tile_pathBend", 1, PIPOYA_GROUND_URL);
-        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls.filter(([message]) => String(message).includes(PIPOYA_GROUND_URL))).toHaveLength(1); // ほかに、水の絵の警告が 1 回出る
         expect(texture).toBeNull();
         expect(uvs).toEqual([]);
         expect(new Set(colors).size).toBeGreaterThan(2);
