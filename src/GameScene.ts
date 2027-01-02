@@ -51,6 +51,7 @@ import { distanceToBlock } from "./SightLine";
 import { openBoardPanel, waitForOtherModals } from "./BoardPanel";
 import { isBoardNew, markBoardSeen } from "./BoardSeen";
 import { CAMERA_FOV, INITIAL_CAMERA_BETA, targetLift } from "./CameraFollow";
+import { spawnPointOf, type SpawnPoint } from "./SpawnPoint";
 import { BoardView, boardTopShape, isReadingSide } from "./BoardView";
 import { boardText, nearbyText, sceneryName } from "./SceneryName";
 import { SceneryKinds, ScenerySystem, type SceneryItem } from "./ScenerySystem";
@@ -826,13 +827,28 @@ export class GameScene {
         shootMagicBolt(this.scene, caster.position, () => this.zombieSystem.positionOf(zombieId));
     }
 
-    /** HP が尽きたので、原点へ戻る */
-    returnToOrigin(): void {
+    /** 自分が初めに立つ場所 */
+    private get spawnPoint(): SpawnPoint {
+        return spawnPointOf(this.currentUserId ?? "");
+    }
+
+    /** ログインしたので、初めに立つ場所へ移る。ログインの前に歩いていたか、ログインし直した人は、今いる所のまま */
+    leaveOrigin(): void {
+        const p = this.playerBox.position;
+        if (p.x !== 0 || p.z !== 0) return;
+        const { x, z } = this.spawnPoint;
+        p.x = x;
+        p.z = z;
+    }
+
+    /** HP が尽きたので、初めに立つ場所へ戻る */
+    returnToSpawn(): void {
         playBattleSound("died");
         this.vitalsBars.set(SELF_AVATAR_ID, { hp: 0, mp: 1 });
         const p = this.playerBox.position;
-        p.x = 0;
-        p.z = 0;
+        const { x, z } = this.spawnPoint;
+        p.x = x;
+        p.z = z;
         this.targetPosition = null;
         this.clickMarker.isVisible = false;
         this.aoiManager.updateAOI();
@@ -1835,13 +1851,11 @@ export class GameScene {
         0: 64,  // デフォルトワールド（初期値）
     };
 
-    /** 部屋の固定座標 */
+    /** 部屋の固定座標。ここに無い部屋では、人ごとに決まった場所 (spawnPoint) に出る */
     static readonly BOOKMARK_POSITIONS: Record<string, { x: number; z: number }> = {
-        world_center: { x: 0,    z: 0 },
         room_park:    { x: -400, z: -400 },
         room_beach:   { x: -400, z:  400 },
         room_night:   { x:  400, z: -400 },
-        sub_world:    { x: 0,    z: 0 },
     };
 
     /** ブックマークに移動（現在地をスタックに PUSH してテレポート） */
@@ -1859,7 +1873,7 @@ export class GameScene {
 
         // ワールド切替
         const newWorldId = worldId ?? this.currentWorldId;
-        const p = pos ?? GameScene.BOOKMARK_POSITIONS[bookmarkId] ?? { x: 0, z: 0 };
+        const p = pos ?? GameScene.BOOKMARK_POSITIONS[bookmarkId] ?? this.spawnPoint;
         this.playerBox.position.x = p.x;
         this.playerBox.position.z = p.z;
         this.targetPosition = null;

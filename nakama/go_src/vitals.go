@@ -19,7 +19,7 @@ const (
 	hpRegenDelay = 10 * time.Second // 攻撃を受けてから、HP が戻り始めるまで
 
 	hurtSafeTime  = 2 * time.Second // 攻撃を受けた後の無敵時間
-	deathSafeTime = 3 * time.Second // 死んで原点へ戻るまでの無敵時間
+	deathSafeTime = 3 * time.Second // 死んで初期位置へ戻るまでの無敵時間
 
 	magicCost     = 10
 	magicInterval = 900 * time.Millisecond // 画面側は 1 秒おき。通信の揺れで弾かないように短くする

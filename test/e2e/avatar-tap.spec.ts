@@ -12,7 +12,11 @@ interface Vector { x: number; y: number; z: number }
 interface LabelMesh { isEnabled(): boolean; getBoundingInfo(): { boundingBox: { vectorsWorld: Vector[] } } }
 interface GameWindow {
   game: {
-    nakama: { selfSessionId: string | null };
+    nakama: {
+      selfSessionId: string | null;
+      sendInitPos(x: number, z: number, ry: number, url: string, col: number, row: number): Promise<void>;
+    };
+    playerBox: { position: { x: number; z: number } };
     playerTextureUrl: string;
     targetPosition: Vector | null;
     spriteAvatarSystem: { bodyOf(id: string): { center: Vector; width: number; height: number } | null };
@@ -107,7 +111,7 @@ test("PC: 自分のアバターのクリックで開く。もう一度押して�
   await expect(panel).toBeHidden();
 });
 
-/** 別の人をログインさせ、少し離れた所に立たせて、そのセッション ID を渡す */
+/** 別の人をログインさせ、自分の隣に立たせて、そのセッション ID を渡す */
 async function withOtherPlayer(page: Page, browser: Browser, run: (otherId: string) => Promise<void>): Promise<void> {
   const otherContext = await browser.newContext({ viewport: { width: 1280, height: 720 }, isMobile: false, hasTouch: false });
   try {
@@ -115,10 +119,16 @@ async function withOtherPlayer(page: Page, browser: Browser, run: (otherId: stri
     await openAndLogin(otherPage);
     const otherId = await otherPage.evaluate(() => (window as unknown as GameWindow).game.nakama.selfSessionId);
     if (!otherId) throw new Error("相手のセッション ID がありません");
-    // 2 人は同じ所に現れることがあるので、相手を離す
-    await otherPage.keyboard.down("d");
-    await otherPage.waitForTimeout(700);
-    await otherPage.keyboard.up("d");
+    // 初めに立つ場所は人ごとに違い、相手がパネルの裏や画面の外になることがある。画面で自分のすぐ左に立たせる
+    const beside = await page.evaluate(() => {
+      const { x, z } = (window as unknown as GameWindow).game.playerBox.position;
+      return { x: x + 1.5, z };
+    });
+    await otherPage.evaluate(async ({ x, z }) => {
+      const { game } = window as unknown as GameWindow;
+      Object.assign(game.playerBox.position, { x, z });
+      await game.nakama.sendInitPos(x, z, 0, game.playerTextureUrl, 0, 0);
+    }, beside);
     await page.waitForTimeout(1000);
     await run(otherId);
   } finally {

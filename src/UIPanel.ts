@@ -2494,7 +2494,7 @@ export function setupHtmlUI(game: GameScene): void {
             if (userMap.has(sid)) game.vitalsBars.set(sid, toBarLevels(vitals)); // いない人の分は、残り続けるので覚えない
         }
     };
-    game.nakama.onDied = () => game.returnToOrigin();
+    game.nakama.onDied = () => game.returnToSpawn();
     game.nakama.onGoldLost = (uid, gold, lost) => {
         if (!isGold(gold)) return;
         showGoldOf(uid, gold);
@@ -2959,6 +2959,7 @@ export function setupHtmlUI(game: GameScene): void {
         try {
             await game.nakama.login(name);
             game.currentUserId = game.nakama.getSession()?.user_id ?? null;
+            game.leaveOrigin();
             // 自分のdisplay_nameでアバター名を更新（joinWorldMatch前にawaitしてselfDisplayNameを確定）
             if (game.currentUserId) {
                 const displayNameInput = document.getElementById("displayNameInput") as HTMLInputElement | null;
@@ -4681,7 +4682,7 @@ export function setupHtmlUI(game: GameScene): void {
                         tr.addEventListener("click", () => {
                             if (isCurrent) return;
                             game.currentWorldName = w.name || `World ${w.id}`;
-                            game.moveBookmark(`world_${w.id}`, { x: 0, z: 0 }, w.id);
+                            game.moveBookmark(`world_${w.id}`, undefined, w.id);
                             lastWorldListJson = "";
                             renderRoomList();
                         });
