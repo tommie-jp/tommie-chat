@@ -100,6 +100,10 @@ test("PC: ほかの人のアバターにマウスを載せている間だけ、�
     await expect.poll(isLabelShown).toBe(true);
     await page.screenshot({ path: "test/ss/avatar-hover-pc.png" });
 
+    // 同じ出現地点にほかの人が立っていると、その人の名前が出るので、自分が離れてから確かめる
+    await page.keyboard.down("s");
+    await page.waitForTimeout(1500);
+    await page.keyboard.up("s");
     const self = await avatarOnScreen(page);
     await page.mouse.move(self.x, self.y);
     await expect.poll(isLabelShown).toBe(false);
