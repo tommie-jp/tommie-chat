@@ -32,11 +32,19 @@ export function placeAbove(pointer: number, size: number, viewport: number, labe
     return Math.max(0, Math.min(pointer + FINGER_GAP_PX, viewport - size));
 }
 
-/** 開発者モードのとき、マウスを載せて止めた物 (指なら長押しした物) の情報を、マウスの横 (指なら上) の枠に出す */
+/**
+ * 開発者モードのとき、マウスを載せて止めた物 (指なら長押しした物) の情報を、枠に出す。
+ * 枠は、マウスの横に置く。指なら名前の札の上に置き、入り切らなければ指の下に置く。
+ * 指の長押しで出した枠は、指を離して名前の札が消えた後も、次に画面へ触れるまで残す (行が多く、すぐには読み切れないため)
+ */
 export class DevHoverInfo {
     private readonly box: HTMLElement;
     private nextUpdateAt = 0;
     private isFinger = false;
+    /** 指の長押しで出した枠なので、相手から外れても残す */
+    private isKept = false;
+    /** 触れて枠を消した。長押しの名残 (MouseOver が離した後もしばらく続ける分) で、また残す扱いに戻さない */
+    private isDismissed = false;
 
     constructor(
         private readonly scene: Scene,
@@ -51,16 +59,30 @@ export class DevHoverInfo {
         document.body.append(this.box);
         scene.onPointerObservable.add((info) => {
             this.isFinger = (info.event as PointerEvent).pointerType !== "mouse";
+            if (!this.isFinger) this.isKept = false;
         }, PointerEventTypes.POINTERDOWN | PointerEventTypes.POINTERMOVE);
+        // 残した枠は、次に触れたら消す。枠がパネルに重なることもあるので、3D の画面の外に触れても消す
+        window.addEventListener("pointerdown", () => {
+            this.isKept = false;
+            this.isDismissed = true;
+            this.nextUpdateAt = 0;
+        }, true);
         scene.onBeforeRenderObservable.add(() => this.update(performance.now()));
     }
 
     private update(now: number): void {
         if (now < this.nextUpdateAt) return;
         this.nextUpdateAt = now + UPDATE_INTERVAL_MS;
-        const rows = document.body.classList.contains("dev-mode") ? this.describe() : null;
+        const isDevMode = document.body.classList.contains("dev-mode");
+        const rows = isDevMode ? this.describe() : null;
+        if (!isDevMode) this.isKept = false;
+        if (!rows && this.isKept) return; // 中身と場所は、最後に出したまま
         this.box.hidden = rows === null;
-        if (!rows) return;
+        if (!rows) {
+            this.isDismissed = false;
+            return;
+        }
+        this.isKept = this.isFinger && !this.isDismissed;
         // 名前は利用者が付けるので、HTML としては読ませない
         const text = rows.map(([label, value]) => `${label}: ${value}`).join("\n");
         if (this.box.textContent !== text) this.box.textContent = text;

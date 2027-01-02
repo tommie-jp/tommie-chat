@@ -226,7 +226,7 @@ test.describe("スマホ", () => {
     });
   });
 
-  test("ほかの人の長押しで名前の札が出る。離してもリストは開かず、札は少し残ってから消える。開発者モードでは、情報が指の上に出る", async ({ page, browser }) => {
+  test("ほかの人の長押しで名前の札が出る。離してもリストは開かず、札は少し残ってから消える。開発者モードでは、情報が次に触れるまで残る", async ({ page, browser }) => {
     await openAndLogin(page);
     await withOtherPlayer(page, browser, async (otherId) => {
       const other = await avatarOnScreen(page, otherId);
@@ -255,10 +255,35 @@ test.describe("スマホ", () => {
       await page.screenshot({ path: "test/ss/dev-hold-mobile.png" });
       await liftAgain();
       await expect(selected).toHaveCount(0);
-      await expect(info).toBeHidden({ timeout: 5000 });
+      // 名前の札が消えた後も、情報は、次に触れるまで残す
+      await expect.poll(() => isNameShown(page), { timeout: 5000 }).toBe(false);
+      await page.waitForTimeout(1000);
+      await expect(info).toContainText(`SessionID: ${otherId}`);
+      expect(await info.boundingBox()).toEqual(box);
 
       await page.touchscreen.tap(other.x, other.y); // 長押しの後も、タップは前と同じに働く
       await expectSelectedInList(page, otherId);
+      await expect(info).toBeHidden();
+
+      // 指を離してすぐ、3D の画面の外 (下の入力欄) に触れても、札が消える頃には消える
+      const liftOnce = await touchDown(page, other);
+      await expect(info).toBeVisible();
+      await liftOnce();
+      await page.locator("#chatInput").tap();
+      await expect(info).toBeHidden({ timeout: 5000 });
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+      // 残している間に開発者モードを切ると消え、入れ直しても戻らない
+      const liftThird = await touchDown(page, other);
+      await expect(info).toBeVisible();
+      await liftThird();
+      await expect.poll(() => isNameShown(page), { timeout: 5000 }).toBe(false);
+      await expect(info).toBeVisible();
+      await page.evaluate(() => document.body.classList.remove("dev-mode"));
+      await expect(info).toBeHidden();
+      await page.evaluate(() => document.body.classList.add("dev-mode"));
+      await page.waitForTimeout(500);
+      await expect(info).toBeHidden();
     });
   });
 
