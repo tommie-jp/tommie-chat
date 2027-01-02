@@ -141,19 +141,22 @@ type npcConfig struct {
 
 func (c npcConfig) enabled() bool { return len(c.worlds) > 0 }
 
-func parseNpcConfig(env map[string]string) npcConfig {
-	positive := func(key string, def float64) float64 {
-		raw := strings.TrimSpace(env[key])
-		if raw == "" {
-			return def
-		}
-		v, err := strconv.ParseFloat(raw, 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
-			logf("npcAI: %s の値 %q は使えないため、初期値 %v にします\n", key, raw, def)
-			return def
-		}
-		return v
+// envPositive は、設定 key の正の数を返す。空か、使えない値なら def
+func envPositive(env map[string]string, key string, def float64) float64 {
+	raw := strings.TrimSpace(env[key])
+	if raw == "" {
+		return def
 	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
+		logf("設定: %s の値 %q は使えないため、初期値 %v にします\n", key, raw, def)
+		return def
+	}
+	return v
+}
+
+func parseNpcConfig(env map[string]string) npcConfig {
+	positive := func(key string, def float64) float64 { return envPositive(env, key, def) }
 	worlds := map[int]bool{}
 	for _, s := range strings.Split(env["NPC_AI_WORLDS"], ",") {
 		if s = strings.TrimSpace(s); s == "" {

@@ -30,10 +30,23 @@ type npcUsage struct {
 	SpentNanoUSD int64  `json:"spentNanoUsd"`
 }
 
+// npcRefusal は、呼び出しを数に入れなかった理由
+type npcRefusal int
+
+const (
+	npcAdmitted  npcRefusal = iota // 数に入れた。終わったら必ず end を呼ぶこと
+	npcBusy                        // 間隔が短い・部屋で呼び出し中・同時の数や 1 分の回数が上限
+	npcUserLimit                   // その人の 1 日の回数が上限
+	npcBudget                      // サーバー全体の 1 日の費用が上限
+)
+
 // npcGate は API を呼ぶ回数と費用を制限する。
 // 複数の部屋 (match loop) と goroutine から同時に使うため、値は mu で守る。
+// AI の NPC と、地面の案 (ground_plan.go) が、それぞれ 1 つずつ持つ (費用の枠は別)
 type npcGate struct {
-	cfg npcConfig
+	cfg       npcConfig
+	usageKey  string // その日の費用を残す、保存のキー
+	worstCase int64  // 1 回の費用の上限の見積もり (ナノドル)。呼び出し中の分に使う
 
 	mu           sync.Mutex
 	day          string // JST の日付
@@ -50,8 +63,15 @@ type npcGate struct {
 }
 
 func newNpcGate(cfg npcConfig) *npcGate {
+	return newUsageGate(cfg, npcUsageKey, npcWorstCaseNanoUSD)
+}
+
+// newUsageGate は、費用を usageKey に残し、呼び出し中の 1 回を worstCase ナノドルと見積もる門を作る
+func newUsageGate(cfg npcConfig, usageKey string, worstCase int64) *npcGate {
 	return &npcGate{
 		cfg:       cfg,
+		usageKey:  usageKey,
+		worstCase: worstCase,
 		userLast:  map[string]time.Time{},
 		userCount: map[string]int{},
 		userTold:  map[string]bool{},
@@ -77,12 +97,43 @@ func (g *npcGate) rollover(now time.Time) {
 
 // fits は、呼び出し中の active 件がすべて最大の費用になっても上限に収まるか。mu を持って呼ぶ
 func (g *npcGate) fits(active int) bool {
-	return g.spentNanoUSD+int64(active)*npcWorstCaseNanoUSD <= g.cfg.dailyNanoUSD
+	return g.spentNanoUSD+int64(active)*g.worstCase <= g.cfg.dailyNanoUSD
+}
+
+// admit は、呼んでよければ数に入れて npcAdmitted を返し、だめなら理由を返す
+func (g *npcGate) admit(worldID int, uid string, now time.Time) npcRefusal {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.admitLocked(worldID, uid, now)
+}
+
+// userLeft は、uid の人が、今日あと何回呼べるか
+func (g *npcGate) userLeft(uid string, now time.Time) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.rollover(now)
+	return max(g.cfg.userDaily-g.userCount[uid], 0)
 }
 
 func (g *npcGate) begin(worldID int, uid string, now time.Time) npcDecision {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	switch g.admitLocked(worldID, uid, now) {
+	case npcAdmitted:
+		return npcCall
+	case npcBusy:
+		return npcDrop
+	}
+	// 上限に達した人が、定型文で部屋の回数枠を使い切ったり流し続けたりできないようにする
+	if g.userTold[uid] {
+		return npcDrop
+	}
+	g.userTold[uid] = true
+	return npcCanned
+}
+
+// admitLocked は admit の中身。mu を持って呼ぶ
+func (g *npcGate) admitLocked(worldID int, uid string, now time.Time) npcRefusal {
 	g.rollover(now)
 
 	recent := make([]time.Time, 0, g.cfg.roomPerMin)
@@ -96,25 +147,23 @@ func (g *npcGate) begin(worldID int, uid string, now time.Time) npcDecision {
 	last, talked := g.userLast[uid]
 	if g.roomBusy[worldID] || g.active >= g.cfg.concurrency ||
 		len(recent) >= g.cfg.roomPerMin || (talked && now.Sub(last) < g.cfg.userInterval) {
-		return npcDrop
+		return npcBusy
 	}
-	// 上限に達した人が、定型文で部屋の回数枠を使い切ったり流し続けたりできないようにする
-	if g.userCount[uid] >= g.cfg.userDaily || !g.fits(g.active+1) {
-		if g.userTold[uid] {
-			return npcDrop
-		}
-		g.userTold[uid] = true
-		return npcCanned
+	if g.userCount[uid] >= g.cfg.userDaily {
+		return npcUserLimit
+	}
+	if !g.fits(g.active + 1) {
+		return npcBudget
 	}
 	g.userLast[uid] = now
 	g.roomCalls[worldID] = append(recent, now)
 	g.userCount[uid]++
 	g.active++
 	g.roomBusy[worldID] = true
-	return npcCall
+	return npcAdmitted
 }
 
-// end は begin が npcCall を返した呼び出しを終え、かかった費用を足す
+// end は、数に入れた呼び出し (begin の npcCall、admit の npcAdmitted) を終え、かかった費用を足す
 func (g *npcGate) end(worldID int, costNanoUSD int64, now time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -149,7 +198,7 @@ func (g *npcGate) load(ctx context.Context, nk runtime.NakamaModule, now time.Ti
 	}
 
 	objs, err := nk.StorageRead(ctx, []*runtime.StorageRead{{
-		Collection: npcUsageCollection, Key: npcUsageKey, UserID: systemUserID,
+		Collection: npcUsageCollection, Key: g.usageKey, UserID: systemUserID,
 	}})
 	if err != nil {
 		return fmt.Errorf("read npc usage: %w", err)
@@ -183,7 +232,7 @@ func (g *npcGate) save(ctx context.Context, nk runtime.NakamaModule) error {
 		return fmt.Errorf("marshal npc usage: %w", err)
 	}
 	if _, err := nk.StorageWrite(ctx, []*runtime.StorageWrite{{
-		Collection: npcUsageCollection, Key: npcUsageKey, UserID: systemUserID,
+		Collection: npcUsageCollection, Key: g.usageKey, UserID: systemUserID,
 		Value: string(data), PermissionRead: 0, PermissionWrite: 0,
 	}}); err != nil {
 		return fmt.Errorf("write npc usage: %w", err)

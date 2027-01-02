@@ -116,6 +116,9 @@ services:
             --runtime.env NPC_AI_CONCURRENCY=4 `# NPC: API の同時呼び出し数` \
             --runtime.env NPC_AI_DAILY_USD=0.5 `# NPC: 1日の費用の上限[ドル]` \
             --runtime.env NPC_AI_TIMEOUT_SEC=10 `# NPC: API を待つ時間[秒]` \
+            --runtime.env GROUND_AI_ENABLED=1 `# 地面を文章で敷く案（1 で有効。ANTHROPIC_API_KEY も要る）` \
+            --runtime.env GROUND_AI_USER_DAILY=30 `# 地面の案: 1人の1日の回数` \
+            --runtime.env GROUND_AI_DAILY_USD=0.2 `# 地面の案: 1日の費用の上限[ドル]（NPC とは別の枠）` \
             --runtime.env ENABLE_TEST_RPC=true `# dev専用: テスト用RPC有効（本番はprod.ymlでfalse）` \
             --runtime.env MINIO_ENDPOINT=minio:9000 `# MinIO S3 API` \
             --runtime.env MINIO_USE_SSL=false \

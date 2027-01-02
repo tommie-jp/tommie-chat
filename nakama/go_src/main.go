@@ -376,6 +376,7 @@ const (
 	opGoldLost         int64 = 27 // S→C     死んだ人が失ったゴールド（{uid,gold,lost}、部屋の全員へ）
 	opGroundPatch      int64 = 28 // S→C     地面の変わったタイル（{worldId,rev,tiles:[[x,z,番号,向き]]}、部屋の全員へ）
 	opVitalsBars       int64 = 29 // S→C     ほかの人の頭の上に出す HP と MP（[{sid,hp,mp}]、hp 0 は倒れた、見えている人へ）
+	opGroundPlan       int64 = 30 // S→C     地面に敷く案（{id,cells:[[x,z,種類]],message,error?,clipped?}、頼んだ本人へ）
 
 	// ── ブロードキャスト最適化定数 ──
 	safeMessageSize      = 4096 // broadcastSafe のデフォルトチャンク上限[bytes]
@@ -2745,6 +2746,9 @@ func (m *worldMatch) MatchSignal(_ context.Context, _ runtime.Logger, _ *sql.DB,
 			if err := dispatcher.BroadcastMessage(opGroundPatch, sig.Payload, nil, nil, true); err != nil {
 				logf("ground: 部屋に配信できません: %v\n", err)
 			}
+		case groundPlanSignal:
+			// 地面に敷く案（ground_plan.go の goroutine から届く）
+			groundPlanDeliver(ms, dispatcher, sig.Payload)
 		case "othelloUpdate":
 			// オセロ購読者のみに配信
 			var targets []runtime.Presence
@@ -5310,6 +5314,8 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 
 	// AI の NPC（部屋の match を作る前に設定する）
 	initNpcAI(ctx, nk)
+	// 地面を文章で敷く案（GROUND_AI_ENABLED で有効にする）
+	initGroundPlan(ctx, nk)
 
 	if err := initializer.RegisterMatch("world", func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule) (runtime.Match, error) {
 		return &worldMatch{}, nil
@@ -5356,6 +5362,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		{"setGroundTiles", rpcSetGroundTiles},
 		{"fillGroundTiles", rpcFillGroundTiles},
 		{"undoGroundTiles", rpcUndoGroundTiles},
+		{"planGround", rpcPlanGround},
 		{"claimTreasure", rpcClaimTreasure},
 		{"getGold", rpcGetGold},
 		{"othelloCreate", rpcOthelloCreate},

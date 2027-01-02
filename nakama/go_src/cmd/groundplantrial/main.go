@@ -9,13 +9,13 @@
 //	ANTHROPIC_API_KEY=... go run . -system 別の指示文.txt -count next   # 指示文を変えて比べる
 //
 // 表は標準エラーに、1 件ずつの結果 (JSON) は標準出力に出す。
-// サーバーと同じ要求を送るため、公式の SDK ではなく net/http で呼ぶ (nakama/go_src/npc_claude.go と同じ)。
+// 指示文・答えの形・案の読み取りは、サーバーと同じ groundplan パッケージを使う。
+// サーバーと同じ要求を送るため、公式の SDK ではなく net/http で呼ぶ (npc_claude.go と同じ)。
 package main
 
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -27,6 +27,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tommie/nakama-tommie-chat/groundplan"
 )
 
 const (
@@ -40,12 +42,6 @@ const (
 	serverTimeout    = 10 * time.Second
 	maxResponseBytes = 1 << 20
 )
-
-//go:embed system_prompt.txt
-var systemPrompt string
-
-//go:embed schema.json
-var schemaJSON []byte
 
 type apiRequest struct {
 	Model        string       `json:"model"`
@@ -88,32 +84,21 @@ type apiResponse struct {
 
 // result は例文 1 回分の結果
 type result struct {
-	ID       string     `json:"id"`
-	Run      int        `json:"run"`
-	Text     string     `json:"text"`
-	Verdict  verdict    `json:"verdict"`
-	Detail   string     `json:"detail,omitempty"`
-	Millis   int64      `json:"ms"`
-	Input    int64      `json:"input_tokens"`
-	Output   int64      `json:"output_tokens"`
-	Stop     string     `json:"stop_reason,omitempty"`
-	Lines    []planLine `json:"lines"`
-	Message  string     `json:"message,omitempty"`
-	Touched  int        `json:"touched"`
-	Changed  int        `json:"changed"`
-	NanoUSD  int64      `json:"nano_usd"`
-	HTTPCode int        `json:"http_status,omitempty"`
-}
-
-// userMessage は、今の地面と指示を 1 通にまとめる。
-// 指示は JSON の文字列にする。< > と改行がエスケープされ、指示の中身で囲みを閉じられない。
-func userMessage(c trialCase) (string, error) {
-	text, err := json.Marshal(c.Text)
-	if err != nil {
-		return "", err
-	}
-	return "<ground>\n" + describeGround(c.Before) + "</ground>\n" +
-		"持ち主の指示 (JSON の文字列):\n" + string(text), nil
+	ID       string            `json:"id"`
+	Run      int               `json:"run"`
+	Text     string            `json:"text"`
+	Verdict  verdict           `json:"verdict"`
+	Detail   string            `json:"detail,omitempty"`
+	Millis   int64             `json:"ms"`
+	Input    int64             `json:"input_tokens"`
+	Output   int64             `json:"output_tokens"`
+	Stop     string            `json:"stop_reason,omitempty"`
+	Lines    []groundplan.Line `json:"lines"`
+	Message  string            `json:"message,omitempty"`
+	Touched  int               `json:"touched"`
+	Changed  int               `json:"changed"`
+	NanoUSD  int64             `json:"nano_usd"`
+	HTTPCode int               `json:"http_status,omitempty"`
 }
 
 type caller struct {
@@ -128,8 +113,8 @@ type caller struct {
 
 // call は例文を 1 回送り、結果を判定する。失敗しても、分かった所までを result に入れて返す
 func (cl *caller) call(ctx context.Context, c trialCase, run int) result {
-	res := result{ID: c.ID, Run: run, Text: c.Text, Verdict: verdictError, Lines: []planLine{}}
-	content, err := userMessage(c)
+	res := result{ID: c.ID, Run: run, Text: c.Text, Verdict: verdictError, Lines: []groundplan.Line{}}
+	content, err := groundplan.UserMessage(c.Before, c.Text)
 	if err != nil {
 		res.Detail = err.Error()
 		return res
@@ -138,7 +123,7 @@ func (cl *caller) call(ctx context.Context, c trialCase, run int) result {
 		Model:        model,
 		MaxTokens:    cl.maxTokens,
 		System:       cl.system,
-		OutputConfig: outputConfig{Effort: cl.effort, Format: outputFormat{Type: "json_schema", Schema: schemaJSON}},
+		OutputConfig: outputConfig{Effort: cl.effort, Format: outputFormat{Type: "json_schema", Schema: groundplan.Schema}},
 		Messages:     []apiMessage{{Role: "user", Content: content}},
 	})
 	if err != nil {
@@ -197,7 +182,7 @@ func (cl *caller) call(ctx context.Context, c trialCase, run int) result {
 	res.Verdict, res.Detail = v, detail
 	res.Lines, res.Message = p.Lines, p.Message
 	if res.Lines == nil {
-		res.Lines = []planLine{}
+		res.Lines = []groundplan.Line{}
 	}
 	res.Touched, res.Changed = ap.touched, ap.changed
 	return res
@@ -209,11 +194,7 @@ func lastTextAsPlan(resp apiResponse) (plan, error) {
 		if resp.Content[i].Type != "text" {
 			continue
 		}
-		var p plan
-		if err := json.Unmarshal([]byte(resp.Content[i].Text), &p); err != nil {
-			return plan{}, fmt.Errorf("案が JSON でない: %w", err)
-		}
-		return p, nil
+		return groundplan.ParsePlan(resp.Content[i].Text)
 	}
 	return plan{}, errors.New("text ブロックがない")
 }
@@ -226,14 +207,14 @@ func main() {
 	maxTokens := flag.Int("max-tokens", 2048, "max_tokens")
 	timeout := flag.Duration("timeout", 30*time.Second, "1 回を待つ時間")
 	dry := flag.Bool("dry", false, "送る文を出すだけで、API を呼ばない")
-	systemFile := flag.String("system", "", "指示文のファイル (空なら、組み込みの system_prompt.txt)")
+	systemFile := flag.String("system", "", "指示文のファイル (空なら、サーバーと同じ groundplan/system_prompt.txt)")
 	count := flag.String("count", "feet", "「N 枚」の数え方の決まり。feet: 足元のタイルから、next: 足元の隣から")
 	flag.Parse()
 	if *count != "feet" && *count != "next" {
 		fmt.Fprintln(os.Stderr, "-count は feet か next です")
 		os.Exit(2)
 	}
-	system := systemPrompt
+	system := groundplan.SystemPrompt
 	if *systemFile != "" {
 		raw, err := os.ReadFile(*systemFile)
 		if err != nil {
@@ -308,7 +289,7 @@ func printPrompts(system string, cases []trialCase) {
 	fmt.Println("=== system ===")
 	fmt.Println(system)
 	for _, c := range cases {
-		content, err := userMessage(c)
+		content, err := groundplan.UserMessage(c.Before, c.Text)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, c.ID, err)
 			continue

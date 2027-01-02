@@ -115,6 +115,22 @@ func (g *roomGround) snapshot(ctx context.Context, nk runtime.NakamaModule, w *W
 	return tiles, g.rev, nil
 }
 
+// kindsNear は、center から前後左右に reach 枚までの四角にある、敷いたタイルの種類を返す (位置 → 種類)
+func (g *roomGround) kindsNear(ctx context.Context, nk runtime.NakamaModule, w *World, center [2]int, reach int) (map[[2]int]uint8, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.load(ctx, nk, w); err != nil {
+		return nil, err
+	}
+	near := map[[2]int]uint8{}
+	for cell, kind := range g.cells {
+		if max(cell[0]-center[0], center[0]-cell[0]) <= reach && max(cell[1]-center[1], center[1]-cell[1]) <= reach {
+			near[cell] = kind
+		}
+	}
+	return near, nil
+}
+
 // groundPatch は、部屋の全員へ送る、変わったタイル。Tiles は [x, z, 番号, 向き] で、番号 0 は「何も敷いていない」
 type groundPatch struct {
 	WorldID int      `json:"worldId"`

@@ -130,6 +130,24 @@ type npcClient struct {
 	http   *http.Client
 	url    string
 	apiKey string
+	// 課金されたか分からない試行 1 回を、いくらと数えるか (ナノドル)
+	worstCase int64
+}
+
+// newNpcClient は Claude API の呼び出し口を作る。baseURL が空なら公式の接続先を使う
+func newNpcClient(apiKey, baseURL string, worstCase int64) *npcClient {
+	if baseURL == "" {
+		baseURL = npcAPIBaseURL
+	}
+	return &npcClient{
+		// http.Client は別ホストへの転送にも X-Api-Key を付けるため、転送には従わない
+		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}},
+		url:       strings.TrimRight(baseURL, "/") + "/v1/messages",
+		apiKey:    apiKey,
+		worstCase: worstCase,
+	}
 }
 
 // npcReply は要求 1 回の結果。通信できなければ status は 0
@@ -168,7 +186,7 @@ func (c *npcClient) sendWithRetry(ctx context.Context, body []byte) (reply npcRe
 	for attempt := 0; ; attempt++ {
 		reply, err = c.send(ctx, body)
 		if reply.maybeBilled {
-			lostCost += npcWorstCaseNanoUSD
+			lostCost += c.worstCase
 		}
 		if attempt > 0 || (reply.status != 0 && reply.status < 500) {
 			return reply, lostCost, err
@@ -188,17 +206,7 @@ func (c *npcClient) sendWithRetry(ctx context.Context, body []byte) (reply npcRe
 
 // newNpcResponder は Claude API で返事を作る関数を返す。baseURL が空なら公式の接続先を使う
 func newNpcResponder(apiKey, baseURL string) npcResponder {
-	if baseURL == "" {
-		baseURL = npcAPIBaseURL
-	}
-	client := &npcClient{
-		// http.Client は別ホストへの転送にも X-Api-Key を付けるため、転送には従わない
-		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}},
-		url:    strings.TrimRight(baseURL, "/") + "/v1/messages",
-		apiKey: apiKey,
-	}
+	client := newNpcClient(apiKey, baseURL, npcWorstCaseNanoUSD)
 
 	return func(ctx context.Context, def *npcDef, heard []npcUtterance) (npcAnswer, error) {
 		body, err := json.Marshal(npcRequest{

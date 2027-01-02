@@ -30,11 +30,22 @@ type groundFakeNakama struct {
 	readErr   error
 	writeErr  error
 	signalErr error
+	guests    map[string]bool // Google と連携していない人 (ここにない人は、連携済みとして返す)
 	// beforeWrite は、StorageWrite の初めに呼ぶ (書き込みを途中で止めて、重なりを確かめるため)
 	beforeWrite func()
 }
 
 func newGroundFake() *groundFakeNakama { return &groundFakeNakama{objects: map[string]string{}} }
+
+// AccountGetId は、guests にない人を、Google 連携済みのアカウントとして返す
+func (f *groundFakeNakama) AccountGetId(_ context.Context, uid string) (*api.Account, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.guests[uid] {
+		return &api.Account{User: &api.User{Id: uid}}, nil
+	}
+	return &api.Account{User: &api.User{Id: uid, GoogleId: "google-" + uid}}, nil
+}
 
 func (f *groundFakeNakama) StorageRead(_ context.Context, reads []*runtime.StorageRead) ([]*api.StorageObject, error) {
 	f.mu.Lock()

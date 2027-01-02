@@ -44,7 +44,8 @@ done
 
 # ソースが変更されていなければスキップ
 if [ "$FORCE" -eq 0 ] && [ -f "$TARGET" ]; then
-    NEWER=$(find "$GO_SRC" -name '*.go' -o -name 'go.mod' -o -name 'go.sum' | xargs -I{} find {} -newer "$TARGET" 2>/dev/null)
+    # groundplan の指示文 (txt) と答えの形 (json) は、go:embed で world.so に入るので、これも見る
+    NEWER=$(find "$GO_SRC" -name '*.go' -o -name 'go.mod' -o -name 'go.sum' -o -path '*/groundplan/*.txt' -o -path '*/groundplan/*.json' | xargs -I{} find {} -newer "$TARGET" 2>/dev/null)
     if [ -z "$NEWER" ]; then
         echo "world.so is up to date — スキップ ($(date -r "$TARGET" '+%Y/%m/%d %H:%M:%S'))"
         exit 0

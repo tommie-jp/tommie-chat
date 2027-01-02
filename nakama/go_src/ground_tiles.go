@@ -190,6 +190,8 @@ func rpcGetGroundTiles(ctx context.Context, _ runtime.Logger, _ *sql.DB, nk runt
 	out, err := json.Marshal(map[string]any{
 		"tileSize": groundTileSize, "models": groundTileModels, "default": slices.Index(groundTileModels, groundDefaultModel), "tiles": tiles,
 		"rev": rev, "canEdit": canEdit, "undo": undo,
+		// 文章で敷く案 (planGround) を頼めるか (機能が有効で、管理者か Google 連携済み)。画面は、これが true のときだけ入力欄を出す
+		"ai": canEdit && groundPlanSvc != nil && canUseGroundPlan(ctx, nk, uid),
 	})
 	if err != nil {
 		return "", fmt.Errorf("marshal ground tiles: %w", err)
