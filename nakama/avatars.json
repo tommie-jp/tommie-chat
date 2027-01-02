@@ -869,5 +869,78 @@
     "total": null,
     "note": "NG:素材がない。48x48 ツクールMV形式のオーバーワールドスプライト＋144x144 顔グラフィックのキャラクタークリエイターパック。4方向歩行アニメ。モノクロ（1bit風）。ライセンスが極めて寛容で実質 CC0 同等（作者は credit 歓迎と記載のみ）。ウェブゲームで問題なく使える。パック形式のため生成・バリエーション数は要確認。",
     "png_paths": []
+  },
+  {
+    "no": "044",
+    "enable": true,
+    "title": "ぴぽや倉庫 RPGキャラ基本セット",
+    "author": "ぴぽや (Pipoya)",
+    "author_url": "https://pipoya.net/",
+    "site_url": "https://pipoya.net/sozai/assets/charachip/character-chip-1/",
+    "terms_url": "https://pipoya.net/sozai/terms-of-use/",
+    "license": "ぴぽや倉庫 素材利用規約 (https://pipoya.net/sozai/terms-of-use/) / 同梱 readme.txt: 営利・非営利問わず利用OK、加工OK、二次配布OK（素材そのものの商用販売は禁止）、名前の記述・使用連絡不要。",
+    "credit": "ぴぽや https://pipoya.net/",
+    "commercial_use": true,
+    "modification": true,
+    "redistribution": true,
+    "credit_required": false,
+    "size": "32x32",
+    "total": 117,
+    "note": "キャラチップ.zip（131 枚）のうち、背景の透過処理で黒い部分が欠けない 117 枚。除外: 018g・019 系・021b・022b（黒が欠ける）、020（ボス。歩行の絵ではない）、pipo-shadow（影）。",
+    "png_paths": [
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip00[1-9]*.png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip01[0-7]*.png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip018.png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip018[a-f].png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip021.png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip021[ac-e].png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip022.png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip022[ac-e].png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip02[3-9]*.png",
+      "./avatars/044-pipoya-rpg-basic/pipo-charachip030*.png"
+    ]
+  },
+  {
+    "no": "050",
+    "enable": true,
+    "title": "ぴぽや倉庫 ハロウィン向け32×32キャラチップ26種セット",
+    "author": "ぴぽや (Pipoya)",
+    "author_url": "https://pipoya.net/",
+    "site_url": "https://pipoya.net/sozai/assets/charachip/character-chip-1/",
+    "terms_url": "https://pipoya.net/sozai/terms-of-use/",
+    "license": "ぴぽや倉庫 素材利用規約 (https://pipoya.net/sozai/terms-of-use/) / 同梱 readme.txt: 営利・非営利問わず利用OK、加工OK、二次配布OK（素材そのものの商用販売は禁止）、名前の記述・使用連絡不要。",
+    "credit": "ぴぽや https://pipoya.net/",
+    "commercial_use": true,
+    "modification": true,
+    "redistribution": true,
+    "credit_required": false,
+    "size": "32x32",
+    "total": 25,
+    "note": "halloweenchara2016.zip（26 枚）のうち、背景の透過処理で黒い部分が欠けない 25 枚。除外: 05。",
+    "png_paths": [
+      "./avatars/050-pipoya-halloween2016/pipo-halloweenchara2016_0[1-46-9].png",
+      "./avatars/050-pipoya-halloween2016/pipo-halloweenchara2016_[12][0-9].png"
+    ]
+  },
+  {
+    "no": "051",
+    "enable": true,
+    "title": "ぴぽや倉庫 クリスマスキャラクター",
+    "author": "ぴぽや (Pipoya)",
+    "author_url": "https://pipoya.net/",
+    "site_url": "https://pipoya.net/sozai/assets/charachip/character-chip-1/",
+    "terms_url": "https://pipoya.net/sozai/terms-of-use/",
+    "license": "ぴぽや倉庫 素材利用規約 (https://pipoya.net/sozai/terms-of-use/) / 同梱 readme.txt: 営利・非営利問わず利用OK、加工OK、二次配布OK（素材そのものの商用販売は禁止）、名前の記述・使用連絡不要。",
+    "credit": "ぴぽや https://pipoya.net/",
+    "commercial_use": true,
+    "modification": true,
+    "redistribution": true,
+    "credit_required": false,
+    "size": "32x32",
+    "total": 6,
+    "note": "クリスマスキャラチップ.zip の 6 枚すべて。",
+    "png_paths": [
+      "./avatars/051-pipoya-christmas/*.png"
+    ]
   }
 ]
