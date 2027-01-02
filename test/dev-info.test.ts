@@ -46,17 +46,29 @@ describe("情報の行", () => {
         expect(valueOf(zombieRows({ id: "zombie:chest004", hp: 30, sheetUrl: "/z.png" }, { x: 0, z: 0 }, WORLD), "30")).toBe("HP");
         expect(valueOf(otherAvatarRows("npc001", { x: 0, z: 0 }, WORLD), "npc001")).toBe("ID");
         const chest = { id: "chest004", x: 2, z: 3, waitMs: 0, zombie: false, state: "ready" as const };
-        expect(values(treasureRows(chest, WORLD))).toEqual(expect.arrayContaining(["chest004", "ready"]));
-        expect(treasureRows({ ...chest, zombie: true }, WORLD)[0]).not.toEqual(treasureRows(chest, WORLD)[0]);
+        const chestRows = treasureRows(chest, WORLD, "/models/chest.glb");
+        expect(values(chestRows)).toEqual(expect.arrayContaining(["chest004", "ready"]));
+        expect(valueOf(chestRows, "/models/chest.glb")).toBe("GLB");
+        expect(treasureRows({ ...chest, zombie: true }, WORLD, "/models/chest.glb")[0]).not.toEqual(chestRows[0]);
     });
 
     it("景色の物は、番号と向き (度) を出し、ない項目は省く", () => {
         const tree: SceneryItem = { kind: "tree", x: 1, z: 2, rot: Math.PI / 2, scale: 1.5, color: "#00ff00" };
-        const rows = sceneryRows(tree, 3, 10, WORLD);
+        const rows = sceneryRows(tree, 3, 10, WORLD, "/models/a.glb");
         expect(values(rows)).toEqual(expect.arrayContaining(["tree", "3 / 10", "90°", "1.50", "#00ff00"]));
-        const sign = sceneryRows({ ...tree, kind: "sign", model: "m1", name: "n1", text: "一\n二" }, -1, 10, WORLD);
-        expect(sign).toHaveLength(rows.length + 3);
+        const sign = sceneryRows({ ...tree, kind: "sign", model: "m1", name: "n1", text: "一\n二" }, -1, 10, WORLD, "/models/a.glb");
+        expect(sign).toHaveLength(rows.length + 2);
         expect(values(sign)).toContain("一 / 二");
+    });
+
+    it("景色の物は、モデルの名前と GLB ファイルをいつも出し、ない物は - にする", () => {
+        const lantern: SceneryItem = { kind: "lantern", x: 1, z: 2, rot: 0, scale: 0.7, color: "#ffffff" };
+        const single = new Map(sceneryRows(lantern, 3, 10, WORLD, "/models/nature/lantern.glb"));
+        expect([single.get("モデル"), single.get("GLB")]).toEqual(["-", "/models/nature/lantern.glb"]);
+        const packed = new Map(sceneryRows({ ...lantern, kind: "item", model: "spellbook" }, 3, 10, WORLD, "/models/items/items.glb"));
+        expect([packed.get("モデル"), packed.get("GLB")]).toEqual(["spellbook", "/models/items/items.glb"]);
+        const board = new Map(sceneryRows({ ...lantern, kind: "board" }, 3, 10, WORLD, undefined));
+        expect([board.get("モデル"), board.get("GLB")]).toEqual(["-", "-"]);
     });
 });
 

@@ -83,22 +83,27 @@ export function otherAvatarRows(id: string, at: Point, worldSize: number): InfoR
     return [[t("dev.kind"), t("dev.kind.npc")], ["ID", id], positionRow(at, worldSize)];
 }
 
-export function treasureRows({ id, x, z, zombie, state }: TreasureInfo, worldSize: number): InfoRow[] {
+export function treasureRows({ id, x, z, zombie, state }: TreasureInfo, worldSize: number, glbUrl: string): InfoRow[] {
     return [
         [t("dev.kind"), zombie ? t("dev.kind.redChest") : t("treasure.name")],
         ["ID", id],
         [t("dev.state"), state],
+        ["GLB", glbUrl],
         positionRow({ x, z }, worldSize),
     ];
 }
 
-/** 景色の物。サーバーは ID を付けないので、代わりに、部屋の一覧の何番目かを出す */
-export function sceneryRows(item: SceneryItem, index: number, count: number, worldSize: number): InfoRow[] {
+/**
+ * 景色の物。サーバーは ID を付けないので、代わりに、部屋の一覧の何番目かを出す。
+ * モデルの名前は、まとめた GLB から選ぶ種類にだけある。GLB は、プログラムで形を作る物 (掲示板) にはない
+ */
+export function sceneryRows(item: SceneryItem, index: number, count: number, worldSize: number, glbUrl: string | undefined): InfoRow[] {
     const degrees = Math.round(item.rot * 180 / Math.PI);
     return [
         [t("dev.kind"), item.kind],
         [t("dev.name"), sceneryName(item)],
-        ...(item.model ? [[t("dev.model"), item.model] as const] : []),
+        [t("dev.model"), item.model || "-"],
+        ["GLB", glbUrl ?? "-"],
         [t("dev.index"), index < 0 ? "-" : `${index} / ${count}`],
         positionRow(item, worldSize),
         [t("dev.rotation"), `${degrees}°`],

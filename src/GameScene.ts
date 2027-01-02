@@ -138,6 +138,8 @@ export class GameScene {
     targetPosition: Vector3 | null = null;
     private avatarHover!: AvatarHover;
     private sceneryHover!: SceneryHover;
+    /** 飾りの種類 → 読み込む GLB の URL。開発者モードの情報に出す */
+    private readonly sceneryUrls = new Map<string, string>();
     /** タップしたプレイヤー (自分も含む) の ID。続く click で、その人の画面を開く */
     private tappedPlayerId: string | null = null;
     /** ほかのプレイヤーがタップされた */
@@ -1025,7 +1027,10 @@ export class GameScene {
         const natureUrl = (name: string) => `/models/nature/${name}.glb`;
         /** 飾りの種類 → 1 種類だけの GLB のモデル。ミニマップに描く形を、ここから取る */
         const sceneryModels: Record<string, SceneryModel> = {};
-        const sceneryModel = (kind: string, url: string, regionSize?: number | null) => sceneryModels[kind] = new SceneryModel(this.scene, url, regionSize);
+        const sceneryModel = (kind: string, url: string, regionSize?: number | null) => {
+            this.sceneryUrls.set(kind, url);
+            return sceneryModels[kind] = new SceneryModel(this.scene, url, regionSize);
+        };
         const natureModel = (name: string) => sceneryModel(name, natureUrl(name));
         const playerPosition = () => this.playerBox.position;
         const seeThroughModel = (kind: string, name = kind) => new SeeThroughView(this.scene, sceneryModel(kind, natureUrl(name), null), playerPosition);
@@ -1033,6 +1038,7 @@ export class GameScene {
         const kitUrls: Record<string, string> = {};
         const kitView = (kind: string, url: string, regionSize?: number | null, leaves?: typeof loadLeafTexture | null) => {
             kitUrls[kind] = url;
+            this.sceneryUrls.set(kind, url);
             return new NatureKitView(this.scene, url, regionSize, leaves);
         };
         const createLabel = (anchor: TransformNode) => new TreasureLabel(this.scene, anchor);
@@ -1700,10 +1706,10 @@ export class GameScene {
         const avatarId = this.avatarHover.hoveredId;
         if (avatarId !== null) return this.describeAvatar(avatarId);
         const chest = this.treasureSystem.hovered;
-        if (chest) return treasureRows(chest, ws);
+        if (chest) return treasureRows(chest, ws, TREASURE_MODEL_URL);
         const item = this.sceneryHover.hoveredItem;
         const { all } = this.scenerySystem;
-        return item && sceneryRows(item, all.indexOf(item), all.length, ws);
+        return item && sceneryRows(item, all.indexOf(item), all.length, ws, this.sceneryUrls.get(item.kind));
     }
 
     private describeAvatar(id: string): readonly InfoRow[] | null {
