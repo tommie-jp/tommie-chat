@@ -10,6 +10,8 @@ describe("AvatarHover", () => {
     let scene: Scene;
     let anchor: TransformNode;
     let hover: AvatarHover;
+    /** 向こうを隠す物までの距離 */
+    let sight: number;
     let people: Record<string, Person>;
     /** 別の仕組みで表示する NPC */
     const npcs = {
@@ -20,6 +22,7 @@ describe("AvatarHover", () => {
     const label = { show: vi.fn(), hide: vi.fn() };
     beforeEach(() => {
         vi.resetAllMocks();
+        sight = Infinity;
         vi.useFakeTimers({ toFake: ["performance"] });
         engine = new NullEngine({ renderWidth: 400, renderHeight: 400, textureSize: 512, deterministicLockstep: false, lockstepMaxSteps: 1 });
         scene = new Scene(engine);
@@ -30,7 +33,7 @@ describe("AvatarHover", () => {
             bodyOf: (id: string) => people[id] ? { center: new Vector3(people[id].x, 1, people[id].z), width: 1, height: 2 } : null,
             nameTagOf: (id: string) => people[id] ? { text: people[id].text, y: 2 } : null,
         };
-        hover = new AvatarHover(scene, [avatars, npcs], (node) => { anchor = node; return label; });
+        hover = new AvatarHover(scene, [avatars, npcs], () => sight, (node) => { anchor = node; return label; });
         scene.render(); // カメラの行列を作る
     });
     afterEach(() => { vi.useRealTimers(); engine.dispose(); });
@@ -76,6 +79,22 @@ describe("AvatarHover", () => {
         const pxPerUnit = 200 / (10 * Math.tan(0.8 / 2));
         move(200 + 2 * pxPerUnit);
         expect(label.show).toHaveBeenLastCalledWith("太郎", "blue", true);
+    });
+
+    test("物の裏に隠れている人の名前は出さない。物より手前の人の名前は出す", () => {
+        sight = 9;
+        move(200);
+        expect(label.show).not.toHaveBeenCalled();
+        sight = 11;
+        move(200);
+        expect(label.show).toHaveBeenLastCalledWith("太郎", "blue", true);
+    });
+
+    test("見えていた人が物の裏に入ると消す", () => {
+        move(200);
+        sight = 9;
+        move(200);
+        expect(label.hide).toHaveBeenCalledTimes(1);
     });
 
     test("相手が歩くと札も付いていき、名前が変わると描き直す", () => {

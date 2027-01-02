@@ -212,6 +212,7 @@ export const en: Record<keyof typeof ja, string> = {
 
     // --- AI NPC ---
     "npc.ai_notice": "{name} is an AI. What you say nearby is sent to an external AI service (Anthropic) to create replies. When other people are nearby, say \"{callName}\" to get a reply.",
+    "treasure.name": "Treasure chest",
     "treasure.found": "You found {gold} gold!",
     "treasure.foundByOther": "{gold} gold",
     "treasure.rest": "Come back in {sec}s",

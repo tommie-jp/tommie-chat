@@ -31,7 +31,7 @@ describe("TreasureSystem", () => {
     test("部屋の宝を、閉じた箱で表示する", async () => {
         const { sys, box } = setup(first);
         await sys.load(0);
-        expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, false, false);
+        expect(box.show).toHaveBeenCalledWith(17.5, -22.5, false, false);
     });
 
     test("タップに当たった箱のうち、いちばん近い箱だけ名前を出し、位置を返す", async () => {
@@ -99,7 +99,7 @@ describe("TreasureSystem", () => {
     test("空の間に入室したら、空の箱を出し、残り時間がたつと金貨を戻す", async () => {
         const { sys, box, claim } = setup({ ...first, waitMs: 12000 });
         await sys.load(0);
-        expect(box.show).toHaveBeenCalledWith("chest002", 17.5, -22.5, true, false);
+        expect(box.show).toHaveBeenCalledWith(17.5, -22.5, true, false);
         sys.update(17.5, -22.5);
         expect(claim).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(12000);
@@ -302,7 +302,7 @@ describe("TreasureSystem", () => {
         test("それぞれの場所と状態で出し、近づいた箱だけを取る", async () => {
             const { sys, boxes, claim } = setup(async () => three);
             await sys.load(0);
-            expect(boxes.map((b) => b.show.mock.calls)).toEqual([[["chest002", 17.5, -22.5, false, false]], [["chest001", 7.5, -22.5, false, false]], [["chest003", 27.5, -22.5, true, true]]]);
+            expect(boxes.map((b) => b.show.mock.calls)).toEqual([[[17.5, -22.5, false, false]], [[7.5, -22.5, false, false]], [[27.5, -22.5, true, true]]]);
             sys.update(7.5, -22.5);
             await flush();
             expect(claim.mock.calls).toEqual([["chest001"]]);

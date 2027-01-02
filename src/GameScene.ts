@@ -44,6 +44,7 @@ import { SceneryModel } from "./SceneryModel";
 import { AvatarHover } from "./AvatarHover";
 import { SELF_AVATAR_ID } from "./AvatarStand";
 import { SceneryHover } from "./SceneryHover";
+import { distanceToBlock } from "./SightLine";
 import { openBoardPanel, waitForOtherModals } from "./BoardPanel";
 import { isBoardNew, markBoardSeen } from "./BoardSeen";
 import { CAMERA_FOV, INITIAL_CAMERA_BETA, targetLift } from "./CameraFollow";
@@ -991,10 +992,11 @@ export class GameScene {
         // 宝物（位置と、取れるかどうかはサーバーが決める）
         this.treasureSystem = new TreasureSystem(
             () => new TreasureBox(this.scene, {
+                name: () => t("treasure.name"),
                 found: (gold) => t("treasure.found").replaceAll("{gold}", formatNumber(gold)),
                 foundByOther: (gold) => t("treasure.foundByOther").replaceAll("{gold}", formatNumber(gold)),
                 rest: (sec) => t("treasure.rest").replaceAll("{sec}", formatNumber(sec)),
-            }, matchMedia("(hover: none)").matches),
+            }, matchMedia("(hover: none)").matches, (max) => this.sightDistance(max)),
             (worldId) => this.nakama.getTreasures(worldId),
             (id) => this.nakama.claimTreasure(id),
             (gold) => {
@@ -1064,7 +1066,7 @@ export class GameScene {
             (worldId) => this.nakama.getScenery(worldId),
             (items) => this.minimapTerrain.setScenery(items),
         );
-        const avatarHover = new AvatarHover(this.scene, [this.spriteAvatarSystem, this.npcSystem], createLabel);
+        const avatarHover = new AvatarHover(this.scene, [this.spriteAvatarSystem, this.npcSystem], (max) => this.sightDistance(max), createLabel);
         // アバターの名前を出している間は、その後ろの物の名前を出さない
         const scenery = { pick: (ray: Ray) => avatarHover.isShowing ? null : this.scenerySystem.pick(ray) };
         new SceneryHover(this.scene, scenery, createLabel, sceneryName);
@@ -1643,6 +1645,18 @@ export class GameScene {
         if (hit.distance > maxDistance) return false;
         this.openBoard(hit.item);
         return true;
+    }
+
+    /** マウスの先で、向こうを隠す物 (景色の物か、不透明なブロック) までの距離。maxDistance までになければ Infinity。薄く透けている物は数えない */
+    private sightDistance(maxDistance: number): number {
+        const ray = this.scene.createPickingRay(this.scene.pointerX, this.scene.pointerY, null, this.camera);
+        const hit = this.scenerySystem.pick(ray);
+        if (hit?.isExact && !hit.isFaded && hit.distance <= maxDistance) return hit.distance;
+        const ws = this.currentWorldSize;
+        return distanceToBlock(ray, maxDistance, (x, z) => {
+            const [gx, gz] = [x + ws / 2, z + ws / 2];
+            return gx >= 0 && gx < ws && gz >= 0 && gz < ws && this.blockSlotByKey.get(gx * ws + gz)?.alpha === false;
+        });
     }
 
     /** タップした所に自分のアバターがいれば、カメラからの距離。いなければ Infinity。ログイン前は、アバターを選べないので Infinity */

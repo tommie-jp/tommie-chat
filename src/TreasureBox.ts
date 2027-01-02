@@ -26,6 +26,8 @@ const LABEL_VISIBLE_MS = 3000;
 
 /** 札の文。言語の切り替えに合わせるため、出すたびに呼ぶ */
 interface TreasureTexts {
+    /** 箱の名前 */
+    name(): string;
     /** 自分が取ったとき。gold は増えた額 */
     found(gold: number): string;
     /** ほかの人が取ったとき。gold はその人が手に入れた額 */
@@ -53,7 +55,6 @@ export class TreasureBox {
     /** モデルを読めないときの立方体は、色を変えないので null のまま */
     private material: StandardMaterial | null = null;
     private isLoadStarted = false;
-    private name = "";
     private isHovered = false;
     private isNear = false;
     private isTapped = false;
@@ -68,6 +69,8 @@ export class TreasureBox {
         private readonly texts: TreasureTexts,
         /** マウスのない端末では、載せる代わりに、近づいたら名前を出す */
         private readonly showsNameWhenNear: boolean,
+        /** マウスの先で、向こうを隠す物までの距離。maxDistance までになければ Infinity */
+        private readonly sightDistance: (maxDistance: number) => number,
     ) {
         this.root = new TransformNode("treasureBox", scene);
         this.root.setEnabled(false);
@@ -77,9 +80,8 @@ export class TreasureBox {
     }
 
     /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
-    show(name: string, x: number, z: number, isEmpty: boolean, isRed: boolean): void {
+    show(x: number, z: number, isEmpty: boolean, isRed: boolean): void {
         this.resetLabel();
-        this.name = name;
         this.isLidOpen = isEmpty;
         this.hasCoins = !isEmpty;
         this.isRed = isRed;
@@ -143,7 +145,7 @@ export class TreasureBox {
         if (!this.root.isEnabled() || (info.event as PointerEvent).pointerType !== "mouse") return;
         // 箱は isPickable を切ってあるので (下の地面へ歩けるように)、自分で選んで調べる
         const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isEnabled() && this.parts.has(mesh));
-        this.setHovered(pick.hit);
+        this.setHovered(pick.hit && this.sightDistance(pick.distance) >= pick.distance);
     }
 
     private setHovered(isHovered: boolean): void {
@@ -161,13 +163,13 @@ export class TreasureBox {
 
     private refreshLabel(): void {
         const isNameVisible = this.isHovered || this.isTapped || (this.showsNameWhenNear && this.isNear);
-        const shown: Message | null = this.message ?? (isNameVisible ? { text: this.name, color: "blue" } : null);
+        const shown: Message | null = this.message ?? (isNameVisible ? { text: this.texts.name(), color: "blue" } : null);
         if (!shown) {
             this.label?.hide();
             return;
         }
         this.label ??= new TreasureLabel(this.scene, this.root);
-        this.label.show(shown.text, shown.color, !this.message && this.isTapped);
+        this.label.show(shown.text, shown.color, !this.message); // 名前は、景色の物と同じく、遠くでも読ませる
     }
 
     private resetLabel(): void {

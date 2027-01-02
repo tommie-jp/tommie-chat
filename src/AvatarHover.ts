@@ -29,6 +29,8 @@ export class AvatarHover {
     constructor(
         private readonly scene: Scene,
         private readonly sources: readonly HoverAvatars[],
+        /** マウスの先で、向こうを隠す物までの距離。maxDistance までになければ Infinity */
+        private readonly sightDistance: (maxDistance: number) => number,
         createLabel: (anchor: TransformNode) => Pick<TreasureLabel, "show" | "hide">,
     ) {
         this.anchor = new TransformNode("avatarHoverAnchor", scene);
@@ -53,7 +55,7 @@ export class AvatarHover {
         this.refreshLabel(); // 歩く相手に付いていくよう、毎フレーム
     }
 
-    /** マウスの下の、いちばん手前のアバター。まったく同じ所に重なっていれば、自分を選ぶ */
+    /** マウスの下の、いちばん手前のアバター。まったく同じ所に重なっていれば、自分を選ぶ。物の裏に隠れていれば選ばない */
     private pick(): { avatars: HoverAvatars; id: string } | null {
         const eye = this.scene.activeCamera?.globalPosition;
         if (!eye) return null;
@@ -69,7 +71,7 @@ export class AvatarHover {
                 least = distance;
             }
         }
-        return nearest;
+        return nearest && this.sightDistance(least) < least ? null : nearest;
     }
 
     private refreshLabel(): void {
