@@ -38,14 +38,16 @@ describe("AvatarHover", () => {
     });
     afterEach(() => { vi.useRealTimers(); engine.dispose(); });
 
-    const wait = () => { vi.advanceTimersByTime(200); scene.render(); };
-    const move = (x: number, pointerType = "mouse") => {
+    const wait = (ms = 600) => {
+        for (let t = 0; t < ms; t += 100) { vi.advanceTimersByTime(100); scene.render(); }
+    };
+    const move = (x: number, pointerType = "mouse", ms?: number) => {
         scene.pointerX = x;
         scene.pointerY = 200;
         scene.onPointerObservable.notifyObservers(
             new PointerInfo(PointerEventTypes.POINTERMOVE, { pointerType } as unknown as IMouseEvent, null), PointerEventTypes.POINTERMOVE,
         );
-        wait();
+        wait(ms);
     };
 
     test("マウスを載せると名前を 1 度だけ描き、外すと消す", () => {
@@ -53,10 +55,25 @@ describe("AvatarHover", () => {
         move(201);
         expect(label.show).toHaveBeenCalledTimes(1);
         expect(label.show).toHaveBeenCalledWith("太郎", "blue", true);
-        expect(hover.isShowing).toBe(true);
+        expect(hover.isOverName).toBe(true);
         move(20);
         expect(label.hide).toHaveBeenCalledTimes(1);
-        expect(hover.isShowing).toBe(false);
+        expect(hover.isOverName).toBe(false);
+    });
+
+    test("載せてすぐは名前も ID も出さないが、後ろの物の名前を抑えられるよう、人の上にいることは返す", () => {
+        move(200, "mouse", 300);
+        expect(label.show).not.toHaveBeenCalled();
+        expect(hover.hoveredId).toBeNull();
+        expect(hover.isOverName).toBe(true);
+        wait(300);
+        expect(label.show).toHaveBeenCalledTimes(1);
+        expect(hover.hoveredId).toBe("taro");
+    });
+
+    test("人の上を動かし続けている間は出さない", () => {
+        for (let i = 0; i < 10; i++) move(i % 2 ? 195 : 205, "mouse", 100);
+        expect(label.show).not.toHaveBeenCalled();
     });
 
     test("重なっているときは、手前の人の名前を出す", () => {

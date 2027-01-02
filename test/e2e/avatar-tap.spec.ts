@@ -109,14 +109,29 @@ async function expectSelectedInList(page: Page, sessionId: string): Promise<void
   await selected.locator("td").first().click({ trial: true }); // ほかのパネルの裏に隠れていれば失敗する
 }
 
-test("PC: ほかの人と自分のアバターにマウスを載せている間だけ、名前の札が出る", async ({ page, browser }) => {
+test("PC: ほかの人と自分のアバターにマウスを載せて止めている間だけ、名前の札が出る", async ({ page, browser }) => {
   await openAndLogin(page);
   await withOtherPlayer(page, browser, async (otherId) => {
     const isLabelShown = (): Promise<boolean> => page.evaluate(() =>
       (window as unknown as GameWindow).game.scene.getTransformNodeByName("avatarHoverAnchor")!.getChildMeshes().some((mesh) => mesh.isEnabled()));
     const other = await avatarOnScreen(page, otherId);
+    for (let i = 0; i < 12; i++) { // 上で動かしている間は出ない
+      await page.mouse.move(other.x + (i % 2 ? 6 : -6), other.y);
+      await page.waitForTimeout(100);
+      expect(await isLabelShown()).toBe(false);
+    }
     await page.mouse.move(other.x, other.y);
     await expect.poll(isLabelShown).toBe(true);
+    for (const button of ["left", "right"] as const) { // 押している間は消え、離すと戻る
+      await page.mouse.down({ button });
+      await expect.poll(isLabelShown).toBe(false);
+      await page.waitForTimeout(700);
+      expect(await isLabelShown()).toBe(false);
+      await page.mouse.up({ button });
+      if (button === "left") await page.locator("#user-list-close").click();
+      await page.mouse.move(other.x, other.y);
+      await expect.poll(isLabelShown).toBe(true);
+    }
     await page.screenshot({ path: "test/ss/avatar-hover-pc.png" });
 
     await page.mouse.move(other.x, other.y + 200); // 何もない地面

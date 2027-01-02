@@ -1,11 +1,9 @@
 import { TransformNode, Vector3, type Scene } from "@babylonjs/core";
 import { SELF_AVATAR_ID } from "./AvatarStand";
-import { MouseOver } from "./MouseOver";
+import { MouseOver, PICK_INTERVAL_MS } from "./MouseOver";
 import { isTapOnBillboard, type Billboard } from "./TapTarget";
 import { LABEL_BOTTOM, type LabelColor, type TreasureLabel } from "./TreasureLabel";
 
-/** マウスの下を調べる間隔 */
-const PICK_INTERVAL_MS = 80;
 /** 名札の文字の中心から、札の下の端までの下がり (マス)。札で名札の文字を覆う */
 const LABEL_DROP = 0.1;
 
@@ -16,13 +14,15 @@ export interface HoverAvatars {
     nameTagOf(id: string): { text: string; y: number } | null;
 }
 
-/** アバターにマウスを載せると、遠くでも読める大きさの札で名前を出す。自分は赤、ほかは青。札は 1 枚を使い回す */
+/** アバターにマウスを載せて止めると、遠くでも読める大きさの札で名前を出す。自分は赤、ほかは青。札は 1 枚を使い回す */
 export class AvatarHover {
     private readonly anchor: TransformNode;
     private readonly label: Pick<TreasureLabel, "show" | "hide">;
     private readonly mouse: MouseOver;
     private nextPickAt = 0;
+    /** マウスの下のアバター。名前は、しばらく止まってから出す */
     private hovered: { avatars: HoverAvatars; id: string } | null = null;
+    private hasRested = false;
     private shownText = "";
     private shownColor: LabelColor | null = null;
 
@@ -37,25 +37,27 @@ export class AvatarHover {
         this.label = createLabel(this.anchor);
         this.mouse = new MouseOver(scene, () => {
             this.hovered = null;
+            this.hasRested = false;
             this.refreshLabel();
         });
         scene.onBeforeRenderObservable.add(() => this.update(performance.now()));
     }
 
-    /** 札を出しているか */
-    get isShowing(): boolean {
-        return this.shownText !== "";
+    /** マウスの下に、名前のあるアバターがいるか。止まるのを待っていて、まだ札を出していない間も含む */
+    get isOverName(): boolean {
+        return this.hovered !== null && !!this.hovered.avatars.nameTagOf(this.hovered.id)?.text;
     }
 
-    /** マウスの下のアバターの ID */
+    /** マウスを載せて止めたアバターの ID */
     get hoveredId(): string | null {
-        return this.hovered?.id ?? null;
+        return this.hasRested ? this.hovered?.id ?? null : null;
     }
 
     private update(now: number): void {
         if (now >= this.nextPickAt) {
             this.nextPickAt = now + PICK_INTERVAL_MS;
             this.hovered = this.mouse.isOver ? this.pick() : null;
+            this.hasRested = this.mouse.restsOn(this.hovered?.id ?? null, now);
         }
         this.refreshLabel(); // 歩く相手に付いていくよう、毎フレーム
     }
@@ -80,7 +82,7 @@ export class AvatarHover {
     }
 
     private refreshLabel(): void {
-        const { avatars, id } = this.hovered ?? {};
+        const { avatars, id } = (this.hasRested ? this.hovered : null) ?? {};
         const body = id === undefined ? null : avatars?.bodyOf(id);
         const tag = id === undefined ? null : avatars?.nameTagOf(id);
         const text = body && tag ? tag.text : "";

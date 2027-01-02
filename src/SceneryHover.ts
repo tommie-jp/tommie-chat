@@ -1,17 +1,15 @@
 import { TransformNode, type Ray, type Scene } from "@babylonjs/core";
-import { MouseOver } from "./MouseOver";
+import { MouseOver, PICK_INTERVAL_MS } from "./MouseOver";
 import type { SceneryHit } from "./SceneryPick";
 import type { SceneryItem } from "./ScenerySystem";
 import { LABEL_BOTTOM, type TreasureLabel } from "./TreasureLabel";
 
-/** マウスの下を調べる間隔 */
-const PICK_INTERVAL_MS = 80;
 /** 物の上の端と札の間 */
 const LABEL_GAP = 0.15;
 /** 高い木でも札が画面の上に切れないよう、札の下の端はこれより高くしない */
 const MAX_LABEL_HEIGHT = 2.5;
 
-/** 景色の物にマウスを載せると、その名前を札で出す。札は 1 枚を使い回す */
+/** 景色の物にマウスを載せて止めると、その名前を札で出す。札は 1 枚を使い回す */
 export class SceneryHover {
     private readonly anchor: TransformNode;
     private readonly label: Pick<TreasureLabel, "show" | "hide">;
@@ -36,7 +34,7 @@ export class SceneryHover {
         scene.onBeforeRenderObservable.add(() => this.update(performance.now()));
     }
 
-    /** マウスの下の物。札を出さない、掲示板や読んでいる看板も含む */
+    /** マウスを載せて止めた物。札を出さない、掲示板や読んでいる看板も含む */
     get hoveredItem(): SceneryItem | null {
         return this.hovered;
     }
@@ -44,7 +42,8 @@ export class SceneryHover {
     private update(now: number): void {
         if (now < this.nextPickAt) return;
         this.nextPickAt = now + PICK_INTERVAL_MS;
-        const hit = this.mouse.isOver ? this.pick() : null;
+        const under = this.mouse.isOver ? this.pick() : null;
+        const hit = this.mouse.restsOn(under?.item ?? null, now) ? under : null;
         this.hovered = hit?.item ?? null;
         this.show(hit?.isLabeled ? null : hit); // 近づいて文を出している看板などには、札を重ねない
     }

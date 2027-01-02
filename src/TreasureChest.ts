@@ -32,7 +32,7 @@ export interface TreasureGain {
 
 /** 宝箱の表示 */
 export interface TreasureBoxView {
-    /** マウスが載っている */
+    /** マウスを載せて止めた */
     readonly isHovered: boolean;
     /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
     show(x: number, z: number, isEmpty: boolean, isRed: boolean): void;

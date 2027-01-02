@@ -13,14 +13,14 @@ export function placeBeside(pointer: number, size: number, viewport: number): nu
     return Math.max(0, pointer - POINTER_GAP_PX - size);
 }
 
-/** 開発者モードのとき、マウスを載せた物の情報を、マウスの横の枠に出す */
+/** 開発者モードのとき、マウスを載せて止めた物の情報を、マウスの横の枠に出す */
 export class DevHoverInfo {
     private readonly box: HTMLElement;
     private nextUpdateAt = 0;
 
     constructor(
         private readonly scene: Scene,
-        /** マウスの下の物の情報。何もなければ null */
+        /** マウスを載せて止めた物の情報。何もなければ null */
         private readonly describe: () => readonly InfoRow[] | null,
     ) {
         this.box = document.createElement("div");

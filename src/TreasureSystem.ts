@@ -81,7 +81,7 @@ export class TreasureSystem {
         return hit?.position ?? null;
     }
 
-    /** マウスが載っている箱。なければ null */
+    /** マウスを載せて止めた箱。なければ null */
     get hovered(): TreasureInfo | null {
         return this.chests.find((chest) => chest.isHovered)?.info ?? null;
     }

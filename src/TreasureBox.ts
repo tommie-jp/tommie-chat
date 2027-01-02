@@ -1,7 +1,8 @@
 import {
-    AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, PointerEventTypes, Scene,
-    StandardMaterial, TransformNode, type PointerInfo,
+    AbstractMesh, Animation, Color3, CubicEase, EasingFunction, ImportMeshAsync, MeshBuilder, PBRMaterial, Scene,
+    StandardMaterial, TransformNode,
 } from "@babylonjs/core";
+import { MouseOver, PICK_INTERVAL_MS } from "./MouseOver";
 import type { TreasureBoxView, TreasureGain } from "./TreasureChest";
 import { TreasureLabel, type LabelColor } from "./TreasureLabel";
 
@@ -55,6 +56,9 @@ export class TreasureBox implements TreasureBoxView {
     /** モデルを読めないときの立方体は、色を変えないので null のまま */
     private material: StandardMaterial | null = null;
     private isLoadStarted = false;
+    private readonly mouse: MouseOver;
+    private nextPickAt = 0;
+    /** マウスを載せて止めた */
     isHovered = false;
     private isNear = false;
     private isTapped = false;
@@ -74,9 +78,8 @@ export class TreasureBox implements TreasureBoxView {
     ) {
         this.root = new TransformNode("treasureBox", scene);
         this.root.setEnabled(false);
-        scene.onPointerObservable.add((info) => this.onPointerMove(info), PointerEventTypes.POINTERMOVE);
-        // マウスが画面の外やパネルの上へ出たとき
-        scene.getEngine().onCanvasPointerOutObservable.add(() => this.setHovered(false));
+        this.mouse = new MouseOver(scene, () => this.setHovered(false));
+        scene.onBeforeRenderObservable.add(() => this.updateHover(performance.now()));
     }
 
     /** isEmpty なら、ふたが開いた空の箱を出す。isRed なら赤い箱にする */
@@ -141,11 +144,17 @@ export class TreasureBox implements TreasureBoxView {
         }, LABEL_VISIBLE_MS);
     }
 
-    private onPointerMove(info: PointerInfo): void {
-        if (!this.root.isEnabled() || (info.event as PointerEvent).pointerType !== "mouse") return;
+    private updateHover(now: number): void {
+        if (now < this.nextPickAt) return;
+        this.nextPickAt = now + PICK_INTERVAL_MS;
+        const isUnderMouse = this.root.isEnabled() && this.mouse.isOver && this.isUnderMouse();
+        this.setHovered(this.mouse.restsOn(isUnderMouse ? this.root : null, now));
+    }
+
+    private isUnderMouse(): boolean {
         // 箱は isPickable を切ってあるので (下の地面へ歩けるように)、自分で選んで調べる
         const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (mesh) => mesh.isEnabled() && this.parts.has(mesh));
-        this.setHovered(pick.hit && this.sightDistance(pick.distance) >= pick.distance);
+        return pick.hit && this.sightDistance(pick.distance) >= pick.distance;
     }
 
     private setHovered(isHovered: boolean): void {

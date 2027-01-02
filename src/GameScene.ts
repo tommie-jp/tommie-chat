@@ -1082,8 +1082,8 @@ export class GameScene {
             (items) => this.minimapTerrain.setScenery(items),
         );
         this.avatarHover = new AvatarHover(this.scene, [this.spriteAvatarSystem, this.npcSystem], (max) => this.sightDistance(max), createLabel);
-        // アバターの名前を出している間は、その後ろの物の名前を出さない
-        const scenery = { pick: (ray: Ray) => this.avatarHover.isShowing ? null : this.scenerySystem.pick(ray) };
+        // マウスの下にアバターがいる間は、名前を出すのを待っている間も、その後ろの物の名前を出さない
+        const scenery = { pick: (ray: Ray) => this.avatarHover.isOverName ? null : this.scenerySystem.pick(ray) };
         this.sceneryHover = new SceneryHover(this.scene, scenery, createLabel, sceneryName);
         new DevHoverInfo(this.scene, () => this.describeHovered());
 
@@ -1686,7 +1686,7 @@ export class GameScene {
         return id !== null && this.remoteAvatars.has(id) ? id : null;
     }
 
-    /** 開発者モードで出す、マウスの下の物の情報 */
+    /** 開発者モードで出す、マウスを載せて止めた物の情報 */
     private describeHovered(): readonly InfoRow[] | null {
         const ws = this.currentWorldSize;
         const avatarId = this.avatarHover.hoveredId;

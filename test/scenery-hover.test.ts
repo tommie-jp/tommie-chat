@@ -24,12 +24,14 @@ describe("SceneryHover", () => {
     });
     afterEach(() => { vi.useRealTimers(); engine.dispose(); });
 
-    const wait = () => { vi.advanceTimersByTime(200); scene.render(); };
-    const move = (pointerType = "mouse") => {
+    const wait = (ms = 600) => {
+        for (let t = 0; t < ms; t += 100) { vi.advanceTimersByTime(100); scene.render(); }
+    };
+    const move = (pointerType = "mouse", ms?: number) => {
         scene.onPointerObservable.notifyObservers(
             new PointerInfo(PointerEventTypes.POINTERMOVE, { pointerType } as unknown as IMouseEvent, null), PointerEventTypes.POINTERMOVE,
         );
-        wait();
+        wait(ms);
     };
 
     test("マウスを載せると名前を 1 度だけ描き、外すと消す", () => {
@@ -42,6 +44,26 @@ describe("SceneryHover", () => {
         pick.mockReturnValue(null);
         move();
         expect(label.hide).toHaveBeenCalledTimes(1);
+    });
+
+    test("載せてすぐは、名前も、載っている物も出さない", () => {
+        pick.mockReturnValue(hitOf(tree));
+        move("mouse", 300);
+        expect(label.show).not.toHaveBeenCalled();
+        expect(hover.hoveredItem).toBeNull();
+        wait(300);
+        expect(label.show).toHaveBeenCalledTimes(1);
+        expect(hover.hoveredItem).toBe(tree);
+    });
+
+    test("マウスを止めたまま歩いて、物が次々に入れ替わる間は出さない", () => {
+        pick.mockReturnValue(null);
+        move();
+        for (let i = 0; i < 5; i++) {
+            pick.mockReturnValue(hitOf({ ...tree, x: i }));
+            wait(300);
+        }
+        expect(label.show).not.toHaveBeenCalled();
     });
 
     test("札は高い物ほど高く出すが、高すぎて画面から切れないようにする", () => {

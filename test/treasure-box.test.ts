@@ -120,8 +120,8 @@ describe("TreasureBox", () => {
         expect(coins()!.isEnabled()).toBe(true);
     });
 
-    /** 箱の上 (isOver) か外へ、マウスを動かす */
-    const movePointer = (isOver: boolean, pointerType = "mouse") => {
+    /** 箱の上 (isOver) か外へ、マウスを動かして止める。先に vi.useFakeTimers を呼んでおく */
+    const movePointer = (isOver: boolean, pointerType = "mouse", ms = 600) => {
         vi.spyOn(scene, "pick").mockImplementation((_x, _y, filter) => {
             const pick = new PickingInfo();
             pick.hit = isOver && scene.meshes.some((m) => filter!(m, 0));
@@ -130,14 +130,23 @@ describe("TreasureBox", () => {
         scene.onPointerObservable.notifyObservers(
             new PointerInfo(PointerEventTypes.POINTERMOVE, { pointerType } as unknown as IMouseEvent, null), PointerEventTypes.POINTERMOVE,
         );
+        wait(ms);
+    };
+    const wait = (ms: number) => {
+        for (let t = 0; t < ms; t += 100) { vi.advanceTimersByTime(100); scene.render(); }
     };
 
     test("マウスを載せている間だけ、名前を出す", async () => {
         const box = new TreasureBox(scene, texts, false, sight);
         box.show(0, 0, false, false);
         await loaded();
+        vi.useFakeTimers();
         mocks.label.show.mockClear();
-        movePointer(true);
+        movePointer(true, "mouse", 300);
+        expect(mocks.label.show).not.toHaveBeenCalled();
+        expect(box.isHovered).toBe(false);
+        wait(300); // 動かさなくても、時間がたてば出る
+        expect(box.isHovered).toBe(true);
         movePointer(true);
         expect(mocks.label.show.mock.calls).toEqual([["宝箱", "blue", true]]);
         mocks.label.hide.mockClear();
@@ -149,10 +158,12 @@ describe("TreasureBox", () => {
         const box = new TreasureBox(scene, texts, false, sight);
         box.show(0, 0, false, false);
         await loaded();
+        vi.useFakeTimers();
         mocks.label.show.mockClear();
-        sight.mockReturnValueOnce(-1); // 箱 (モックでは距離 0) より手前
+        sight.mockReturnValue(-1); // 箱 (モックでは距離 0) より手前
         movePointer(true);
         expect(mocks.label.show).not.toHaveBeenCalled();
+        sight.mockReturnValue(Infinity);
         movePointer(true);
         expect(mocks.label.show).toHaveBeenCalledTimes(1);
     });
