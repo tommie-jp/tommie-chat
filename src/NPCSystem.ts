@@ -1,9 +1,15 @@
 import { Mesh, Vector3 } from "@babylonjs/core";
 import { AvatarSystem } from "./AvatarSystem";
+import type { HoverAvatars } from "./AvatarHover";
+import type { Billboard } from "./TapTarget";
 import { prof } from "./Profiler";
 import { escapeHtml } from "./utils";
 
-export class NPCSystem {
+/** 絵の大きさと、地面から絵の中心・名札の中心までの高さ (マス)。AvatarSystem の createAvatar と createNameTag に合わせる */
+const BODY = { width: 1.0, height: 1.5, centerY: 0.81 };
+const NAME_TAG_Y = 1.9;
+
+export class NPCSystem implements HoverAvatars {
     npc001?: Mesh;
     npc002?: Mesh;
     npc003?: Mesh;
@@ -23,6 +29,26 @@ export class NPCSystem {
     private u3?: (t: string) => void;
 
     constructor(private avatarSystem: AvatarSystem) {}
+
+    /** 見えている NPC。ID がそのまま名前になる */
+    private get shown(): Map<string, Mesh> {
+        const { npc001, npc002, npc003 } = this;
+        return new Map(this.isVisible && npc001 && npc002 && npc003 ? Object.entries({ npc001, npc002, npc003 }) : []);
+    }
+
+    get ids(): Iterable<string> {
+        return this.shown.keys();
+    }
+
+    bodyOf(id: string): Billboard | null {
+        const npc = this.shown.get(id);
+        return npc ? { center: npc.position.add(new Vector3(0, BODY.centerY, 0)), width: BODY.width, height: BODY.height } : null;
+    }
+
+    nameTagOf(id: string): { text: string; y: number } | null {
+        const npc = this.shown.get(id);
+        return npc ? { text: id, y: npc.position.y + NAME_TAG_Y } : null;
+    }
 
     setAvatarDepth(d: number): void { this._avatarDepth = d; }
 

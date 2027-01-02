@@ -1064,9 +1064,7 @@ export class GameScene {
             (worldId) => this.nakama.getScenery(worldId),
             (items) => this.minimapTerrain.setScenery(items),
         );
-        const avatarHover = new AvatarHover(
-            this.scene, this.spriteAvatarSystem, () => [...this.remoteAvatars.keys(), ...this.aiNpcSystem.ids], createLabel,
-        );
+        const avatarHover = new AvatarHover(this.scene, [this.spriteAvatarSystem, this.npcSystem], createLabel);
         // アバターの名前を出している間は、その後ろの物の名前を出さない
         const scenery = { pick: (ray: Ray) => avatarHover.isShowing ? null : this.scenerySystem.pick(ray) };
         new SceneryHover(this.scene, scenery, createLabel, sceneryName);

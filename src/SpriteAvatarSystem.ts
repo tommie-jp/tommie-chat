@@ -421,6 +421,11 @@ export class SpriteAvatarSystem {
         this.avatars.get(id)?.goldUpdate(gold);
     }
 
+    /** 自分・ほかの人・AI の NPC・ゾンビの、全員の ID */
+    get ids(): Iterable<string> {
+        return this.avatars.keys();
+    }
+
     /** タップやマウスが当たる範囲。いないか、隠れていれば null */
     bodyOf(id: string): Billboard | null {
         const sprite = this.avatars.get(id)?.sprite;

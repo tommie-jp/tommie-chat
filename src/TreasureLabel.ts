@@ -17,6 +17,7 @@ const BODY = { inset: 10, radius: 4 };
 const BODY_COLORS = {
     blue: { top: "#2f49a8", bottom: "#101a55" },
     green: { top: "#2f8a4a", bottom: "#0d4020" },
+    red: { top: "#c03a3a", bottom: "#5c1014" },
 };
 export type LabelColor = keyof typeof BODY_COLORS;
 const TEXT_SHADOW_PX = 2;

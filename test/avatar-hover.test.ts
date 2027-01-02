@@ -1,6 +1,7 @@
 import { FreeCamera, NullEngine, PointerEventTypes, PointerInfo, Scene, Vector3, type IMouseEvent, type TransformNode } from "@babylonjs/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { AvatarHover } from "../src/AvatarHover";
+import { SELF_AVATAR_ID } from "../src/AvatarStand";
 
 interface Person { x: number; z: number; text: string }
 
@@ -10,6 +11,12 @@ describe("AvatarHover", () => {
     let anchor: TransformNode;
     let hover: AvatarHover;
     let people: Record<string, Person>;
+    /** 別の仕組みで表示する NPC */
+    const npcs = {
+        ids: ["npc"],
+        bodyOf: () => ({ center: new Vector3(-3, 1, 10), width: 1, height: 2 }),
+        nameTagOf: () => ({ text: "NPC", y: 2 }),
+    };
     const label = { show: vi.fn(), hide: vi.fn() };
     beforeEach(() => {
         vi.resetAllMocks();
@@ -19,10 +26,11 @@ describe("AvatarHover", () => {
         new FreeCamera("cam", new Vector3(0, 1, 0), scene).setTarget(new Vector3(0, 1, 10));
         people = { taro: { x: 0, z: 10, text: "太郎" } };
         const avatars = {
+            get ids() { return Object.keys(people); },
             bodyOf: (id: string) => people[id] ? { center: new Vector3(people[id].x, 1, people[id].z), width: 1, height: 2 } : null,
             nameTagOf: (id: string) => people[id] ? { text: people[id].text, y: 2 } : null,
         };
-        hover = new AvatarHover(scene, avatars, () => Object.keys(people), (node) => { anchor = node; return label; });
+        hover = new AvatarHover(scene, [avatars, npcs], (node) => { anchor = node; return label; });
         scene.render(); // カメラの行列を作る
     });
     afterEach(() => { vi.useRealTimers(); engine.dispose(); });
@@ -54,12 +62,33 @@ describe("AvatarHover", () => {
         expect(label.show).toHaveBeenLastCalledWith("手前", "blue", true);
     });
 
+    test("まったく同じ所に重なっているときは、自分の名前を出す", () => {
+        const here = { x: 0, z: 10 };
+        people = { a: { ...here, text: "A" }, [SELF_AVATAR_ID]: { ...here, text: "自分" }, b: { ...here, text: "B" } };
+        move(200);
+        expect(label.show).toHaveBeenLastCalledWith("自分", "red", true);
+    });
+
+    test("自分は赤、ほかの人は青の札にする。同じ名前でも、移ると色が変わる", () => {
+        people = { [SELF_AVATAR_ID]: { x: 0, z: 10, text: "太郎" }, other: { x: 2, z: 10, text: "太郎" } };
+        move(200);
+        expect(label.show).toHaveBeenLastCalledWith("太郎", "red", true);
+        const pxPerUnit = 200 / (10 * Math.tan(0.8 / 2));
+        move(200 + 2 * pxPerUnit);
+        expect(label.show).toHaveBeenLastCalledWith("太郎", "blue", true);
+    });
+
     test("相手が歩くと札も付いていき、名前が変わると描き直す", () => {
         move(200);
         people = { taro: { x: 0.1, z: 10, text: "次郎" } };
         scene.render();
         expect(anchor.position.x).toBeCloseTo(0.1);
         expect(label.show).toHaveBeenLastCalledWith("次郎", "blue", true);
+    });
+
+    test("別の仕組みで表示する NPC の名前も出す", () => {
+        move(200 - 3 * 200 / (10 * Math.tan(0.8 / 2)));
+        expect(label.show).toHaveBeenLastCalledWith("NPC", "blue", true);
     });
 
     test("相手がいなくなると消す", () => {

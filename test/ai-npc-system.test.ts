@@ -26,7 +26,6 @@ describe("AiNpcSystem", () => {
         await sys.load(0);
         expect(avatars.createAvatar).toHaveBeenCalledWith("npc:shiro", "/avatars/a.png", 0, 0, 8, 8, "Shiro(シロ).AI");
         expect(speeches.has("npc:shiro")).toBe(true);
-        expect(sys.ids).toEqual(["npc:shiro"]);
     });
 
     test("NPC のいない部屋へ移ると消える", async () => {

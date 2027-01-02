@@ -1,5 +1,5 @@
 /**
- * E2E テスト: 自分のアバターを押すと、アバター選択のパネルが開く。ほかの人のアバターにマウスを載せると、名前が出る
+ * E2E テスト: 自分のアバターを押すと、アバター選択のパネルが開く。アバターにマウスを載せると、名前が出る
  *
  * スマホでは、開いたパネルがアバターの上に重なることがある。同じタップがパネルの中まで押さないことも確かめる。
  */
@@ -79,7 +79,7 @@ test("PC: 自分のアバターのクリックで開く。もう一度押して�
   await expect(panel).toBeHidden();
 });
 
-test("PC: ほかの人のアバターにマウスを載せている間だけ、名前の札が出る。自分のアバターでは出ない", async ({ page, browser }) => {
+test("PC: ほかの人と自分のアバターにマウスを載せている間だけ、名前の札が出る", async ({ page, browser }) => {
   await openAndLogin(page);
   const otherContext = await browser.newContext();
   try {
@@ -100,13 +100,13 @@ test("PC: ほかの人のアバターにマウスを載せている間だけ、�
     await expect.poll(isLabelShown).toBe(true);
     await page.screenshot({ path: "test/ss/avatar-hover-pc.png" });
 
-    // 同じ出現地点にほかの人が立っていると、その人の名前が出るので、自分が離れてから確かめる
-    await page.keyboard.down("s");
-    await page.waitForTimeout(1500);
-    await page.keyboard.up("s");
+    await page.mouse.move(other.x, other.y + 200); // 何もない地面
+    await expect.poll(isLabelShown).toBe(false);
+
     const self = await avatarOnScreen(page);
     await page.mouse.move(self.x, self.y);
-    await expect.poll(isLabelShown).toBe(false);
+    await expect.poll(isLabelShown).toBe(true);
+    await page.screenshot({ path: "test/ss/avatar-hover-self-pc.png" });
   } finally {
     await otherContext.close();
   }
